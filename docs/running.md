@@ -64,7 +64,20 @@ Backups are custom-format dumps created mode 0600 without overwriting an existin
 
 ## CI
 
-`.github/workflows/application-ci.yml` runs Maven integration tests with Docker/Testcontainers and builds the image. A GitHub credential able to update workflows is needed when publishing changes to that file. The local equivalent is `./mvnw -B -ntp clean verify` followed by `docker build -t rallyboro:foundation .`.
+GitHub Actions runs `.github/workflows/application-ci.yml` for pull requests and pushes to `main`. Feature branches get their first run when a PR opens. The runner and the Docker build each use `sh .mvn/bootstrap.sh` to start the checksum-verified Maven wrapper with up to three attempts. Build and test failures stop verification immediately.
+
+With Java 25, Docker and Playwright Chromium available, run the same checks locally in order.
+
+```sh
+./mvnw -B -ntp clean verify
+scripts/test-ui.sh
+RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh event-invitations.spec.ts guests.spec.ts discovery.spec.ts
+docker build -t rallyboro:ci .
+```
+
+For a browser failure, check the job log or download the `browser-failures` artifact within three days. The CI reporter records the device, discovery mode, test file and line, outcome, timing and recent step locations. Compare the line numbers with the commit under test. For example, a shift creation failure can occur during submission, GraphQL validation or the subsequent event refresh.
+
+Only `target/browser-failures.jsonl` is eligible for upload. A failure before Playwright starts may have no report. Keep local error contexts, screenshots, credentials, raw messages and server logs private. To reproduce the mobile staffing flow repeatedly on a disposable host, use `scripts/test-ui.sh staffing.spec.ts --project=mobile --repeat-each=5`.
 
 ## Local accounts, invitations, and optional identity providers
 

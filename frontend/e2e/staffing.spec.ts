@@ -42,8 +42,10 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   });
   const page = await organizer.newPage();
   const second = await volunteer.newPage();
-  const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-  const title = `Community supper (${info.project.name} test)`;
+  const date = new Date(Date.now() + (14 + info.repeatEachIndex) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const title = `Community supper (${info.project.name} test ${info.repeatEachIndex})`;
   await login(page, "organizer");
   await page.getByRole("link", { name: "Create event" }).click();
   await page.getByLabel("Event title").fill(title);
@@ -76,9 +78,36 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
     await form.getByLabel("Start (UTC)").fill(date + "T" + start);
     await form.getByLabel("End (UTC)").fill(date + "T" + end);
     await form.getByLabel("Capacity").fill("2");
-    await form.getByRole("button", { name: "Add shift", exact: true }).click();
+    // A new shift requires a mutation followed by a separate event reload.
+    // Observe the write before asserting on the newly rendered edit form.
+    const submit = form.getByRole("button", { name: "Add shift", exact: true });
+    await submit.scrollIntoViewIfNeeded();
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/graphql" &&
+          response.request().method() === "POST" &&
+          /mutation SaveShift\b/.test(response.request().postDataJSON().query),
+        { timeout: 15000 },
+      ),
+      submit.click(),
+    ]);
+    expect(response.status()).toBe(200);
+    const result = await response.json();
+    expect(result.errors?.length ?? 0).toBe(0);
+    expect(result.data.saveShift.id).toBeTruthy();
+    await expect(page.getByRole("status")).toHaveText("Shift saved.", {
+      timeout: 15000,
+    });
+    const saved = panel.locator("form").filter({
+      has: page.getByRole("button", { name: "Save shift", exact: true }),
+    });
+    await expect(saved.getByLabel("Start (UTC)")).toHaveValue(
+      date + "T" + start,
+    );
+    await expect(saved.getByLabel("End (UTC)")).toHaveValue(date + "T" + end);
     await expect(
-      panel.getByRole("button", { name: "Save shift", exact: true }),
+      saved.getByRole("button", { name: "Save shift", exact: true }),
     ).toBeVisible();
   }
   await page.reload();

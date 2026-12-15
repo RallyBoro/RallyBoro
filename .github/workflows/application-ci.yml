@@ -1,27 +1,43 @@
 name: Application verification
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24.22.3'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Bootstrap Maven wrapper
+        run: sh .mvn/bootstrap.sh
       - run: ./mvnw --batch-mode --no-transfer-progress clean verify
       - run: cd frontend && npx playwright install --with-deps chromium
-      - run: scripts/test-ui.sh
+      - name: Verify browser workflows
+        id: browser
+        run: scripts/test-ui.sh
       - name: Verify private hosting with discovery disabled
+        id: private_browser
         env:
           RALLYBORO_TEST_PUBLIC_DISCOVERY: 'false'
         run: scripts/test-ui.sh event-invitations.spec.ts guests.spec.ts discovery.spec.ts
+      - name: Retain sanitized browser failure summary
+        if: failure() && (steps.browser.outcome == 'failure' || steps.private_browser.outcome == 'failure')
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-failures
+          path: target/browser-failures.jsonl
+          retention-days: 3
+          if-no-files-found: warn
       - run: docker build -t rallyboro:ci .

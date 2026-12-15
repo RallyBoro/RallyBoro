@@ -34,6 +34,22 @@ public class EventInvitationController {
   }
 
   @QueryMapping
+  public Invitation eventShareLink(Principal principal, @Argument UUID eventId) {
+    return invitations.shareLink(access.actor(principal), eventId);
+  }
+
+  @MutationMapping
+  public InvitationGrant createEventShareLink(
+      Principal principal,
+      @Argument UUID eventId,
+      @Argument boolean allowGuests,
+      @Argument Integer expiresInDays,
+      @Argument UUID replaceId) {
+    return invitations.share(
+        access.actor(principal), eventId, allowGuests, expiresInDays, replaceId);
+  }
+
+  @QueryMapping
   public Invitation eventInvitation(Principal principal, @Argument String token) {
     return invitations.preview(access.actor(principal), token);
   }

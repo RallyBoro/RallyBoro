@@ -568,4 +568,96 @@ class GuestTest {
                 "SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
         .isEqualTo(1);
   }
+
+  private Actor outsider() {
+    var name = "user_" + UUID.randomUUID().toString().replace("-", "");
+    return new Actor(
+        accounts.register(name, "Visitor", PASSWORD, "test-accounts").id(), null, false, true);
+  }
+
+  @Test
+  void accept_ReusableAccountLink_GrantsIndependentAccessWithoutRestoringRemovedAttendees() {
+    var first = outsider();
+    var second = outsider();
+    var link = invitations.share(owner, event, false, null, null);
+    assertThat(link.invitation().expiresAt()).isNull();
+    assertThat(invitations.list(owner, event, 25, 0)).isEmpty();
+    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.begin(link.token(), "Visitor", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+    invitations.accept(first, link.token());
+    invitations.accept(first, link.token());
+    invitations.accept(second, link.token());
+    assertThat(invitations.attendees(owner, event, 25, 0)).hasSize(2);
+    assertThat(access.member(first, org)).isFalse();
+    invitations.remove(owner, event, first.id());
+    assertThatThrownBy(() -> invitations.accept(first, link.token()))
+        .isInstanceOf(DomainException.class);
+    invitations.revoke(owner, event, link.invitation().id());
+    assertThat(invitations.shareLink(owner, event)).isNull();
+    assertThat(staffing.event(second, event).canParticipate()).isTrue();
+  }
+
+  @Test
+  void begin_ConcurrentSharedGuests_RetriesOnceAndPreservesBookingsAfterRevocation()
+      throws Exception {
+    var link = invitations.share(owner, event, true, 7, null);
+    var a = Accounts.secret();
+    var b = Accounts.secret();
+    assertThat(
+            race(
+                () -> guests.begin(link.token(), "Guest", a, "tests"),
+                () -> guests.begin(link.token(), "Guest", a, "tests")))
+        .containsOnly(true);
+    guests.begin(link.token(), "Guest", b, "tests");
+    assertThat(invitations.attendees(owner, event, 25, 0)).hasSize(2);
+    var booked = guests.signup(a, shifts().getFirst(), UUID.randomUUID());
+    invitations.revoke(owner, event, link.invitation().id());
+    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.begin(link.token(), "New", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+    assertThat(guests.portal(b, 25, 0).event().canParticipate()).isTrue();
+    assertThat(guests.cancel(a, booked.id()).status()).isEqualTo("CANCELLED");
+  }
+
+  @Test
+  void share_CompetingReplacements_OnlyOneWinsAndIndividualInvitationRemainsValid()
+      throws Exception {
+    var individual = invitations.create(owner, event, true);
+    var link = invitations.share(owner, event, true, null, null);
+    var id = link.invitation().id();
+    assertThat(
+            race(
+                () -> attempt(() -> invitations.share(owner, event, false, 7, id)),
+                () -> attempt(() -> invitations.share(owner, event, true, 30, id))))
+        .containsExactlyInAnyOrder(true, false);
+    assertThat(invitations.shareLink(owner, event).id()).isNotEqualTo(id);
+    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
+        .isInstanceOf(DomainException.class);
+    assertThat(invitations.guestPreview(individual.token()).reusable()).isFalse();
+    assertThatThrownBy(() -> invitations.share(owner, event, true, null, null))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void share_InvalidLifetimeUnauthorizedOrExpired_DeniesAccess() {
+    var visitor = outsider();
+    assertThatThrownBy(() -> invitations.share(visitor, event, true, 7, null))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.share(owner, event, true, 0, null))
+        .isInstanceOf(DomainException.class);
+    var link = invitations.share(owner, event, true, 1, null);
+    assertThatThrownBy(() -> invitations.shareLink(visitor, event))
+        .isInstanceOf(DomainException.class);
+    db.update(
+        "UPDATE event_invitation SET expires_at=now()-interval '1 day' WHERE id=?",
+        link.invitation().id());
+    assertThat(invitations.shareLink(owner, event).status()).isEqualTo("EXPIRED");
+    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.accept(visitor, link.token()))
+        .isInstanceOf(DomainException.class);
+  }
 }

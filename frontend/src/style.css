@@ -770,3 +770,11 @@ button:focus-visible {
 .event-access-details {
   padding-top: 1rem;
 }
+
+.group-qr {
+  display: block;
+  max-width: 100%;
+  width: 12rem !important;
+  height: auto !important;
+  margin: 1rem auto;
+}

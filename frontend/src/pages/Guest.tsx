@@ -104,6 +104,13 @@ export function GuestInvitation({
             ? "Signup is open."
             : "Signup is currently closed."}
         </p>
+        {invitation.reusable && !key && (
+          <p>
+            Already joined as a guest?{" "}
+            <Link to="/guest">Open your private return link</Link> to manage
+            your shifts. Joining again creates a separate guest.
+          </p>
+        )}
         {viewer ? (
           <>
             <p>You are signed in. Accept this invitation with your account.</p>

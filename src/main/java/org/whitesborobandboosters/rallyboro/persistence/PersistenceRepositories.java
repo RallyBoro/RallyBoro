@@ -20,6 +20,7 @@ public record PersistenceRepositories(
     EventManagerRepository managers,
     EventAttendeeRepository attendees,
     EventInvitationRepository eventInvitations,
+    EventLinkClaimRepository linkClaims,
     GuestAccessRepository guests,
     InvitationRepository invitations,
     AccessAuditRepository audit,

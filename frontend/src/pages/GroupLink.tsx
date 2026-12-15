@@ -1,0 +1,199 @@
+import { useRef, useState } from "react";
+import { QRCodeCanvas } from "qrcode.react";
+import { client, message } from "../api";
+import * as G from "../generated";
+import { Alert, Loader, LoadError, useLoad } from "../ui";
+
+export function invitationUrl(
+  grant: G.CreateEventInvitationMutation["createEventInvitation"],
+) {
+  const path = grant.invitation.allowGuests
+    ? "/guest-invite/"
+    : "/event-invite/";
+  return new URL(path + grant.token, window.location.origin).href;
+}
+
+function ShareCode({ url }: { url: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [feedback, setFeedback] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setFeedback("Link copied.");
+    } catch {
+      setFeedback("Select and copy the link above.");
+    }
+  }
+  function download() {
+    if (!canvas.current) return;
+    const anchor = document.createElement("a");
+    anchor.href = canvas.current.toDataURL("image/png");
+    anchor.download = "rallyboro-event.png";
+    anchor.click();
+  }
+  return (
+    <div className="info">
+      <label>
+        Group signup link
+        <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+      </label>
+      <p className="small">
+        Save the link or QR code now. Once you leave this panel, you’ll need to
+        replace the link to get a new copy.
+      </p>
+      <QRCodeCanvas
+        ref={canvas}
+        value={url}
+        marginSize={4}
+        size={768}
+        level="M"
+        title="Group signup QR code"
+        className="group-qr"
+      />
+      <div className="action-row">
+        <button onClick={copy}>Copy link</button>
+        <button onClick={download}>Download QR code</button>
+      </div>
+      {feedback && <p role="status">{feedback}</p>}
+    </div>
+  );
+}
+
+export function GroupLink({ event }: { event: G.EventFieldsFragment }) {
+  const eventId = event.id;
+  const load = useLoad(
+    () => client.request(G.EventShareLinkDocument, { eventId }),
+    [eventId],
+  );
+  const current = load.data?.eventShareLink;
+  const [grant, setGrant] =
+    useState<G.CreateEventShareLinkMutation["createEventShareLink"]>();
+  const [allowGuests, setAllowGuests] = useState(false);
+  const [days, setDays] = useState("7");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const hidden = event.visibility === "HIDDEN";
+  async function change(revoke: boolean) {
+    if (
+      current &&
+      !confirm(
+        (revoke ? "Revoke" : "Replace") +
+          " this group link? The old link and QR code will stop working. Existing attendees keep access and bookings.",
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      if (revoke && current) {
+        await client.request(G.RevokeEventInvitationDocument, {
+          eventId,
+          id: current.id,
+        });
+        setGrant(undefined);
+      } else {
+        const result = await client.request(G.CreateEventShareLinkDocument, {
+          eventId,
+          allowGuests,
+          expiresInDays: days ? Number(days) : null,
+          replaceId: current?.id,
+        });
+        setGrant(result.createEventShareLink);
+      }
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      load.refresh();
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <p>
+        Share one link with a group. Anyone it’s forwarded to can join this
+        event. Sharing doesn’t list the event publicly or add people to the
+        organization.
+      </p>
+      {error && <Alert>{error}</Alert>}
+      {grant &&
+        !hidden &&
+        (!load.data || current?.id === grant.invitation.id) && (
+          <ShareCode key={grant.invitation.id} url={invitationUrl(grant)} />
+        )}
+      {load.loading ? (
+        <Loader />
+      ) : load.error ? (
+        <LoadError error={load.error} retry={load.refresh} />
+      ) : (
+        <>
+          {current && (
+            <div className="member-row">
+              <strong>
+                {current.status === "EXPIRED"
+                  ? "Expired group link"
+                  : hidden
+                    ? "Paused group link"
+                    : "Current group link"}
+              </strong>
+              <p>
+                {current.allowGuests
+                  ? "Guests or accounts"
+                  : "Account required"}{" "}
+                ·{" "}
+                {current.expiresAt
+                  ? "Expires " + new Date(current.expiresAt).toLocaleString()
+                  : "No expiry"}
+              </p>
+              <button disabled={busy} onClick={() => change(true)}>
+                Revoke group link
+              </button>
+            </div>
+          )}
+          {hidden ? (
+            <p>Make the event private or public to share it.</p>
+          ) : (
+            <div className="member-row">
+              {current && <h3>Replacement settings</h3>}
+              <label>
+                Link expires
+                <select
+                  value={days}
+                  onChange={(e) => setDays(e.target.value)}
+                  disabled={busy}
+                >
+                  <option value="1">After 24 hours</option>
+                  <option value="7">After 7 days</option>
+                  <option value="30">After 30 days</option>
+                  <option value="">Never</option>
+                </select>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={allowGuests}
+                  disabled={busy}
+                  onChange={(e) => setAllowGuests(e.target.checked)}
+                />
+                Allow signup without an account
+              </label>
+              {allowGuests && (
+                <p className="small">
+                  Anyone with the link can see event details and create guest
+                  entries. The same person could join more than once. Share only
+                  with a trusted group.
+                </p>
+              )}
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => change(false)}
+              >
+                {current ? "Replace group link" : "Create group link"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

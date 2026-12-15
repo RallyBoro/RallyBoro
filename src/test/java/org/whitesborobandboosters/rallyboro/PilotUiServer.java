@@ -48,6 +48,9 @@ public class PilotUiServer {
     System.setProperty("spring.datasource.password", database.getPassword());
     System.setProperty("rallyboro.pilot-login", "true");
     System.setProperty("rallyboro.accounts-file", file.toAbsolutePath().toString());
+    System.setProperty(
+        "rallyboro.public-discovery",
+        System.getenv().getOrDefault("RALLYBORO_TEST_PUBLIC_DISCOVERY", "true"));
     System.setProperty("server.port", "18080");
     System.setProperty("server.address", "127.0.0.1");
     SpringApplication.run(RallyBoroApplication.class, args);

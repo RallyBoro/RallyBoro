@@ -4,7 +4,6 @@ import static org.whitesborobandboosters.rallyboro.staffing.Models.*;
 
 import java.security.Principal;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -23,11 +22,6 @@ public class StaffingController {
     this.service = service;
     this.access = access;
     this.tokens = tokens;
-  }
-
-  @QueryMapping
-  public Map<String, String> appInfo() {
-    return Map.of("name", "RallyBoro", "stage", "staffing-pilot");
   }
 
   @QueryMapping

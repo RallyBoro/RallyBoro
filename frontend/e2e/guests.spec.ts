@@ -1,0 +1,235 @@
+import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
+if (!file)
+  throw new Error("A protected synthetic credential file is required.");
+const credentials = Object.fromEntries(
+  fs
+    .readFileSync(file, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const i = line.indexOf("=");
+      return [line.slice(0, i), line.slice(i + 1)];
+    }),
+);
+test("guests save a private return link, book without an account, return in a fresh browser, and cancel after removal", async ({
+  page,
+  browser,
+}, info) => {
+  const title = `Guest volunteer event (${info.project.name})`;
+  const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const name = `Guest attendee ${info.project.name}`;
+  await page.goto("/login");
+  await page.getByLabel("Username").fill("organizer");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill(credentials.organizer);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("link", { name: "Create event" }).click();
+  await page.getByLabel("Event title").fill(title);
+  await page.getByLabel("Date", { exact: true }).fill(date);
+  await page.getByLabel("Timezone", { exact: true }).fill("UTC");
+  await page.getByLabel("Visibility").selectOption("PRIVATE");
+  await page.getByRole("button", { name: "Save event", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Edit event", exact: true }),
+  ).toBeVisible();
+  const add = page.locator("form").filter({
+    has: page.getByRole("button", { name: "Add job", exact: true }),
+  });
+  await add.getByLabel("Job name").fill("Welcome team");
+  await add.getByRole("button", { name: "Add job", exact: true }).click();
+  const shift = page.locator("form").filter({
+    has: page.getByRole("button", { name: "Add shift", exact: true }),
+  });
+  await shift.getByLabel("Start (UTC)").fill(date + "T09:00");
+  await shift.getByLabel("End (UTC)").fill(date + "T10:00");
+  await shift.getByLabel("Capacity").fill("2");
+  await shift.getByRole("button", { name: "Add shift", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Save shift", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Open volunteer signup").check();
+  await page.getByRole("button", { name: "Save event", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Event saved." }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "View event", exact: false }).click();
+  const eventUrl = page.url();
+  await page
+    .getByRole("button", { name: "Invite volunteers", exact: true })
+    .click();
+  await page
+    .getByLabel("Allow signup without an account", { exact: true })
+    .check();
+  await page
+    .getByRole("button", { name: "Create event invitation", exact: true })
+    .click();
+  const invitation = await page
+    .getByLabel("Event invitation link")
+    .inputValue();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  const options = {
+    viewport: info.project.use.viewport,
+    isMobile: !!info.project.use.isMobile,
+    hasTouch: !!info.project.use.hasTouch,
+  };
+  const context = await browser.newContext(options);
+  const guest = await context.newPage();
+  await guest.goto(invitation);
+  await expect(
+    guest.getByRole("heading", { name: "Guest event invitation", exact: true }),
+  ).toBeVisible();
+  await expect(
+    guest.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+  await guest.getByLabel("Name shown to event managers").fill(name);
+  await guest
+    .getByRole("button", { name: "Continue as guest", exact: true })
+    .click();
+  const returnLink = await guest
+    .getByLabel("Private return link", { exact: true })
+    .inputValue();
+  expect(new URL(returnLink).pathname).toBe("/guest");
+  expect(new URL(returnLink).search).toBe("");
+  expect(new URL(returnLink).hash.startsWith("#key=")).toBe(true);
+  await expect(
+    guest.getByRole("button", { name: "Accept guest invitation", exact: true }),
+  ).toBeDisabled();
+  await guest
+    .getByLabel("I saved my private return link", { exact: true })
+    .check();
+  await guest
+    .getByRole("button", { name: "Accept guest invitation", exact: true })
+    .click();
+  await expect(guest).toHaveURL(/\/guest$/);
+  await expect(
+    guest.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+  let dropSignupResponse = true;
+  let failPortalOnce = false;
+  await guest.route("**/graphql", async (route) => {
+    const body = route.request().postDataJSON();
+    if (dropSignupResponse && /mutation GuestSignup\b/.test(body.query ?? "")) {
+      dropSignupResponse = false;
+      await route.fetch();
+      failPortalOnce = true;
+      await route.abort("connectionfailed");
+    } else if (failPortalOnce && /query GuestPortal\b/.test(body.query ?? "")) {
+      failPortalOnce = false;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: "{}",
+      });
+    } else await route.continue();
+  });
+  await guest.getByRole("button", { name: "Sign up", exact: true }).click();
+  await expect(
+    guest.getByRole("button", { name: "Try again", exact: true }),
+  ).toBeVisible();
+  await guest.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(
+    guest.getByRole("button", { name: "Registered", exact: true }),
+  ).toBeDisabled();
+  guest.once("dialog", (dialog) => dialog.accept());
+  await guest
+    .getByRole("button", { name: "Cancel registration", exact: true })
+    .click();
+  await expect(guest.locator(".registration-card")).toContainText("Cancelled");
+  await guest.getByRole("button", { name: "Sign up", exact: true }).click();
+  await expect(
+    guest.getByRole("status").filter({ hasText: "You’re confirmed" }),
+  ).toBeVisible();
+  await expect(
+    guest.getByRole("button", { name: "Registered", exact: true }),
+  ).toBeDisabled();
+  expect(await guest.evaluate(() => localStorage.length)).toBe(0);
+  expect(
+    await guest.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await guest
+    .getByRole("button", { name: "Forget guest access", exact: true })
+    .click();
+  await expect(
+    guest.getByLabel("Private return link or key", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    guest.getByRole("heading", { name: title, exact: true }),
+  ).toHaveCount(0);
+  await guest.reload();
+  await expect(
+    guest.getByLabel("Private return link or key", { exact: true }),
+  ).toBeVisible();
+  await guest.goto("/login");
+  await guest
+    .getByRole("link", { name: "Open guest access", exact: true })
+    .click();
+  await expect(
+    guest.getByLabel("Private return link or key", { exact: true }),
+  ).toBeVisible();
+  await context.close();
+  const fresh = await browser.newContext(options);
+  const returning = await fresh.newPage();
+  const requests: string[] = [];
+  returning.on("request", (request) => requests.push(request.url()));
+  await returning.goto(returnLink);
+  await expect(returning).toHaveURL(/\/guest$/);
+  await expect(
+    returning.getByRole("heading", { name: title, exact: true }),
+  ).toBeVisible();
+  await expect(
+    returning.locator(".registration-card").filter({ hasText: "Confirmed" }),
+  ).toHaveCount(1);
+  const key = new URL(returnLink).hash.slice(5);
+  expect(requests.some((url) => url.includes(key))).toBe(false);
+  await page.goto(eventUrl);
+  await page
+    .getByRole("button", { name: "Invite volunteers", exact: true })
+    .click();
+  await expect(
+    page.locator(".event-access-details").getByText(name, { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('select[name="person"]')).toContainText(
+    name + " (Guest)",
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Remove event access", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Invite volunteers", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await returning.reload();
+  await expect(
+    returning.getByText(/You cannot make a new signup/),
+  ).toBeVisible();
+  returning.once("dialog", (dialog) => dialog.accept());
+  await returning
+    .getByRole("button", { name: "Cancel registration", exact: true })
+    .click();
+  await expect(
+    returning.locator(".registration-card").filter({ hasText: "Cancelled" }),
+  ).toHaveCount(2);
+  await returning
+    .getByRole("button", { name: "Forget guest access", exact: true })
+    .click();
+  await returning
+    .getByLabel("Private return link or key", { exact: true })
+    .fill(returnLink);
+  await returning
+    .getByRole("button", { name: "Open guest access", exact: true })
+    .click();
+  await expect(
+    returning.locator(".registration-card").filter({ hasText: "Cancelled" }),
+  ).toHaveCount(2);
+  await fresh.close();
+});

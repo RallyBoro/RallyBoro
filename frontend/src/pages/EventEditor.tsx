@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { client, message } from "../api";
 import { useSession, Alert, useLoad, Loader, LoadError } from "../ui";
 import * as G from "../generated";
 export function EventEditor() {
   const { id } = useParams();
-  const { organization } = useSession();
+  const { organization, publicDiscoveryEnabled } = useSession();
   const navigate = useNavigate();
   const load = useLoad(
     async () => (id ? client.request(G.EventDocument, { id }) : null),
@@ -15,6 +15,12 @@ export function EventEditor() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const event = load.data?.event;
+  const [visibility, setVisibility] = useState("HIDDEN");
+  const [discoverable, setDiscoverable] = useState(false);
+  useEffect(() => {
+    setVisibility(event?.visibility ?? "HIDDEN");
+    setDiscoverable(event?.discoverable ?? false);
+  }, [event?.id, event?.revision]);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -29,6 +35,21 @@ export function EventEditor() {
           title: String(f.get("title")),
           description: String(f.get("description")),
           location: String(f.get("location")),
+          latitude: !publicDiscoveryEnabled
+            ? (event?.latitude ?? null)
+            : String(f.get("latitude")).trim()
+              ? Number(f.get("latitude"))
+              : null,
+          longitude: !publicDiscoveryEnabled
+            ? (event?.longitude ?? null)
+            : String(f.get("longitude")).trim()
+              ? Number(f.get("longitude"))
+              : null,
+          discoverable:
+            visibility === "PUBLIC" &&
+            (publicDiscoveryEnabled
+              ? f.get("discoverable") === "on"
+              : (event?.discoverable ?? false)),
           eventDate: String(f.get("date")),
           timezone: String(f.get("timezone")),
           visibility: String(f.get("visibility")) as G.Visibility,
@@ -105,7 +126,7 @@ export function EventEditor() {
   }
   if (load.loading) return <Loader />;
   if (load.error) return <LoadError error={load.error} retry={load.refresh} />;
-  if (organization.role !== "ORGANIZER" || (event && !event.canManage))
+  if (event ? !event.canManage : !organization.canOrganize)
     return <Alert>Organizer access is required.</Alert>;
   const assigned = event?.jobs.some((j) => j.shifts.some((s) => s.filled > 0));
   const scheduled = event?.jobs.some((job) => job.shifts.length > 0);
@@ -263,13 +284,15 @@ export function EventEditor() {
               Visibility
               <select
                 name="visibility"
-                defaultValue={event?.visibility ?? "HIDDEN"}
+                value={visibility}
+                onChange={(e) => {
+                  setVisibility(e.target.value);
+                  if (e.target.value !== "PUBLIC") setDiscoverable(false);
+                }}
               >
                 <option value="HIDDEN">Hidden — organizers only</option>
                 <option value="PRIVATE">Private — organization members</option>
-                <option value="PUBLIC">
-                  Public — signed-in pilot link viewers
-                </option>
+                <option value="PUBLIC">Public — anyone with the link</option>
               </select>
             </label>
             {event && (
@@ -283,6 +306,56 @@ export function EventEditor() {
               </label>
             )}
           </div>
+          {publicDiscoveryEnabled && (
+            <>
+              <label className="check">
+                <input
+                  name="discoverable"
+                  type="checkbox"
+                  checked={discoverable}
+                  disabled={visibility !== "PUBLIC"}
+                  onChange={(e) => setDiscoverable(e.target.checked)}
+                />
+                List this public event in discovery
+              </label>
+              <p className="small muted">
+                Only public events can be listed. Private and hidden events
+                never appear in discovery.
+              </p>
+              <details>
+                <summary>Venue coordinates for nearby search</summary>
+                <p className="small muted">
+                  Optional. Enter both coordinates for a venue you intend to
+                  publish. Events without coordinates appear in date browsing
+                  only.
+                </p>
+                <div className="form-grid">
+                  <label>
+                    Venue latitude
+                    <input
+                      name="latitude"
+                      type="number"
+                      step="any"
+                      min={-90}
+                      max={90}
+                      defaultValue={event?.latitude ?? ""}
+                    />
+                  </label>
+                  <label>
+                    Venue longitude
+                    <input
+                      name="longitude"
+                      type="number"
+                      step="any"
+                      min={-180}
+                      max={180}
+                      defaultValue={event?.longitude ?? ""}
+                    />
+                  </label>
+                </div>
+              </details>
+            </>
+          )}
           {!event && (
             <p className="muted small">
               New events start with signup closed. Save, add staffing, then open

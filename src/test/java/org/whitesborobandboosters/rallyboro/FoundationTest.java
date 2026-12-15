@@ -6,11 +6,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
+import org.springframework.graphql.ExecutionGraphQlService;
+import org.springframework.graphql.test.tester.ExecutionGraphQlServiceTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest(
@@ -26,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class FoundationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate jdbc;
+  @Autowired ExecutionGraphQlService execution;
 
   private HttpResponse<String> get(String path) throws Exception {
     return HttpClient.newHttpClient()
@@ -52,7 +56,7 @@ class FoundationTest {
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-        .isEqualTo(3);
+        .isEqualTo(7);
   }
 
   @Test
@@ -76,6 +80,47 @@ class FoundationTest {
   void diagnostics_unexposedPaths_returnNotFound() throws Exception {
     for (String path : new String[] {"/actuator/env", "/actuator/configprops", "/api/v1/fixture"}) {
       assertThat(get(path).statusCode()).isIn(401, 403, 404);
+    }
+  }
+
+  @Test
+  void publicEvents_DefaultDeploymentFlag_DisablesSearchButPreservesPublicLinks() {
+    var tester = ExecutionGraphQlServiceTester.create(execution);
+    tester
+        .document("{appInfo{publicDiscoveryEnabled}}")
+        .execute()
+        .path("appInfo.publicDiscoveryEnabled")
+        .entity(Boolean.class)
+        .isEqualTo(false);
+    UUID org = UUID.randomUUID(), event = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO organization(id,name) VALUES (?, 'Synthetic public organization')", org);
+    jdbc.update(
+        "INSERT INTO event(id,organization_id,title,event_date,timezone,visibility,discoverable)"
+            + " VALUES (?,?,'Public link','2026-12-07','UTC','PUBLIC',true)",
+        event,
+        org);
+    try {
+      tester
+          .document(
+              "{publicEvents(input:{fromDate:\"2026-12-07\",throughDate:\"2026-12-07\"}){total"
+                  + " items{id}}}")
+          .execute()
+          .errors()
+          .satisfy(errors -> {
+            assertThat(errors).hasSize(1);
+            assertThat(errors.getFirst().getExtensions()).containsEntry("code", "FEATURE_DISABLED");
+          });
+      tester
+          .document("query($id:ID!){publicEvent(id:$id){id title}}")
+          .variable("id", event.toString())
+          .execute()
+          .path("publicEvent.title")
+          .entity(String.class)
+          .isEqualTo("Public link");
+    } finally {
+      jdbc.update("DELETE FROM event WHERE id=?", event);
+      jdbc.update("DELETE FROM organization WHERE id=?", org);
     }
   }
 }

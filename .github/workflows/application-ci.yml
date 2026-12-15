@@ -20,4 +20,8 @@ jobs:
       - run: ./mvnw --batch-mode --no-transfer-progress clean verify
       - run: cd frontend && npx playwright install --with-deps chromium
       - run: scripts/test-ui.sh
+      - name: Verify private hosting with discovery disabled
+        env:
+          RALLYBORO_TEST_PUBLIC_DISCOVERY: 'false'
+        run: scripts/test-ui.sh event-invitations.spec.ts guests.spec.ts discovery.spec.ts
       - run: docker build -t rallyboro:ci .

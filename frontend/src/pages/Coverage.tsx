@@ -16,10 +16,10 @@ export function Coverage({
   );
   const people = useLoad(
     () =>
-      client.request(G.MembersDocument, {
-        organizationId: event.organizationId,
+      client.request(G.AssignmentCandidatesDocument, {
+        eventId: event.id,
       }),
-    [event.organizationId],
+    [event.id],
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -106,10 +106,11 @@ export function Coverage({
         <label>
           Volunteer
           <select name="person" required>
-            <option value="">Choose a member</option>
-            {people.data?.members.map((p) => (
+            <option value="">Choose a participant</option>
+            {people.data?.assignmentCandidates.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.displayName}
+                {p.guest ? " (Guest)" : ""}
               </option>
             ))}
           </select>

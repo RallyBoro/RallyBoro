@@ -34,7 +34,9 @@ import org.whitesborobandboosters.rallyboro.security.Access.Actor;
 import org.whitesborobandboosters.rallyboro.staffing.DomainException;
 import org.whitesborobandboosters.rallyboro.staffing.Models.EventInput;
 import org.whitesborobandboosters.rallyboro.staffing.Models.JobInput;
+import org.whitesborobandboosters.rallyboro.staffing.Models.PublicSearchInput;
 import org.whitesborobandboosters.rallyboro.staffing.Models.ShiftInput;
+import org.whitesborobandboosters.rallyboro.staffing.PublicDiscovery;
 import org.whitesborobandboosters.rallyboro.staffing.StaffingService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -46,12 +48,14 @@ import tools.jackson.databind.ObjectMapper;
       "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
       "spring.datasource.username=test",
       "spring.datasource.password=test",
-      "rallyboro.pilot-login=true"
+      "rallyboro.pilot-login=true",
+      "rallyboro.public-discovery=true"
     })
 class StaffingTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired StaffingService service;
+  @Autowired PublicDiscovery discovery;
   @Autowired ExecutionGraphQlService execution;
   private static final UUID ORG = UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final UUID ORG2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
@@ -583,5 +587,253 @@ class StaffingTest {
                     e.revision())))
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("fixed after shifts");
+  }
+
+  private Browser anonymous() throws Exception {
+    HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+    String token =
+        json.readTree(
+                client
+                    .send(
+                        HttpRequest.newBuilder(URI.create(url("/auth/csrf"))).GET().build(),
+                        HttpResponse.BodyHandlers.ofString())
+                    .body())
+            .get("token")
+            .asText();
+    return new Browser(client, token);
+  }
+
+  private UUID listed(String title, double latitude, double longitude, int days) {
+    UUID event = eventForShift(fixture(2, 9));
+    db.update(
+        "UPDATE event SET title=?, visibility='PUBLIC', discoverable=true, latitude=?, longitude=?,"
+            + " event_date=? WHERE id=?",
+        title,
+        latitude,
+        longitude,
+        LocalDate.now().plusDays(days),
+        event);
+    return event;
+  }
+
+  private PublicSearchInput search(Double latitude, Double longitude, Double radius) {
+    return new PublicSearchInput(
+        LocalDate.now().toString(),
+        LocalDate.now().plusDays(90).toString(),
+        latitude,
+        longitude,
+        radius);
+  }
+
+  @Test
+  void publicEvents_AnonymousBrowsing_ExcludesPrivateHiddenUnlistedAndOutOfWindow()
+      throws Exception {
+    UUID privateEvent = eventForShift(fixture(2, 9));
+    UUID hidden = eventForShift(fixture(2, 9));
+    db.update("UPDATE event SET visibility='HIDDEN',signup_open=false WHERE id=?", hidden);
+    UUID unlisted = eventForShift(fixture(2, 9));
+    db.update("UPDATE event SET visibility='PUBLIC' WHERE id=?", unlisted);
+    UUID first = listed("Public first", 33, -96, 1);
+    listed("Public second", 34, -96, 2);
+    UUID noCoordinates = listed("Public without coordinates", 33, -96, 3);
+    db.update("UPDATE event SET latitude=null,longitude=null WHERE id=?", noCoordinates);
+    listed("Outside requested dates", 33, -96, 91);
+    var browser = anonymous();
+    String query =
+        "query($input:PublicSearchInput!,$offset:Int!){publicEvents(input:$input,first:1,offset:$offset){total"
+            + " items{id title distanceKm}}}";
+    Map<String, Object> input =
+        Map.of(
+            "fromDate",
+            LocalDate.now().toString(),
+            "throughDate",
+            LocalDate.now().plusDays(90).toString());
+    var result = gql(browser, query, Map.of("input", input, "offset", 0));
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/publicEvents/total").asInt()).isEqualTo(3);
+    assertThat(result.at("/data/publicEvents/items/0/id").asText()).isEqualTo(first.toString());
+    assertThat(result.at("/data/publicEvents/items/0/distanceKm").isNull()).isTrue();
+    assertThat(
+            gql(browser, query, Map.of("input", input, "offset", 2))
+                .at("/data/publicEvents/items/0/id")
+                .asText())
+        .isEqualTo(noCoordinates.toString());
+    String detail =
+        "query($id:ID!){publicEvent(id:$id){id title jobs{name shifts{capacity filled"
+            + " remaining}}}}";
+    assertThat(gql(browser, detail, Map.of("id", unlisted.toString())).has("errors")).isFalse();
+    for (UUID id : List.of(privateEvent, hidden, UUID.randomUUID())) {
+      var unavailable = gql(browser, detail, Map.of("id", id.toString()));
+      assertThat(unavailable.at("/errors/0/extensions/code").asText()).isEqualTo("NOT_FOUND");
+      assertThat(unavailable.at("/errors/0/message").asText())
+          .isEqualTo("This event is unavailable.");
+      assertThat(unavailable.get("data").isNull()).isTrue();
+    }
+    assertThat(gql(browser, "{viewer{id}}", Map.of()).has("errors")).isTrue();
+  }
+
+  @Test
+  void publicEvents_DistanceFilterAndPaging_CountsOnlyMatchesAndOrdersNearestFirst() {
+    UUID farther = listed("Farther earlier", 0, 1, 1);
+    UUID closest = listed("Closest later", 0, 0, 3);
+    listed("Outside radius", 0, 1.01, 2);
+    UUID noCoordinates = listed("Unlocated", 0, 0, 1);
+    db.update("UPDATE event SET latitude=null,longitude=null WHERE id=?", noCoordinates);
+    var result = discovery.search(search(0d, 0d, 111.2), 1, 0);
+    assertThat(result.total()).isEqualTo(2);
+    assertThat(result.items()).extracting(e -> e.id()).containsExactly(closest);
+    assertThat(result.items().getFirst().distanceKm()).isCloseTo(0, within(0.001));
+    var next = discovery.search(search(0d, 0d, 111.2), 1, 1);
+    assertThat(next.total()).isEqualTo(2);
+    assertThat(next.items()).extracting(e -> e.id()).containsExactly(farther);
+    assertThat(next.items().getFirst().distanceKm()).isCloseTo(111.195, within(0.01));
+    assertThat(discovery.search(search(0d, 0d, 111.19), 12, 0).total()).isEqualTo(1);
+  }
+
+  @Test
+  void publicEvents_DatelinePolesAndDateBoundaries_ReturnsGeographicMatches() {
+    UUID across = listed("Across dateline", 0, -179.9, 0);
+    UUID pole = listed("North pole", 90, 180, 90);
+    listed("Day before", 0, 179.9, -1);
+    listed("Day after", 0, 179.9, 91);
+    assertThat(discovery.search(search(0d, 179.9, 23d), 12, 0).items())
+        .extracting(e -> e.id())
+        .containsExactly(across);
+    assertThat(discovery.search(search(90d, 0d, 0.1), 12, 0).items())
+        .extracting(e -> e.id())
+        .containsExactly(pole);
+  }
+
+  @Test
+  void publicEvents_InvalidLocationDatesOrPaging_RejectsUnboundedOrMalformedSearches() {
+    for (PublicSearchInput input :
+        List.of(
+            search(91d, 0d, 1d),
+            search(0d, 181d, 1d),
+            search(0d, null, 1d),
+            search(null, null, 1d),
+            search(0d, 0d, null),
+            search(0d, 0d, 501d),
+            search(0d, 0d, 0d),
+            search(Double.NaN, 0d, 1d),
+            new PublicSearchInput("2026-01-02", "2026-01-01", null, null, null),
+            new PublicSearchInput("2026-01-01", "2027-01-02", null, null, null))) {
+      assertThatThrownBy(() -> discovery.search(input, 12, 0))
+          .isInstanceOfAny(DomainException.class, IllegalArgumentException.class);
+    }
+    assertThatThrownBy(() -> discovery.search(search(null, null, null), 51, 0))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> discovery.search(search(null, null, null), 12, 10001))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void saveEvent_DiscoveryPublication_RequiresPublicVisibilityAndValidCoordinatePair() {
+    UUID id = eventForShift(fixture(2, 9));
+    var e = service.event(actor(OWNER), id);
+    assertThat(e.discoverable()).isFalse();
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    id,
+                    ORG,
+                    e.title(),
+                    e.description(),
+                    e.location(),
+                    e.eventDate(),
+                    e.timezone(),
+                    "PRIVATE",
+                    true,
+                    e.revision(),
+                    33d,
+                    -96d,
+                    true)))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("Only public");
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    id,
+                    ORG,
+                    e.title(),
+                    e.description(),
+                    e.location(),
+                    e.eventDate(),
+                    e.timezone(),
+                    "PUBLIC",
+                    true,
+                    e.revision(),
+                    33d,
+                    null,
+                    true)))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("both latitude");
+    var updated =
+        service.saveEvent(
+            actor(OWNER),
+            new EventInput(
+                id,
+                ORG,
+                e.title(),
+                e.description(),
+                e.location(),
+                e.eventDate(),
+                e.timezone(),
+                "PUBLIC",
+                true,
+                e.revision(),
+                33d,
+                -96d,
+                true));
+    assertThat(updated.discoverable()).isTrue();
+    assertThat(updated.latitude()).isEqualTo(33d);
+    assertThat(discovery.search(search(33d, -96d, 1d), 12, 0).total()).isEqualTo(1);
+    service.saveEvent(
+        actor(OWNER),
+        new EventInput(
+            id,
+            ORG,
+            e.title(),
+            e.description(),
+            e.location(),
+            e.eventDate(),
+            e.timezone(),
+            "PRIVATE",
+            true,
+            updated.revision(),
+            33d,
+            -96d,
+            false));
+    assertThat(discovery.search(search(null, null, null), 12, 0).total()).isZero();
+    assertThatThrownBy(() -> discovery.event(id))
+        .isInstanceOf(DomainException.class)
+        .hasMessage("This event is unavailable.");
+  }
+
+  @Test
+  void publicEvent_Browsing_DoesNotAuthorizeAnonymousSignupOrParticipantQueries() throws Exception {
+    UUID event = listed("Public listing", 33, -96, 10);
+    UUID shift =
+        db.queryForObject(
+            "SELECT s.id FROM shift s JOIN job j ON j.id=s.job_id WHERE j.event_id=?",
+            UUID.class,
+            event);
+    var browser = anonymous();
+    assertThat(
+            gql(browser, signup(shift, UUID.randomUUID()), Map.of())
+                .at("/errors/0/extensions/code")
+                .asText())
+        .isEqualTo("UNAUTHENTICATED");
+    assertThat(
+            gql(browser, "{coverage(eventId:\"" + event + "\"){participantName}}", Map.of())
+                .at("/errors/0/extensions/code")
+                .asText())
+        .isEqualTo("UNAUTHENTICATED");
+    assertThat(
+            gql(browser, "{publicEvent(id:\"" + event + "\"){participantName}}", Map.of())
+                .has("errors"))
+        .isTrue();
   }
 }

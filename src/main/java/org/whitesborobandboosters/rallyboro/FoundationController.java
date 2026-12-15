@@ -9,11 +9,21 @@ public class FoundationController {
   @GetMapping({
     "/",
     "/login",
+    "/discover",
+    "/public/events/{id}",
     "/events",
     "/events/{id}",
     "/events/{id}/edit",
     "/my-registrations",
-    "/settings"
+    "/settings",
+    "/account",
+    "/organizations",
+    "/organizations/new",
+    "/invite/{token}",
+    "/event-invite/{token}",
+    "/invited-events",
+    "/guest",
+    "/guest-invite/{token}"
   })
   public String home() {
     return "forward:/index.html";

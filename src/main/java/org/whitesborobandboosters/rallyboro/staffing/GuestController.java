@@ -1,0 +1,78 @@
+package org.whitesborobandboosters.rallyboro.staffing;
+
+import java.security.Principal;
+import java.util.UUID;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+import org.whitesborobandboosters.rallyboro.security.Access;
+import org.whitesborobandboosters.rallyboro.security.Access.Actor;
+import org.whitesborobandboosters.rallyboro.staffing.EventInvitations.Invitation;
+import org.whitesborobandboosters.rallyboro.staffing.Guests.GuestRegistration;
+import org.whitesborobandboosters.rallyboro.staffing.Guests.Portal;
+
+@Controller
+public class GuestController {
+  private final Guests guests;
+  private final EventInvitations invitations;
+
+  public GuestController(Guests guests, EventInvitations invitations) {
+    this.guests = guests;
+    this.invitations = invitations;
+  }
+
+  private void separateAgentCredentials(Principal principal) {
+    if (principal instanceof Authentication auth
+        && auth.getPrincipal() instanceof Actor actor
+        && actor.agent()) Access.denied();
+  }
+
+  @QueryMapping
+  public Invitation guestInvitation(Principal principal, @Argument String token) {
+    separateAgentCredentials(principal);
+    return invitations.guestPreview(token);
+  }
+
+  @MutationMapping
+  public boolean beginGuestParticipation(
+      Principal principal,
+      @Argument String token,
+      @Argument String displayName,
+      @Argument String returnKey,
+      @ContextValue("clientAddress") String address) {
+    if (principal != null && !(principal instanceof AnonymousAuthenticationToken))
+      throw new DomainException(
+          "FORBIDDEN",
+          "Use your signed-in account to accept this invitation, or sign out to continue as a"
+              + " guest.");
+    return guests.begin(token, displayName, returnKey, address);
+  }
+
+  @QueryMapping
+  public Portal guestPortal(
+      Principal principal, @Argument String returnKey, @Argument int first, @Argument int offset) {
+    separateAgentCredentials(principal);
+    return guests.portal(returnKey, first, offset);
+  }
+
+  @MutationMapping
+  public GuestRegistration guestSignup(
+      Principal principal,
+      @Argument String returnKey,
+      @Argument UUID shiftId,
+      @Argument UUID requestId) {
+    separateAgentCredentials(principal);
+    return guests.signup(returnKey, shiftId, requestId);
+  }
+
+  @MutationMapping
+  public GuestRegistration guestCancel(
+      Principal principal, @Argument String returnKey, @Argument UUID id) {
+    separateAgentCredentials(principal);
+    return guests.cancel(returnKey, id);
+  }
+}

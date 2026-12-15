@@ -1,0 +1,571 @@
+package org.whitesborobandboosters.rallyboro;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.whitesborobandboosters.rallyboro.organization.Organizations;
+import org.whitesborobandboosters.rallyboro.persistence.PersistenceRepositories;
+import org.whitesborobandboosters.rallyboro.security.Access;
+import org.whitesborobandboosters.rallyboro.security.Access.Actor;
+import org.whitesborobandboosters.rallyboro.security.AccountUser;
+import org.whitesborobandboosters.rallyboro.security.Accounts;
+import org.whitesborobandboosters.rallyboro.security.AgentTokens;
+import org.whitesborobandboosters.rallyboro.security.SecurityConfig;
+import org.whitesborobandboosters.rallyboro.staffing.DomainException;
+import org.whitesborobandboosters.rallyboro.staffing.EventInvitations;
+import org.whitesborobandboosters.rallyboro.staffing.Guests;
+import org.whitesborobandboosters.rallyboro.staffing.Models.EventInput;
+import org.whitesborobandboosters.rallyboro.staffing.Models.JobInput;
+import org.whitesborobandboosters.rallyboro.staffing.Models.ShiftInput;
+import org.whitesborobandboosters.rallyboro.staffing.StaffingService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///guests",
+      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
+      "spring.datasource.username=test",
+      "spring.datasource.password=test",
+      "rallyboro.account-attempts-per-minute=1000",
+      "rallyboro.guest-starts-per-minute=1000"
+    })
+class GuestTest {
+  @TestConfiguration
+  static class FastPasswords {
+    @Bean
+    @Primary
+    PasswordEncoder testPasswordEncoder() {
+      return new BCryptPasswordEncoder(4);
+    }
+  }
+
+  @Autowired Accounts accounts;
+  @Autowired Organizations organizations;
+  @Autowired StaffingService staffing;
+  @Autowired EventInvitations invitations;
+  @Autowired Guests guests;
+  @Autowired Access access;
+  @Autowired AgentTokens tokens;
+  @Autowired JdbcTemplate db;
+  @Autowired Environment environment;
+  @Autowired PersistenceRepositories data;
+  private final ObjectMapper json = new ObjectMapper();
+  private Actor owner;
+  private UUID org, event;
+  private String username;
+  private static final String PASSWORD = "synthetic-guest-owner-password";
+
+  private record Browser(HttpClient client, String csrf) {}
+
+  @BeforeEach
+  void setup() {
+    username = "owner_" + UUID.randomUUID().toString().replace("-", "");
+    UUID id = accounts.register(username, "Synthetic owner", PASSWORD, "test-accounts").id();
+    owner = new Actor(id, null, false, true);
+    org = organizations.create(owner, "Guest test organization").id();
+    event = event("Private guest event");
+  }
+
+  private UUID event(String title) {
+    String date = LocalDate.now().plusDays(10).toString();
+    var created =
+        staffing.saveEvent(
+            owner,
+            new EventInput(
+                null,
+                org,
+                title,
+                "Private details",
+                "Community hall",
+                date,
+                "UTC",
+                "PRIVATE",
+                false,
+                null));
+    UUID job =
+        staffing
+            .saveJob(owner, new JobInput(null, created.id(), "Welcome team", "", "Training needed"))
+            .id();
+    staffing.saveShift(
+        owner, new ShiftInput(null, job, date + "T09:00:00Z", date + "T10:00:00Z", 1));
+    staffing.saveShift(
+        owner, new ShiftInput(null, job, date + "T09:30:00Z", date + "T10:30:00Z", 1));
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            created.id(),
+            org,
+            title,
+            created.description(),
+            created.location(),
+            date,
+            "UTC",
+            "PRIVATE",
+            true,
+            created.revision()));
+    return created.id();
+  }
+
+  private String url(String path) {
+    return "http://localhost:" + environment.getProperty("local.server.port") + path;
+  }
+
+  private String csrf(HttpClient client) throws Exception {
+    return json.readTree(
+            client
+                .send(
+                    HttpRequest.newBuilder(URI.create(url("/auth/csrf"))).GET().build(),
+                    HttpResponse.BodyHandlers.ofString())
+                .body())
+        .get("token")
+        .asText();
+  }
+
+  private Browser browser() throws Exception {
+    var client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+    return new Browser(client, csrf(client));
+  }
+
+  private JsonNode gql(Browser browser, String query, Map<String, Object> variables)
+      throws Exception {
+    var response =
+        browser
+            .client()
+            .send(
+                HttpRequest.newBuilder(URI.create(url("/graphql")))
+                    .header("Content-Type", "application/json")
+                    .header("X-CSRF-TOKEN", browser.csrf())
+                    .POST(
+                        HttpRequest.BodyPublishers.ofString(
+                            json.writeValueAsString(
+                                Map.of("query", query, "variables", variables))))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(200);
+    return json.readTree(response.body());
+  }
+
+  private String guest(String name) {
+    String key = Accounts.secret();
+    guests.begin(invitations.create(owner, event, true).token(), name, key, "tests");
+    return key;
+  }
+
+  private UUID guestId(String key) {
+    return db.queryForObject(
+        "SELECT user_id FROM guest_access WHERE token_hash=?",
+        UUID.class,
+        SecurityConfig.digest(key));
+  }
+
+  private List<UUID> shifts() {
+    return staffing.event(owner, event).jobs().getFirst().shifts().stream()
+        .map(s -> s.id())
+        .toList();
+  }
+
+  private boolean attempt(Runnable action) {
+    try {
+      action.run();
+      return true;
+    } catch (DomainException error) {
+      return false;
+    }
+  }
+
+  private List<Boolean> race(Callable<Boolean> one, Callable<Boolean> two) throws Exception {
+    var barrier = new CyclicBarrier(2);
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var first =
+          executor.submit(() -> {
+            barrier.await(10, TimeUnit.SECONDS);
+            return one.call();
+          });
+      var second =
+          executor.submit(() -> {
+            barrier.await(10, TimeUnit.SECONDS);
+            return two.call();
+          });
+      return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  void guestInvitation_ExplicitlyEnabled_OnlyGuestLinkAllowsAnonymousPreview() throws Exception {
+    var account = invitations.create(owner, event);
+    var enabled = invitations.create(owner, event, true);
+    var browser = browser();
+    String query =
+        "query($token:String!){guestInvitation(token:$token){title allowGuests organizationName}}";
+    var rejected = gql(browser, query, Map.of("token", account.token()));
+    assertThat(rejected.at("/errors/0/extensions/code").asText()).isEqualTo("NOT_FOUND");
+    assertThat(rejected.toString())
+        .doesNotContain("Private guest event", "Guest test organization");
+    var result = gql(browser, query, Map.of("token", enabled.token()));
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/guestInvitation/allowGuests").asBoolean()).isTrue();
+    assertThat(
+            gql(
+                    browser,
+                    "query($token:String!){eventInvitation(token:$token){title}}",
+                    Map.of("token", enabled.token()))
+                .at("/errors/0/extensions/code")
+                .asText())
+        .isEqualTo("UNAUTHENTICATED");
+  }
+
+  @Test
+  void beginGuestParticipation_ValidKey_CreatesNoLoginOrOrganizationAuthority() throws Exception {
+    var invitation = invitations.create(owner, event, true);
+    String key = Accounts.secret();
+    var browser = browser();
+    var result =
+        gql(
+            browser,
+            "mutation($token:String!,$name:String!,$key:String!){beginGuestParticipation(token:$token,displayName:$name,returnKey:$key)}",
+            Map.of("token", invitation.token(), "name", "Guest person", "key", key));
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/beginGuestParticipation").asBoolean()).isTrue();
+    UUID id = guestId(key);
+    assertThat(
+            db.queryForObject(
+                "SELECT token_hash FROM guest_access WHERE user_id=?", String.class, id))
+        .isEqualTo(SecurityConfig.digest(key));
+    for (String table :
+        List.of(
+            "local_credential",
+            "external_identity",
+            "membership",
+            "event_manager",
+            "agent_token")) {
+      assertThat(
+              db.queryForObject(
+                  "SELECT count(*) FROM " + table + " WHERE user_id=?", Integer.class, id))
+          .isZero();
+    }
+    assertThat(gql(browser, "{viewer{id}}", Map.of()).at("/errors/0/extensions/code").asText())
+        .isEqualTo("UNAUTHENTICATED");
+    var fake =
+        new UsernamePasswordAuthenticationToken(
+            new AccountUser(id, 0, "guest", "unused"), "", List.of());
+    assertThatThrownBy(() -> access.actor(fake)).isInstanceOf(DomainException.class);
+    assertThat(
+            gql(
+                    browser,
+                    "query($key:String!){guestPortal(returnKey:$key){event{canManage}}}",
+                    Map.of("key", key))
+                .has("errors"))
+        .isTrue();
+    var bearer =
+        browser
+            .client()
+            .send(
+                HttpRequest.newBuilder(URI.create(url("/auth/options")))
+                    .header("Authorization", "Bearer " + key)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(bearer.statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void guestSignup_CapacityOverlapAndRetries_UsesTheSameParticipantRules() {
+    String key = guest("First guest"), other = guest("Second guest");
+    UUID shift = shifts().getFirst(), request = UUID.randomUUID();
+    var booked = guests.signup(key, shift, request);
+    assertThat(guests.signup(key, shift, request).id()).isEqualTo(booked.id());
+    assertThatThrownBy(() -> guests.signup(other, shift, UUID.randomUUID()))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("full");
+    assertThatThrownBy(() -> guests.signup(key, shifts().getLast(), UUID.randomUUID()))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("already have a shift");
+    assertThat(guests.portal(key, 25, 0).registrations()).hasSize(1);
+    assertThat(guests.portal(key, 25, 0).signupGuidance())
+        .anySatisfy(g -> assertThat(g.registrationId()).isEqualTo(booked.id()));
+    assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
+    assertThat(guests.signup(key, shift, request).status()).isEqualTo("CANCELLED");
+    assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
+  }
+
+  @Test
+  void guestAccess_SameNamesOrOtherEvents_DoesNotMergeOrExposeAnotherIdentity() {
+    String one = guest("Same name"), two = guest("Same name");
+    assertThat(guestId(one)).isNotEqualTo(guestId(two));
+    var first = guests.signup(one, shifts().getFirst(), UUID.randomUUID());
+    var second = guests.signup(two, shifts().getLast(), UUID.randomUUID());
+    assertThat(guests.portal(one, 25, 0).registrations())
+        .extracting(r -> r.id())
+        .containsExactly(first.id());
+    assertThat(guests.portal(two, 25, 0).registrations())
+        .extracting(r -> r.id())
+        .containsExactly(second.id());
+    assertThatThrownBy(() -> guests.cancel(one, second.id()))
+        .isInstanceOf(DomainException.class)
+        .hasMessage("This guest access is unavailable.");
+    UUID other = event("Unrelated private event"),
+        otherShift = staffing.event(owner, other).jobs().getFirst().shifts().getFirst().id();
+    assertThatThrownBy(() -> guests.signup(one, otherShift, UUID.randomUUID()))
+        .isInstanceOf(DomainException.class)
+        .hasMessage("This guest access is unavailable.");
+    assertThat(staffing.assignmentCandidates(owner, event, 100, 0))
+        .filteredOn(p -> p.id().equals(guestId(one)))
+        .allSatisfy(p -> assertThat(p.guest()).isTrue());
+  }
+
+  @Test
+  void guestAccess_RemovedAfterBooking_PreservesOwnHistoryAndCancellation() {
+    var invitation = invitations.create(owner, event, true);
+    String key = Accounts.secret();
+    guests.begin(invitation.token(), "Guest", key, "tests");
+    var booked = guests.signup(key, shifts().getFirst(), UUID.randomUUID());
+    invitations.remove(owner, event, guestId(key));
+    assertThat(guests.portal(key, 25, 0).event().canParticipate()).isFalse();
+    assertThatThrownBy(() -> guests.signup(key, shifts().getLast(), UUID.randomUUID()))
+        .isInstanceOf(DomainException.class);
+    assertThat(guests.begin(invitation.token(), "Changed name", key, "tests")).isTrue();
+    assertThat(
+            db.queryForObject(
+                "SELECT count(*) FROM event_attendee WHERE user_id=?", Integer.class, guestId(key)))
+        .isZero();
+    assertThat(guests.portal(key, 25, 0).displayName()).isEqualTo("Guest");
+    assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
+    assertThat(guests.portal(key, 25, 0).registrations()).hasSize(1);
+    assertThatThrownBy(() -> guests.begin(invitation.token(), "Guest", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void guestAccess_RemovedBeforeBooking_DoesNotRevealEventMetadata() {
+    String key = guest("Unbooked guest");
+    invitations.remove(owner, event, guestId(key));
+    assertThatThrownBy(() -> guests.portal(key, 25, 0)).isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void guestInvitation_HiddenExpiredRevokedOrClosed_UsesCurrentStateWithoutReservingCapacity() {
+    var hidden = invitations.create(owner, event, true);
+    db.update("UPDATE event SET visibility='HIDDEN',signup_open=false WHERE id=?", event);
+    assertThatThrownBy(() -> invitations.guestPreview(hidden.token()))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.begin(hidden.token(), "Guest", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+    db.update("UPDATE event SET visibility='PRIVATE' WHERE id=?", event);
+    String key = Accounts.secret();
+    guests.begin(hidden.token(), "Guest", key, "tests");
+    assertThat(guests.portal(key, 25, 0).registrations()).isEmpty();
+    assertThatThrownBy(() -> guests.signup(key, shifts().getFirst(), UUID.randomUUID()))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("closed");
+    var expired = invitations.create(owner, event, true);
+    db.update(
+        "UPDATE event_invitation SET expires_at=now()-interval '1 second' WHERE id=?",
+        expired.invitation().id());
+    assertThatThrownBy(() -> guests.begin(expired.token(), "Guest", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+    var revoked = invitations.create(owner, event, true);
+    invitations.revoke(owner, event, revoked.invitation().id());
+    assertThatThrownBy(() -> invitations.guestPreview(revoked.token()))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.begin(revoked.token(), "Guest", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void beginGuestParticipation_RetryAndKeyReuse_IsIdempotentWithoutWideningAccess() {
+    var invitation = invitations.create(owner, event, true);
+    String key = Accounts.secret();
+    assertThat(guests.begin(invitation.token(), "Guest", key, "tests")).isTrue();
+    UUID id = guestId(key);
+    assertThat(guests.begin(invitation.token(), "Guest", key, "tests")).isTrue();
+    assertThat(guestId(key)).isEqualTo(id);
+    var next = invitations.create(owner, event, true);
+    assertThatThrownBy(() -> guests.begin(next.token(), "Guest", key, "tests"))
+        .isInstanceOf(DomainException.class);
+    assertThat(
+            db.queryForObject(
+                "SELECT accepted_by FROM event_invitation WHERE id=?",
+                UUID.class,
+                next.invitation().id()))
+        .isNull();
+    assertThatThrownBy(() -> invitations.guestPreview(invitation.token()))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void beginGuestParticipation_ConcurrentGuests_OnlyOneIdentityConsumesInvitation()
+      throws Exception {
+    var invitation = invitations.create(owner, event, true);
+    String one = Accounts.secret(), two = Accounts.secret();
+    assertThat(
+            race(
+                () -> attempt(() -> guests.begin(invitation.token(), "First", one, "tests")),
+                () -> attempt(() -> guests.begin(invitation.token(), "Second", two, "tests"))))
+        .containsExactlyInAnyOrder(true, false);
+    assertThat(
+            db.queryForObject(
+                "SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void beginGuestParticipation_ConcurrentAccountAcceptance_OnlyOneModeConsumesInvitation()
+      throws Exception {
+    var invitation = invitations.create(owner, event, true);
+    String key = Accounts.secret();
+    UUID account =
+        accounts
+            .register(
+                "user_" + UUID.randomUUID().toString().replace("-", ""),
+                "Account volunteer",
+                PASSWORD,
+                "test-accounts")
+            .id();
+    var result =
+        race(
+            () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests")),
+            () ->
+                attempt(() ->
+                    invitations.accept(new Actor(account, null, false, true), invitation.token())));
+    assertThat(result).containsExactlyInAnyOrder(true, false);
+    assertThat(
+            db.queryForObject(
+                "SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
+        .isEqualTo(result.getFirst() ? 1 : 0);
+  }
+
+  @Test
+  void guestInvitation_IssuerAuthorityRemoved_CannotBeRevivedByRegrant() {
+    UUID manager =
+        accounts
+            .register(
+                "manager_" + UUID.randomUUID().toString().replace("-", ""),
+                "Manager",
+                PASSWORD,
+                "test-accounts")
+            .id();
+    var actor = new Actor(manager, null, false, true);
+    organizations.accept(actor, organizations.invite(owner, org, false, true, null).token());
+    var invitation = invitations.create(actor, event, true);
+    organizations.membership(owner, org, manager, false, false, false);
+    organizations.membership(owner, org, manager, false, true, false);
+    assertThatThrownBy(() -> guests.begin(invitation.token(), "Guest", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void guestAccess_InvalidInputsOrSignedInStart_RejectsUnsafeRequests() throws Exception {
+    var invitation = invitations.create(owner, event, true);
+    assertThatThrownBy(() -> guests.begin(invitation.token(), "Guest", "invalid", "tests"))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.begin(invitation.token(), " ", Accounts.secret(), "tests"))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.portal(Accounts.secret(), 0, 0))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.portal(Accounts.secret(), 25, 10001))
+        .isInstanceOf(DomainException.class);
+    var limited = new Guests(data, invitations, staffing, 1);
+    assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("Too many guest");
+    var browser = browser();
+    var login =
+        browser
+            .client()
+            .send(
+                HttpRequest.newBuilder(URI.create(url("/auth/login")))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .header("X-CSRF-TOKEN", browser.csrf())
+                    .POST(
+                        HttpRequest.BodyPublishers.ofString(
+                            "username=" + username + "&password=" + PASSWORD))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(login.statusCode()).isEqualTo(204);
+    browser = new Browser(browser.client(), csrf(browser.client()));
+    var result =
+        gql(
+            browser,
+            "mutation($token:String!,$key:String!){beginGuestParticipation(token:$token,displayName:\"Guest\",returnKey:$key)}",
+            Map.of("token", invitation.token(), "key", Accounts.secret()));
+    assertThat(result.at("/errors/0/extensions/code").asText()).isEqualTo("FORBIDDEN");
+  }
+
+  @Test
+  void guestAccess_OrganizationAgentCredentials_CannotWidenScopeOrBypassReadOnlyMode()
+      throws Exception {
+    String key = guest("Guest");
+    var browser = browser();
+    String token = tokens.create(owner, org, "Read-only test agent", false).token();
+    for (String query :
+        List.of(
+            "query($key:String!){guestPortal(returnKey:$key){displayName}}",
+            "mutation($key:String!){guestSignup(returnKey:$key,shiftId:\""
+                + shifts().getFirst()
+                + "\",requestId:\""
+                + UUID.randomUUID()
+                + "\"){id}}")) {
+      var response =
+          browser
+              .client()
+              .send(
+                  HttpRequest.newBuilder(URI.create(url("/graphql")))
+                      .header("Content-Type", "application/json")
+                      .header("Authorization", "Bearer " + token)
+                      .POST(
+                          HttpRequest.BodyPublishers.ofString(
+                              json.writeValueAsString(
+                                  Map.of("query", query, "variables", Map.of("key", key)))))
+                      .build(),
+                  HttpResponse.BodyHandlers.ofString());
+      assertThat(response.statusCode()).isEqualTo(200);
+      assertThat(json.readTree(response.body()).at("/errors/0/extensions/code").asText())
+          .isEqualTo("FORBIDDEN");
+    }
+    assertThat(guests.portal(key, 25, 0).registrations()).isEmpty();
+  }
+
+  @Test
+  void beginGuestParticipation_ConcurrentSameKeyRetry_DoesNotCreateDuplicateIdentity()
+      throws Exception {
+    var invitation = invitations.create(owner, event, true);
+    String key = Accounts.secret();
+    assertThat(
+            race(
+                () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests")),
+                () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests"))))
+        .containsExactly(true, true);
+    assertThat(
+            db.queryForObject(
+                "SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
+        .isEqualTo(1);
+  }
+}

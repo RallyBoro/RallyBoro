@@ -1,15 +1,48 @@
 type Query {
   appInfo: AppInfo!
   viewer: Viewer!
+  "Listed PUBLIC events in this deployment. Dates are inclusive; near searches sort by distance."
+  publicEvents(input: PublicSearchInput!, first: Int! = 12, offset: Int! = 0): PublicEventPage!
+  "Public link detail, including unlisted public events. Never contains participant identities."
+  publicEvent(id: ID!): PublicEvent!
   events(organizationId: ID!, first: Int! = 25, offset: Int! = 0): EventPage!
   event(id: ID!): Event!
+  guestInvitation(token: String!): EventInvitation!
+  guestPortal(returnKey: String!, first: Int! = 25, offset: Int! = 0): GuestPortal!
+  invitedEvents(first: Int! = 12, offset: Int! = 0): EventPage!
+  eventInvitation(token: String!): EventInvitation!
+  eventInvitations(eventId: ID!, first: Int! = 25, offset: Int! = 0): [EventInvitation!]!
+  eventAttendees(eventId: ID!, first: Int! = 25, offset: Int! = 0): [AssignmentCandidate!]!
+  assignmentCandidates(eventId: ID!, first: Int! = 100, offset: Int! = 0): [AssignmentCandidate!]!
   signupGuidance(eventId: ID!): [SignupGuidance!]!
   myRegistrations(first: Int! = 50, offset: Int! = 0): [Registration!]!
   coverage(eventId: ID!, first: Int! = 100, offset: Int! = 0): [Registration!]!
   members(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Member!]!
+  invitation(token: String!): Invitation!
+  organizationInvitations(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Invitation!]!
+  eventManagers(eventId: ID!, first: Int! = 50, offset: Int! = 0): [Member!]!
+  organizationAudit(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [AccessAudit!]!
   agentTokens: [AgentToken!]!
 }
 type Mutation {
+  registerAccount(username: String!, displayName: String!, password: String!): AccountCreated!
+  recoverAccount(username: String!, recoveryKey: String!, newPassword: String!): String!
+  rotateRecoveryKey(currentPassword: String!): String!
+  changePassword(currentPassword: String!, newPassword: String!): Boolean!
+  createOrganization(name: String!): Organization!
+  createInvitation(organizationId: ID!, canManage: Boolean! = false, canOrganize: Boolean! = false, eventId: ID): InvitationGrant!
+  acceptInvitation(token: String!): Organization!
+  revokeInvitation(organizationId: ID!, id: ID!): Boolean!
+  setMembershipPermissions(organizationId: ID!, userId: ID!, canManage: Boolean!, canOrganize: Boolean!): Boolean!
+  removeMember(organizationId: ID!, userId: ID!): Boolean!
+  setEventManager(eventId: ID!, userId: ID!, enabled: Boolean!): Boolean!
+  beginGuestParticipation(token: String!, displayName: String!, returnKey: String!): Boolean!
+  guestSignup(returnKey: String!, shiftId: ID!, requestId: ID!): GuestRegistration!
+  guestCancel(returnKey: String!, id: ID!): GuestRegistration!
+  createEventInvitation(eventId: ID!, allowGuests: Boolean! = false): EventInvitationGrant!
+  acceptEventInvitation(token: String!): Event!
+  revokeEventInvitation(eventId: ID!, id: ID!): Boolean!
+  removeEventAttendee(eventId: ID!, userId: ID!): Boolean!
   saveEvent(input: EventInput!): Event!
   saveJob(input: JobInput!): Job!
   saveShift(input: ShiftInput!): Shift!
@@ -20,28 +53,48 @@ type Mutation {
   createAgentToken(organizationId: ID!, name: String!, writeEnabled: Boolean!): TokenGrant!
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { name: String!, stage: String! }
+type AppInfo { name: String!, stage: String!, publicDiscoveryEnabled: Boolean! }
 type Viewer { id: ID!, displayName: String!, memberships: [Membership!]! }
-type Membership { organizationId: ID!, organizationName: String!, role: Role! }
+type Membership { organizationId: ID!, organizationName: String!, role: Role! @deprecated(reason: "Use scoped canManage/canOrganize permissions."), canManage: Boolean!, canOrganize: Boolean! }
 enum Role { ORGANIZER VOLUNTEER }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
 enum RegistrationStatus { CONFIRMED CANCELLED }
 type EventPage { items: [Event!]!, total: Int! }
 type Event {
-  id: ID!, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
-  visibility: Visibility!, signupOpen: Boolean!, revision: Int!, canManage: Boolean!, jobs: [Job!]!
+  id: ID!, organizationId: ID!, organizationName: String!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
+  visibility: Visibility!, signupOpen: Boolean!, revision: Int!, canManage: Boolean!, canParticipate: Boolean!, latitude: Float, longitude: Float, discoverable: Boolean!, jobs: [Job!]!
 }
 type Job { id: ID!, eventId: ID!, name: String!, description: String!, eligibility: String!, shifts: [Shift!]! }
 type Shift { id: ID!, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int!, filled: Int!, remaining: Int! }
 "Personal booking and time-conflict guidance; authoritative checks still run at signup."
 type SignupGuidance { shiftId: ID!, registrationId: ID, conflict: Boolean! }
 type Registration { id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
-type Member { id: ID!, displayName: String!, role: Role! }
+type Member { id: ID!, displayName: String!, role: Role! @deprecated(reason: "Use scoped canManage/canOrganize permissions."), canManage: Boolean!, canOrganize: Boolean! }
 type AgentToken { id: ID!, name: String!, organizationId: ID!, writeEnabled: Boolean!, expiresAt: String!, revoked: Boolean! }
 type TokenGrant { token: String!, details: AgentToken! }
 input EventInput {
   id: ID, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
-  visibility: Visibility!, signupOpen: Boolean!, revision: Int
+  visibility: Visibility!, signupOpen: Boolean!, revision: Int, latitude: Float, longitude: Float, discoverable: Boolean! = false
 }
 input JobInput { id: ID, eventId: ID!, name: String!, description: String!, eligibility: String! }
 input ShiftInput { id: ID, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int! }
+
+type AccountCreated { id: ID!, recoveryKey: String! }
+type Organization { id: ID!, name: String! }
+type Invitation { id: ID!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean!, eventId: ID, expiresAt: String!, status: String! }
+type InvitationGrant { token: String!, invitation: Invitation! }
+type AccessAudit { id: ID!, actorName: String!, action: String!, targetId: ID, createdAt: String! }
+
+"Coordinates are optional as a pair. A proximity search requires radiusKm (0.1–500). No location is stored."
+input PublicSearchInput { fromDate: String!, throughDate: String!, latitude: Float, longitude: Float, radiusKm: Float }
+type PublicEventPage { items: [PublicEventSummary!]!, total: Int! }
+type PublicEventSummary { id: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, organizationName: String!, signupOpen: Boolean!, distanceKm: Float }
+type PublicEvent { id: ID!, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, organizationName: String!, signupOpen: Boolean!, jobs: [Job!]! }
+
+type AssignmentCandidate { id: ID!, displayName: String!, guest: Boolean! }
+type EventInvitation { id: ID!, eventId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, organizationName: String!, signupOpen: Boolean!, allowGuests: Boolean!, expiresAt: String!, status: String! }
+type EventInvitationGrant { token: String!, invitation: EventInvitation! }
+
+type GuestEvent { id: ID!, organizationName: String!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, signupOpen: Boolean!, canParticipate: Boolean!, jobs: [Job!]! }
+type GuestRegistration { id: ID!, status: RegistrationStatus!, shift: Shift! }
+type GuestPortal { displayName: String!, event: GuestEvent!, registrations: [GuestRegistration!]!, signupGuidance: [SignupGuidance!]! }

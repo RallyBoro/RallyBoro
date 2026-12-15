@@ -8,7 +8,7 @@ The staffing API is schema-first GraphQL at **POST `/graphql`**, shared by brows
 
 ## Authentication
 
-Browser clients sign in through configured Spring Security OIDC or the explicitly enabled controlled-pilot password login. Fetch `GET /auth/csrf` with same-origin credentials, then send its returned header name/token on login, logout, and GraphQL POST requests. Refetch the token after login/logout; sessions rotate. Never copy browser session cookies into agents. `GET /auth/options` reports enabled login options without credentials.
+Browser clients sign in through Spring Security local username/password login or optional configured OIDC. Local accounts and organization creation require no external provider or enrollment file. Fetch `GET /auth/csrf` with same-origin credentials, then send its returned header name/token on login, logout, and GraphQL POST requests. Refetch the token after login/logout; sessions rotate. Never copy browser session cookies into agents. `GET /auth/options` reports enabled login options without credentials.
 
 An authenticated browser user can create a scoped seven-day agent token under Account → Agent access. Supply it as `Authorization: Bearer <token>` in an HTTPS GraphQL request; no cookie/CSRF token is required for a valid bearer credential. Tokens have organization and read/write scope, can be revoked, and cannot exceed the owner's permissions. Store the token privately and keep it out of command-line history, logs, and shared files.
 
@@ -16,12 +16,26 @@ An authenticated browser user can create a scoped seven-day agent token under Ac
 
 | Area | Operations |
 | --- | --- |
-| Discovery | `appInfo` (non-sensitive), `viewer` (own identity and memberships) |
+| Local accounts | `registerAccount`, `recoverAccount` (signed out), `changePassword`, `rotateRecoveryKey` (browser session) |
+| Organizations | `createOrganization`, `setMembershipPermissions`, `removeMember` (browser session) |
+| Invitations | `createInvitation`, `invitation`, `acceptInvitation`, `organizationInvitations`, `revokeInvitation` (browser session) |
+| Scoped event access | `eventManagers`, `setEventManager`, `organizationAudit` (organization manager browser session) |
+| Public discovery | `publicEvents`, `publicEvent`, `appInfo` (no account required) |
+| Own identity | `viewer` (own identity and memberships) |
 | Events | `events`, `event`, `saveEvent` |
 | Staffing structure | `saveJob`, `saveShift` |
-| Participation | `signupGuidance`, `signup`, `myRegistrations`, `cancelRegistration` |
+| Participation | `signupGuidance`, `signup`, `myRegistrations`, `cancelRegistration`, `invitedEvents` |
+| Guest participation | `guestInvitation`, `beginGuestParticipation`, `guestPortal`, `guestSignup`, `guestCancel` (event-scoped guest capabilities; no account login) |
+| Event attendee invitations | `createEventInvitation`, `eventInvitation`, `acceptEventInvitation`, `eventInvitations`, `revokeEventInvitation`, `eventAttendees`, `removeEventAttendee` (browser sessions only) |
+| Assignment candidates | `assignmentCandidates` (authorized event managers, including scoped agents) |
 | Organizer management | `members`, `coverage`, `assignVolunteer`, `removeAssignment` |
 | Agent credentials | `agentTokens`, `createAgentToken`, `revokeAgentToken` (browser session only) |
+
+Account creation returns a stable user ID and one-time recovery key; it does not create membership or sign the browser in. Password/recovery mutations use GraphQL variables over HTTPS with CSRF and must not be logged. Recovery/key replacement return a new one-time secret, never the stored hash. Password reset/change invalidate existing local-password sessions and revoke agent tokens. These operations are not an OAuth password grant.
+
+`viewer.memberships` and `members` expose scoped `canManage` and `canOrganize` capabilities; legacy `role` is deprecated. Organization management implies all-event management; `Event.canManage` additionally reflects an individual event grant. A user can have different permissions in each context. Organization/member/invitation administration is browser-session-only in this slice. Scoped agent tokens continue to support authorized staffing operations and are bounded by their owner's current membership and event permissions; no permission comes from merely signing in. Account-free public participation is not yet enabled.
+
+An invitation's `token` is returned once on creation, while listing returns metadata only. Signed-in preview shows the organization/scope before explicit acceptance. Tokens expire after seven days, are single-use, can be revoked, and depend on the issuer retaining management permission. Retrying acceptance as the same still-enrolled user is idempotent; another user or a removed member cannot reuse the link. List operations accept bounded `first`/`offset`. Access audit responses contain actions/actors/target IDs and no credential or invitation secret.
 
 For example, an authenticated client can request its authorized organization identifiers:
 
@@ -48,3 +62,52 @@ See [pilot decisions](decisions/003-staffing-pilot.md) for event visibility, edi
 ## HTTP diagnostics and UI
 
 `GET /` and event/registration deep links serve the interactive React client. `GET /api/v1/status` returns non-sensitive application identification; it is not a REST staffing API. Aggregate `/actuator/health`, `/actuator/health/readiness`, and `/actuator/health/liveness` remain available without component details. Readiness includes database connectivity. Other Actuator endpoints are not exposed. No fixture HTTP endpoint exists.
+
+## Public event browsing and proximity search
+
+`publicEvents(input: PublicSearchInput!, first: Int = 12, offset: Int = 0)` returns only PUBLIC events explicitly opted into discovery. `publicEvent(id: ID!)` also permits PUBLIC unlisted links. Neither query requires login or exposes participant identities; missing/private/hidden detail returns the same `NOT_FOUND` response. Cookie clients still obtain CSRF from `/auth/csrf`. Existing staffing checks remain; signup now accepts organization membership or an accepted event-attendee grant.
+
+```graphql
+query Nearby($input: PublicSearchInput!, $offset: Int!) {
+  publicEvents(input: $input, first: 12, offset: $offset) {
+    total
+    items { id title organizationName location eventDate timezone signupOpen distanceKm }
+  }
+}
+```
+
+For example, pass `input: {fromDate: "2026-12-07", throughDate: "2027-03-07", latitude: 33.65, longitude: -96.91, radiusKm: 40}` and `offset: 0` as GraphQL variables. Dates are inclusive event dates, not UTC shift instants. A date window can span at most 366 days; pages accept first 1–50 and offset 0–10000. Omit coordinates and radius together for chronological browsing, or supply both coordinates and radius 0.1–500 km for nearest-first results. Equal-distance matches sort by date and ID. Events without coordinates cannot match distance searches. Distances are approximate straight-line kilometers. Counts use the same filters as results.
+
+`EventInput` adds optional paired `latitude`/`longitude` and `discoverable` (default false). Listing requires PUBLIC visibility, independent of `signupOpen`. Existing events migrate to unlisted. Public DTOs omit exact venue coordinates; authorized event views retain them for editing. Organizers must publish only suitable venue locations. Client search positions are not stored. See [decision 006](decisions/006-public-event-discovery.md) for privacy and deployment boundaries.
+
+`/discover` and `/public/events/:id` are anonymous responsive UI routes. When discovery is enabled, the signed-out root opens discovery; `/login` and protected event links continue to support account login. There is no geocoding service, map, or cross-deployment directory.
+
+The deployment flag `RALLYBORO_PUBLIC_DISCOVERY` defaults to false. `appInfo.publicDiscoveryEnabled` reports its effective value. Disabled `publicEvents` calls return `FEATURE_DISABLED` without querying results/counts; public link detail remains available independently of the discovery flag. Clients must hide/disable discovery controls according to this capability. This is not a switch that makes a PUBLIC event private.
+
+## Private-event attendee invitations
+
+[Decision 007](decisions/007-private-event-attendee-invitations.md) adds participation in one event without organization membership or management authority. An event manager calls `createEventInvitation(eventId)` in a browser session; it returns a one-time token and non-secret metadata. Share `/event-invite/:token` privately. No phone/email is required. Signed-out preview is denied; after sign-in, `eventInvitation(token)` previews the event and `acceptEventInvitation(token)` explicitly accepts. Acceptance reserves no shift. The original organization invitation API continues to grant membership/management; these APIs do not.
+
+`invitedEvents(first, offset)` pages the caller's visible attendee-granted events; HIDDEN events and grants for other users are excluded from both results and total. `Event.organizationName` identifies the hosting organization across workspace contexts. `Event.canParticipate` reports current membership/attendee entitlement and visibility; clients should use it for signup controls. Authoritative checks still run after the event lock. An account with no memberships can use invited events, authorized event links, and personal registrations.
+
+Managers page `eventInvitations` and `eventAttendees` and can `revokeEventInvitation(eventId,id)` for an unused link or `removeEventAttendee(eventId,userId)` for accepted event access. These are browser-session operations. Removing access preserves existing bookings/history and self-cancellation; remove assignments separately when needed. `assignmentCandidates(eventId,first,offset)` returns organization members plus event attendees, with IDs/display names only and no duplicates; only event managers can call it. Organizer assignment follows the same entitlement, capacity, and overlap rules as self-signup.
+
+Links expire in seven days, are single-use, and store only token hashes. Only the current entitled accepting account can retry an accepted token; it cannot restore removed access. Unused invitations become permanently revoked when the issuing manager loses authority, even if later regranted. HIDDEN events block invitation creation/preview/acceptance and signup. Closed visible events may accept invitations for later signup. Existing organization membership is an independent access path; accepting an event invite as an organization member adds no redundant attendee grant. Previously accepted attendee grants remain independent if that person later joins/leaves the organization.
+
+All lists use bounded first 1–100/offset 0–10000. Event invitations have a 100-outstanding limit; list/audit responses omit tokens. Current UI assignment candidates remain limited to the first 100 eligible people. Agent access to authorized staffing remains supported, but invitation/access administration requires a browser session; no new event-scoped token system is introduced. Never log invitation variables/URLs or publish them in screenshots/issues.
+
+## Guest invitations and private return keys
+
+[Decision 008](decisions/008-guest-return-links.md) adds account-free participation only through invitations created with `createEventInvitation(eventId, allowGuests: true)`. The default is false. Guest-enabled links use `/guest-invite/:token`; only these allow anonymous `guestInvitation(token)` preview. Existing account-only links retain signed-in preview. A guest-enabled link may still be accepted through the existing account flow. `EventInvitation.allowGuests` identifies the mode.
+
+The UI creates a cryptographically random 32-byte, base64url-encoded return key (43 characters), shows `/guest#key=...`, and requires save acknowledgement before acceptance. API/agent clients must generate equally strong random keys. Call `beginGuestParticipation(token, displayName, returnKey)` while signed out. It atomically consumes the invitation and creates a guest domain identity/participant, attendee access, and a hash-only return credential. The same invitation/key retry is idempotent, including simultaneous retries; another key cannot reuse a consumed invitation, and a key cannot be reused for another invitation. No login credentials, organization membership, or management grants are created. No automatic account linking by names/contacts occurs.
+
+`guestPortal(returnKey, first, offset)` returns this guest's display name, event/availability, personal signup guidance, and event-filtered registrations. `GuestEvent` intentionally omits management capabilities, organization IDs, revision controls, and participant identities. `guestSignup(returnKey, shiftId, requestId)` and `guestCancel(returnKey, id)` enforce the key's event/identity boundaries before reusing staffing transactions. Requests for another event/guest are unavailable. Signup still checks entitlement, open/visible status, capacity, overlap, and UUID retry receipts. Reuse the same request ID after an uncertain signup response.
+
+Guests can be manager-assigned after accepting; assignment candidates and attendee lists expose a `guest` indicator to authorized managers. Removing attendee access blocks new signup but preserves own bookings/history and cancellation through the existing key. Consumed invitations do not restore removed grants. Guests without booking/history after removal cannot view the event. Same-key conflicts are enforced; matching names or separate keys/accounts are not verified identity matches.
+
+Guest keys are independent capabilities, not account/agent credentials. They do not authenticate `viewer`, organization/member/invitation administration, or general staffing queries. Do not put them in `Authorization: Bearer`; send them as GraphQL variables with an anonymous CSRF cookie/token. Organization agent credentials are rejected on guest operations so read-only/scope restrictions cannot be bypassed by mixing credential types. A normal signed-in browser may open a saved guest return link, but must use its account or sign out before creating a new guest profile.
+
+Keys belong in URL fragments, never paths/query strings. The UI removes the fragment and uses memory plus optional tab-scoped session storage; explicit Forget clears it, and local storage is not used. No keys are returned by listing/audit responses or stored in plaintext. Do not log variables/storage or enable traces with real credentials. Invalid/lost keys have no name-based recovery; managers can cancel/reinvite, not retrieve keys or transfer identity based on display names. Guest starts default to 30 per address per minute (`rallyboro.guest-starts-per-minute`), in addition to request/query limits. Paging accepts first 1–100/offset 0–10000.
+
+No email/phone is collected and no email provider is configured. [Issue #27](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/27) requires email-based guest access/recovery once a provider is configured, including verification, encrypted/private contacts, delivery behavior, and transition of existing key-only guests before enabling that mode.

@@ -12,6 +12,7 @@ import {
   Badge,
 } from "../ui";
 import * as G from "../generated";
+import { EventAccess } from "./EventAccess";
 import { Coverage } from "./Coverage";
 export function EventView() {
   const { id = "" } = useParams();
@@ -61,6 +62,7 @@ export function EventView() {
   const guidance = new Map(
     load.data.signupGuidance.map((item) => [item.shiftId, item]),
   );
+  const canParticipate = event.canParticipate;
   const shifts = event.jobs.flatMap((j) => j.shifts);
   const cap = shifts.reduce((a, s) => a + s.capacity, 0),
     filled = shifts.reduce((a, s) => a + s.filled, 0);
@@ -73,6 +75,7 @@ export function EventView() {
         <div>
           <Badge event={event} />
           <h1>{event.title}</h1>
+          <p className="small muted">{event.organizationName}</p>
           <p className="muted">
             {dateLabel(event.eventDate)} ·{" "}
             {event.location || "Location to be confirmed"}
@@ -85,6 +88,14 @@ export function EventView() {
           </Link>
         )}
       </div>
+      {event.visibility === "PUBLIC" && (
+        <p>
+          <Link to={`/public/events/${event.id}`}>Public event link</Link>
+        </p>
+      )}
+      {event.canManage && (
+        <EventAccess event={event} onChanged={load.refresh} />
+      )}
       <p className="event-intro">{event.description}</p>
       <div className="stats">
         <div>
@@ -119,6 +130,12 @@ export function EventView() {
         <h2>Shifts</h2>
         <button onClick={load.refresh}>Refresh availability</button>
       </div>
+      {!canParticipate && (
+        <p className="info">
+          An active event invitation or organization membership is required to
+          sign up. You can still manage your existing registrations.
+        </p>
+      )}
       {!event.signupOpen && (
         <p className="info">
           Signup is currently closed. Your existing commitments remain in My
@@ -184,6 +201,7 @@ export function EventView() {
                         : undefined
                     }
                     disabled={
+                      !canParticipate ||
                       !event.signupOpen ||
                       shift.remaining === 0 ||
                       !!busy ||

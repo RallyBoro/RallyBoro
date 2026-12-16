@@ -20,6 +20,11 @@ jobs:
           node-version: '24.22.3'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Cache Maven distribution
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
       - name: Bootstrap Maven wrapper
         run: sh .mvn/bootstrap.sh
       - run: ./mvnw --batch-mode --no-transfer-progress clean verify
@@ -40,4 +45,8 @@ jobs:
           path: target/browser-failures.jsonl
           retention-days: 3
           if-no-files-found: warn
-      - run: docker build -t rallyboro:ci .
+      - name: Package the verified JAR in the runtime image
+        run: |
+          mkdir -p "$RUNNER_TEMP/verified"
+          cp target/rallyboro-*.jar "$RUNNER_TEMP/verified/app.jar"
+          docker build --build-context build="$RUNNER_TEMP/verified" -t rallyboro:ci .

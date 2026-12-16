@@ -64,9 +64,11 @@ Backups are custom-format dumps created mode 0600 without overwriting an existin
 
 ## CI
 
-GitHub Actions runs `.github/workflows/application-ci.yml` for pull requests and pushes to `main`. Feature branches get their first run when a PR opens. The runner and the Docker build each use `sh .mvn/bootstrap.sh` to start the checksum-verified Maven wrapper with up to three attempts. Build and test failures stop verification immediately.
+GitHub Actions runs `.github/workflows/application-ci.yml` for pull requests and pushes to `main`. Feature branches get their first run when a PR opens. The runner caches the Maven distribution by wrapper properties separately from the dependency cache. On a cache miss, `sh .mvn/bootstrap.sh` gives the checksum-verified wrapper up to three startup attempts. Build and test failures stop verification immediately.
 
-With Java 25, Docker and Playwright Chromium available, run the same checks locally in order.
+After verification, CI passes the packaged JAR as Docker's named `build` context. This skips both source build stages and puts the tested JAR in the Java 25 runtime image. Standalone `docker build` and Compose builds still compile from source using the Node stage and Maven 3.10.2 bundled with Temurin 25. BuildKit caches dependencies between builds on the same builder. Local and CI verification use the project's Maven 3.10.1 wrapper.
+
+With Java 25, Docker and Playwright Chromium available, run the checks locally in order. The last command also verifies the standalone source build.
 
 ```sh
 ./mvnw -B -ntp clean verify

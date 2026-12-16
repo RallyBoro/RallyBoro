@@ -8,6 +8,8 @@ An organizer can post one link in BAND or print one QR code for a group. Existin
 
 Open **Invite volunteers**, select **Group** under **Invitation type**, choose a lifetime and optionally allow guests. The form defaults to seven days and requires an account. A manager can choose 24 hours, seven days, 30 days or no expiry.
 
+Before creating or replacing a link, review the event, sign-in requirement and shift availability. Availability reflects the last event load and may change. Replacement settings apply only after confirmation. Closed events can still be shared.
+
 Save the URL or download its PNG QR code immediately. The browser encodes the URL locally using the current origin. Create links from the address recipients can reach. Keep invitation paths out of proxy and analytics logs. The server stores only the token hash. Managers who lose the URL can replace the link and distribute a new code.
 
 An event has at most one current group link. Replacement invalidates the previous URL and printed codes atomically. Revoking or expiring a link stops new joins through that link. Existing attendees retain access and bookings. Hiding an event suspends access through its link while hidden. Revoke the link before making an event visible again if it should stay invalid. Removing the issuer’s management rights invalidates the link permanently.

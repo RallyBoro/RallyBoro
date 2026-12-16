@@ -250,8 +250,13 @@ test("a group QR serves two guests and replacement stops new joins without cance
   await expect(
     page.getByLabel("Allow signup without an account"),
   ).not.toBeChecked();
+  const preview = page.getByRole("region", { name: "Group link preview" });
+  await expect(preview).toContainText(title);
+  await expect(preview).toContainText("1 shift has openings.");
+  await expect(preview).toContainText("Sign-in is required");
   await page.getByLabel("Link expires").selectOption("");
   await page.getByLabel("Allow signup without an account").check();
+  await expect(preview).toContainText("join as a guest");
   await page.getByRole("button", { name: "Create group link" }).click();
   const field = page.getByLabel("Group signup link");
   const url = await field.inputValue();
@@ -302,6 +307,15 @@ test("a group QR serves two guests and replacement stops new joins without cance
     ).toBeVisible();
   }
   await page.getByLabel("Allow signup without an account").uncheck();
+  await expect(preview).toContainText("Replacement link preview");
+  await expect(preview).toContainText("Sign-in is required");
+  await expect(page.getByText(/Guests or accounts · No expiry/)).toBeVisible();
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Invite volunteers", exact: true })
+    .click();
+  await page.getByLabel("Invitation type").selectOption("group");
+  await expect(preview).toContainText("All remaining shifts are full.");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Replace group link" }).click();
   await expect

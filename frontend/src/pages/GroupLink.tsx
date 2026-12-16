@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { Alert, Loader, LoadError, useLoad } from "../ui";
+import { Alert, dateLabel, Loader, LoadError, useLoad } from "../ui";
 
 export function invitationUrl(
   grant: G.CreateEventInvitationMutation["createEventInvitation"],
@@ -57,6 +57,21 @@ function ShareCode({ url }: { url: string }) {
       {feedback && <p role="status">{feedback}</p>}
     </div>
   );
+}
+
+function signupSummary(event: G.EventFieldsFragment) {
+  if (!event.signupOpen)
+    return "Signup is closed. Volunteers can still join the event.";
+  const shifts = event.jobs.flatMap((job) => job.shifts);
+  if (!shifts.length) return "No shifts have been added yet.";
+  const now = Date.now();
+  const active = shifts.filter((shift) => Date.parse(shift.endsAt) > now);
+  if (!active.length) return "All shifts have ended.";
+  const count = active.filter((shift) => shift.remaining > 0).length;
+  if (!count) return "All remaining shifts are full.";
+  return count === 1
+    ? "1 shift has openings."
+    : count + " shifts have openings.";
 }
 
 export function GroupLink({ event }: { event: G.EventFieldsFragment }) {
@@ -176,13 +191,24 @@ export function GroupLink({ event }: { event: G.EventFieldsFragment }) {
                 />
                 Allow signup without an account
               </label>
-              {allowGuests && (
-                <p className="small">
-                  Anyone with the link can see event details and create guest
-                  entries. The same person could join more than once. Share only
-                  with a trusted group.
+              <section className="info" aria-label="Group link preview">
+                <strong>
+                  {current ? "Replacement link preview" : "Volunteer preview"}
+                </strong>
+                <p>
+                  {event.title} · {dateLabel(event.eventDate)} ·{" "}
+                  {event.timezone}
                 </p>
-              )}
+                <p>
+                  {allowGuests
+                    ? "Anyone with the link or QR code can preview the event and join as a guest or with an account. One person can create multiple guest entries. Share only with a trusted group."
+                    : "Sign-in is required to preview this invitation and join the event."}
+                </p>
+                <p className="small">
+                  {signupSummary(event)} Reload the event to refresh
+                  availability.
+                </p>
+              </section>
               <button
                 className="primary"
                 disabled={busy}

@@ -18,15 +18,15 @@ import org.whitesborobandboosters.rallyboro.persistence.PublicEventSpecification
 @Transactional(readOnly = true)
 public class PublicDiscovery {
   private final PersistenceRepositories data;
-  private final StaffingService staffing;
+  private final ScheduleReader reader;
   private final boolean enabled;
 
   public PublicDiscovery(
       PersistenceRepositories data,
-      StaffingService staffing,
+      ScheduleReader reader,
       @Value("${rallyboro.public-discovery:false}") boolean enabled) {
     this.data = data;
-    this.staffing = staffing;
+    this.reader = reader;
     this.enabled = enabled;
   }
 
@@ -114,7 +114,7 @@ public class PublicDiscovery {
         event.getTimezone(),
         event.getOrganization().getName(),
         event.isSignupOpen(),
-        data.jobs().findByEventIdOrderById(id).stream().map(staffing::jobData).toList());
+        reader.schedule(id));
   }
 
   private static double distanceKm(double lat, double lon, double targetLat, double targetLon) {

@@ -70,8 +70,9 @@ public class StaffingController {
   }
 
   @QueryMapping
-  public List<AgentToken> agentTokens(Principal principal) {
-    return tokens.list(access.actor(principal));
+  public List<AgentToken> agentTokens(
+      Principal principal, @Argument int historyOffset, @Argument int historySize) {
+    return tokens.list(access.actor(principal), historyOffset, historySize);
   }
 
   @MutationMapping

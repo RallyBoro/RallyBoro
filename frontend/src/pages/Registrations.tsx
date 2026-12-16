@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { client, message } from "../api";
-import { Alert, Empty, useLoad, Loader, LoadError, localDate } from "../ui";
+import { Alert, Empty, useLoad, Loader, LoadError, BookingTime } from "../ui";
 import * as G from "../generated";
 export function Registrations() {
   const [offset, setOffset] = useState(0);
@@ -58,13 +58,8 @@ export function Registrations() {
                     <h2>
                       <Link to={"/events/" + r.event.id}>{r.event.title}</Link>
                     </h2>
-                    <strong>
-                      {r.event.jobs.find((j) => j.id === r.shift.jobId)?.name}
-                    </strong>
-                    <p>
-                      {localDate(r.shift.startsAt, r.event.timezone)} ·{" "}
-                      {r.event.timezone}
-                    </p>
+                    <BookingTime booked={r.booked} />
+                    <small>Event reference · {r.reference}</small>
                   </div>
                   {r.status === "CONFIRMED" && (
                     <button disabled={!!busy} onClick={() => cancel(r.id)}>

@@ -13,6 +13,17 @@ import java.util.UUID;
 @Entity
 @Table(name = "shift")
 public class ShiftEntity {
+  @Column(name = "revision")
+  private int revision;
+
+  public int getRevision() {
+    return revision;
+  }
+
+  public void advanceRevision() {
+    revision++;
+  }
+
   @Id
   @Column(name = "id")
   private UUID id;

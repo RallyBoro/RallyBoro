@@ -1,7 +1,14 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { client, message } from "../api";
-import { useSession, Alert, useLoad, Loader, LoadError } from "../ui";
+import {
+  useSession,
+  supportedZone,
+  Alert,
+  useLoad,
+  Loader,
+  LoadError,
+} from "../ui";
 import * as G from "../generated";
 export function EventEditor() {
   const { id } = useParams();
@@ -76,6 +83,7 @@ export function EventEditor() {
       await client.request(G.SaveJobDocument, {
         input: {
           id: jobId,
+          revision: event.jobs.find((job) => job.id === jobId)?.revision,
           eventId: event.id,
           name: String(f.get("name")),
           description: String(f.get("description")),
@@ -93,7 +101,7 @@ export function EventEditor() {
   async function saveShift(
     e: FormEvent<HTMLFormElement>,
     jobId: string,
-    shiftId: string | null,
+    shift: G.SlotFragment | null,
   ) {
     e.preventDefault();
     if (!event) return;
@@ -109,7 +117,8 @@ export function EventEditor() {
           .toString();
       await client.request(G.SaveShiftDocument, {
         input: {
-          id: shiftId,
+          id: shift?.id,
+          revision: shift?.revision,
           jobId,
           startsAt: toInstant("start"),
           endsAt: toInstant("end"),
@@ -130,9 +139,10 @@ export function EventEditor() {
     return <Alert>Organizer access is required.</Alert>;
   const assigned = event?.jobs.some((j) => j.shifts.some((s) => s.filled > 0));
   const scheduled = event?.jobs.some((job) => job.shifts.length > 0);
+  const zoneOk = !event || supportedZone(event.timezone);
   function localInput(iso: string) {
     const parts = new Intl.DateTimeFormat("sv-SE", {
-      timeZone: event?.timezone,
+      timeZone: zoneOk ? event?.timezone : "UTC",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -147,13 +157,13 @@ export function EventEditor() {
       <form
         className="shift-editor"
         key={shift?.id ?? "new"}
-        onSubmit={(e) => saveShift(e, jobId, shift?.id ?? null)}
+        onSubmit={(e) => saveShift(e, jobId, shift)}
       >
-        <fieldset disabled={busy || assigned}>
+        <fieldset disabled={busy || assigned || !zoneOk}>
           <legend>{shift ? "Edit shift" : "Add a shift"}</legend>
           <div className="form-grid">
             <label>
-              Start ({event?.timezone})
+              Start ({zoneOk ? event?.timezone : "UTC"})
               <input
                 name="start"
                 type="datetime-local"
@@ -166,7 +176,7 @@ export function EventEditor() {
               />
             </label>
             <label>
-              End ({event?.timezone})
+              End ({zoneOk ? event?.timezone : "UTC"})
               <input
                 name="end"
                 type="datetime-local"
@@ -194,7 +204,32 @@ export function EventEditor() {
     );
   }
   return (
-    <>
+    <div
+      onChangeCapture={(e) => {
+        const input = e.target;
+        if (
+          input instanceof HTMLInputElement ||
+          input instanceof HTMLTextAreaElement ||
+          input instanceof HTMLSelectElement
+        ) {
+          if (input.form) input.form.dataset.dirty = "true";
+        }
+      }}
+      onSubmitCapture={(e) => {
+        const others = Array.from(
+          e.currentTarget.querySelectorAll("form[data-dirty]"),
+        ).some((form) => form !== e.target);
+        if (
+          others &&
+          !confirm(
+            "Saving this form will discard unsaved changes in other forms. Continue?",
+          )
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+    >
       <Link className="back" to={event ? "/events/" + event.id : "/"}>
         ← {event ? "View event" : "All events"}
       </Link>
@@ -370,7 +405,9 @@ export function EventEditor() {
           <div className="section-heading">
             <h2>Jobs & shifts</h2>
             <span className="muted small">
-              Times are entered in {event.timezone}
+              {zoneOk
+                ? "Times are entered in " + event.timezone
+                : "Timezone unavailable. Times shown in UTC. Shift editing is disabled."}
             </span>
           </div>
           {assigned && (
@@ -442,6 +479,6 @@ export function EventEditor() {
           </form>
         </>
       )}
-    </>
+    </div>
   );
 }

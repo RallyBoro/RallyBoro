@@ -1,13 +1,24 @@
 import { useState, type FormEvent } from "react";
 import { client, message } from "../api";
-import { Alert, useLoad, Loader, LoadError, localDate } from "../ui";
+import {
+  Alert,
+  useLoad,
+  Loader,
+  LoadError,
+  shiftRange,
+  useBookingRequests,
+} from "../ui";
 import * as G from "../generated";
 export function Coverage({
   event,
   onChanged,
+  submit,
+  onCancelled,
 }: {
   event: G.EventFieldsFragment;
   onChanged: () => void;
+  submit: ReturnType<typeof useBookingRequests>;
+  onCancelled: () => void;
 }) {
   const [offset, setOffset] = useState(0);
   const load = useLoad(
@@ -29,20 +40,21 @@ export function Coverage({
     setBusy(true);
     setError("");
     try {
-      await client.request(G.AssignDocument, {
-        shiftId: String(data.get("shift")),
-        userId: String(data.get("person")),
-        requestId: crypto.randomUUID(),
-      });
-      onChanged();
+      const shiftId = String(data.get("shift")),
+        userId = String(data.get("person"));
+      const result = await submit(shiftId + ":" + userId, (requestId) =>
+        client.request(G.AssignDocument, { shiftId, userId, requestId }),
+      );
+      if (result.assignVolunteer.status === "CANCELLED") onCancelled();
+      else onChanged();
     } catch (e) {
       setError(message(e));
     } finally {
       setBusy(false);
     }
   }
-  async function remove(id: string) {
-    if (!confirm("Remove this assignment?")) return;
+  async function remove(id: string, reference: string) {
+    if (!confirm(`Remove the assignment for ${reference}?`)) return;
     setBusy(true);
     try {
       await client.request(G.RemoveDocument, { id });
@@ -72,13 +84,16 @@ export function Coverage({
             load.data?.coverage.map((r) => (
               <div className="shift-row" key={r.id}>
                 <div>
-                  <strong>{r.participantName}</strong>
+                  <strong>{r.participantName}</strong> · {r.reference}
                   <span>
-                    {event.jobs.find((j) => j.id === r.shift.jobId)?.name} ·{" "}
-                    {localDate(r.shift.startsAt, event.timezone)}
+                    {r.booked.jobName} ·{" "}
+                    {shiftRange(r.booked, r.booked.timezone)}
                   </span>
                 </div>
-                <button disabled={busy} onClick={() => remove(r.id)}>
+                <button
+                  disabled={busy}
+                  onClick={() => remove(r.id, r.reference)}
+                >
                   Remove assignment
                 </button>
               </div>
@@ -110,7 +125,7 @@ export function Coverage({
             {people.data?.assignmentCandidates.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.displayName}
-                {p.guest ? " (Guest)" : ""}
+                {p.guest ? " (Guest)" : ""} · {p.reference}
               </option>
             ))}
           </select>
@@ -122,7 +137,7 @@ export function Coverage({
             {event.jobs.flatMap((j) =>
               j.shifts.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {j.name} · {localDate(s.startsAt, event.timezone)}
+                  {j.name} · {shiftRange(s, event.timezone)}
                 </option>
               )),
             )}

@@ -1,12 +1,14 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { client, csrf, message } from "../api";
-import { Alert } from "../ui";
+import { Alert, passwordError } from "../ui";
 import * as G from "../generated";
 export function Login({
+  minimum,
   onLogin,
   sessionError,
 }: {
+  minimum?: number;
   onLogin: () => void;
   sessionError?: string;
 }) {
@@ -27,6 +29,10 @@ export function Login({
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     const name = String(data.get("username"));
+    if (mode !== "login" && minimum) {
+      const problem = passwordError(String(data.get("password")), minimum);
+      if (problem) return setError(problem);
+    }
     setUsername(name);
     setBusy(true);
     setError("");
@@ -177,14 +183,11 @@ export function Login({
                         mode === "login" ? "current-password" : "new-password"
                       }
                       required
-                      minLength={mode === "login" ? undefined : 15}
-                      maxLength={mode === "login" ? undefined : 72}
                     />
                   </label>
-                  {mode !== "login" && (
+                  {mode !== "login" && minimum && (
                     <p className="small muted">
-                      Use at least 15 characters, up to 72 UTF-8 bytes. No email
-                      address is required.
+                      Use at least {minimum} characters.
                     </p>
                   )}
                   <button className="primary" disabled={busy}>

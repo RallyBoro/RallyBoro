@@ -2,7 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { Alert, dateLabel, Loader, localDate, useLoad } from "../ui";
+import {
+  Alert,
+  BookingTime,
+  dateLabel,
+  Loader,
+  shiftRange,
+  useLoad,
+} from "../ui";
 
 const storedKey = "rallyboro.guestReturnKey";
 function remember(key: string) {
@@ -356,9 +363,9 @@ export function GuestAccess() {
         portal && (
           <>
             <p className="small muted">
-              Guest: {portal.displayName}. Keep your private return link for
-              another tab or device. Choose Forget guest access on shared
-              devices.
+              Guest: {portal.displayName} · Event reference {portal.reference}.
+              Keep your private return link for another tab or device. Choose
+              Forget guest access on shared devices.
             </p>
             <section className="panel">
               <h2>{portal.event.title}</h2>
@@ -402,8 +409,7 @@ export function GuestAccess() {
                     <div className="shift-row" key={shift.id}>
                       <div>
                         <strong>
-                          {localDate(shift.startsAt, portal.event.timezone)} –{" "}
-                          {localDate(shift.endsAt, portal.event.timezone)}
+                          {shiftRange(shift, portal.event.timezone)}
                         </strong>
                         <span>
                           {shift.remaining} of {shift.capacity} places available
@@ -445,19 +451,7 @@ export function GuestAccess() {
                       ? "Confirmed"
                       : "Cancelled"}
                   </span>
-                  <h3>
-                    {
-                      portal.event.jobs.find(
-                        (j) => j.id === registration.shift.jobId,
-                      )?.name
-                    }
-                  </h3>
-                  <p>
-                    {localDate(
-                      registration.shift.startsAt,
-                      portal.event.timezone,
-                    )}
-                  </p>
+                  <BookingTime booked={registration.booked} />
                 </div>
                 {registration.status === "CONFIRMED" && (
                   <button

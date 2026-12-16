@@ -5,6 +5,9 @@ async function register(page: Page, username: string, name: string) {
   await page
     .getByRole("button", { name: "Create account", exact: true })
     .click();
+  await expect(
+    page.getByText("Use at least 10 characters.", { exact: true }),
+  ).toBeVisible();
   await page.getByLabel("Display name").fill(name);
   await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -121,6 +124,9 @@ test("local accounts create organizations, invite with scoped permissions, revok
     }),
   });
   await memberForm.getByLabel("Create and manage all events").check();
+  await expect(memberForm).toContainText(
+    "can manage all events but cannot manage the organization",
+  );
   await memberForm
     .getByRole("button", { name: "Save permissions", exact: true })
     .click();

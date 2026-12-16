@@ -2,6 +2,7 @@ package org.whitesborobandboosters.rallyboro.security;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
@@ -26,24 +27,34 @@ public class AgentTokens {
     this.access = access;
   }
 
-  private AgentToken details(AgentTokenEntity token) {
+  private AgentToken details(AgentTokenEntity token, Instant now) {
     return new AgentToken(
         token.getId(),
         token.getName(),
         token.getOrganizationId(),
+        data.organizations().findById(token.getOrganizationId()).orElseThrow().getName(),
         token.isWriteEnabled(),
         token.getExpiresAt().toString(),
-        token.isRevoked());
+        token.isRevoked(),
+        !token.getExpiresAt().isAfter(now));
   }
 
-  public List<AgentToken> list(Actor actor) {
+  public List<AgentToken> list(Actor actor, int historyOffset, int historySize) {
     access.session(actor);
-    return data
-        .tokens()
-        .findByUserId(actor.id(), new OffsetPage(100, 0, Sort.by(Sort.Direction.DESC, "expiresAt")))
-        .stream()
-        .map(this::details)
-        .toList();
+    if (historyOffset < 0 || historyOffset > 10000 || historySize < 0 || historySize > 100)
+      throw new DomainException("INVALID_INPUT", "Invalid token history page.");
+    var now = Instant.now();
+    var order = Sort.by(Sort.Direction.DESC, "expiresAt", "id");
+    var results = new ArrayList<AgentToken>();
+    data.tokens()
+        .findByUserIdAndRevokedFalseAndExpiresAtAfter(actor.id(), now, order)
+        .forEach(token -> results.add(details(token, now)));
+    if (historySize > 0)
+      data.tokens()
+          .findByUserIdAndRevokedTrueOrUserIdAndExpiresAtLessThanEqual(
+              actor.id(), actor.id(), now, new OffsetPage(historySize, historyOffset, order))
+          .forEach(token -> results.add(details(token, now)));
+    return results;
   }
 
   public Actor authenticate(String raw) {
@@ -61,6 +72,13 @@ public class AgentTokens {
   @Transactional
   public TokenGrant create(Actor actor, UUID org, String name, boolean write) {
     access.session(actor);
+    // Membership removal locks the organization. Password changes and recovery lock the user.
+    data.organizations()
+        .lockById(org)
+        .orElseThrow(() -> new DomainException("FORBIDDEN", "Organization unavailable."));
+    var user = data.users().lockById(actor.id()).orElseThrow();
+    if (actor.localVersion() != null && actor.localVersion() != user.getAuthVersion())
+      throw new DomainException("UNAUTHENTICATED", "Please sign in again.");
     if (!access.member(actor, org)) Access.denied();
     if (name.isBlank() || name.length() > 80)
       throw new DomainException("INVALID_INPUT", "Token name must be 1–80 characters.");
@@ -75,9 +93,9 @@ public class AgentTokens {
     token.setName(name.strip());
     token.setTokenHash(SecurityConfig.digest(raw));
     token.setWriteEnabled(write);
-    token.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+    token.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS));
     data.tokens().persist(token);
-    return new TokenGrant(raw, details(token));
+    return new TokenGrant(raw, details(token, Instant.now()));
   }
 
   @Transactional

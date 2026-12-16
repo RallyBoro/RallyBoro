@@ -49,25 +49,48 @@ public final class Models {
   }
 
   public record JobInput(
-      UUID id, UUID eventId, String name, String description, String eligibility) {}
+      UUID id,
+      UUID eventId,
+      String name,
+      String description,
+      String eligibility,
+      Integer revision) {
+    public JobInput(UUID id, UUID eventId, String name, String description, String eligibility) {
+      this(id, eventId, name, description, eligibility, null);
+    }
+  }
 
-  public record ShiftInput(UUID id, UUID jobId, String startsAt, String endsAt, int capacity) {}
+  public record ShiftInput(
+      UUID id, UUID jobId, String startsAt, String endsAt, int capacity, Integer revision) {
+    public ShiftInput(UUID id, UUID jobId, String startsAt, String endsAt, int capacity) {
+      this(id, jobId, startsAt, endsAt, capacity, null);
+    }
+  }
 
-  public record AppInfo(String name, String stage, boolean publicDiscoveryEnabled) {}
+  public record AppInfo(
+      String name, String stage, boolean publicDiscoveryEnabled, int minimumPasswordLength) {}
 
   public record Viewer(UUID id, String displayName, List<Membership> memberships) {}
 
   public record Membership(
       UUID organizationId,
       String organizationName,
+      String reference,
       String role,
       boolean canManage,
       boolean canOrganize) {}
 
   public record Member(
-      UUID id, String displayName, String role, boolean canManage, boolean canOrganize) {}
+      UUID id,
+      String displayName,
+      String reference,
+      String role,
+      boolean canManage,
+      boolean canOrganize,
+      boolean directOrganizer,
+      Integer eventGrantCount) {}
 
-  public record AssignmentCandidate(UUID id, String displayName, boolean guest) {}
+  public record AssignmentCandidate(UUID id, String displayName, String reference, boolean guest) {}
 
   public record EventPage(List<EventData> items, int total) {}
 
@@ -85,6 +108,7 @@ public final class Models {
       int revision,
       boolean canManage,
       boolean canParticipate,
+      String reference,
       Double latitude,
       Double longitude,
       boolean discoverable,
@@ -124,6 +148,7 @@ public final class Models {
       String name,
       String description,
       String eligibility,
+      int revision,
       List<ShiftData> shifts) {}
 
   public record ShiftData(
@@ -133,20 +158,32 @@ public final class Models {
       String endsAt,
       int capacity,
       int filled,
-      int remaining) {}
+      int remaining,
+      int revision) {}
 
   public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict) {}
 
+  public record BookedSchedule(
+      String jobName, String startsAt, String endsAt, String timezone, boolean reconstructed) {}
+
   public record RegistrationData(
-      UUID id, String status, String participantName, EventData event, ShiftData shift) {}
+      UUID id,
+      String status,
+      String participantName,
+      String reference,
+      EventData event,
+      ShiftData shift,
+      BookedSchedule booked) {}
 
   public record AgentToken(
       UUID id,
       String name,
       UUID organizationId,
+      String organizationName,
       boolean writeEnabled,
       String expiresAt,
-      boolean revoked) {}
+      boolean revoked,
+      boolean expired) {}
 
   public record TokenGrant(String token, AgentToken details) {}
 }

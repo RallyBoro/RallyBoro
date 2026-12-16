@@ -113,6 +113,14 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.reload();
   await expect(page.locator('input[value="Welcome team"]')).toBeVisible();
   await expect(page.locator('input[value="Food service"]')).toBeVisible();
+  await page.getByLabel("Event title").fill("Unsaved draft");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page
+    .getByRole("button", { name: "Save job", exact: true })
+    .first()
+    .click();
+  await expect(page.getByLabel("Event title")).toHaveValue("Unsaved draft");
+  await page.reload();
   await page.getByLabel("Open volunteer signup").check();
   await page.getByRole("button", { name: "Save event", exact: true }).click();
   await expect(
@@ -142,6 +150,20 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await second.locator(".account-menu summary").click();
   await expect(second.getByRole("link", { name: "Agent access" })).toBeHidden();
   await second.goto(eventUrl);
+  const attempts: string[] = [];
+  await second.route("**/graphql", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.query.includes("mutation Signup")) {
+      attempts.push(body.variables.requestId);
+      if (attempts.length === 1) return route.abort();
+    }
+    return route.continue();
+  });
+  await second
+    .getByRole("button", { name: "Sign up", exact: true })
+    .first()
+    .click();
+  await expect(second.getByRole("alert")).toBeVisible();
   await second
     .getByRole("button", { name: "Sign up", exact: true })
     .first()
@@ -149,6 +171,9 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await expect(
     second.getByRole("status").filter({ hasText: "You’re confirmed" }),
   ).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toBe(attempts[0]);
+  await second.unroute("**/graphql");
   await expect(
     second.getByRole("button", { name: "Registered", exact: true }),
   ).toBeDisabled();
@@ -189,6 +214,48 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await expect(
     second.getByRole("button", { name: "Sign up", exact: true }),
   ).toHaveCount(2);
+  // The assignment commits, its response is lost, and the volunteer cancels before retry.
+  const assignments: string[] = [];
+  await page.route("**/graphql", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.query.includes("mutation Assign(")) {
+      assignments.push(body.variables.requestId);
+      if (assignments.length === 1) {
+        const response = await route.fetch();
+        expect((await response.json()).data.assignVolunteer.status).toBe(
+          "CONFIRMED",
+        );
+        return route.abort();
+      }
+    }
+    return route.continue();
+  });
+  const form = page.locator(".assign-form");
+  const volunteerOption = form
+    .locator("select[name=person] option")
+    .filter({ hasText: "Synthetic volunteer" });
+  await form
+    .locator("select[name=person]")
+    .selectOption((await volunteerOption.getAttribute("value")) as string);
+  await form.locator("select[name=shift]").selectOption({ index: 1 });
+  const assign = form.getByRole("button", { name: "Assign volunteer" });
+  await assign.click();
+  await expect(page.locator(".coverage").getByRole("alert")).toBeVisible();
+  await second
+    .getByRole("link", { name: "My registrations", exact: true })
+    .click();
+  second.once("dialog", (dialog) => dialog.accept());
+  await card.getByRole("button", { name: "Cancel registration" }).click();
+  await expect(card.filter({ hasText: "Cancelled" })).toHaveCount(2);
+  await assign.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "earlier assignment was cancelled",
+  );
+  expect(assignments).toHaveLength(2);
+  expect(assignments[1]).toBe(assignments[0]);
+  await expect(page.locator(".stats")).toContainText("0/4");
+  await page.unroute("**/graphql");
+  await second.goto(eventUrl);
   let failEventOnce = true;
   await second.route("**/graphql", async (route) => {
     const body = route.request().postDataJSON();
@@ -248,4 +315,49 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   }
   await organizer.close();
   await volunteer.close();
+});
+
+test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async ({
+  page,
+}) => {
+  await login(page, "organizer");
+  await page.route("**/graphql", async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes("OrganizationEvents")) {
+      const items = Array.from(
+        { length: variables.offset ? 1 : 25 },
+        (_, i) => ({
+          id: "event" + (i + variables.offset),
+          title: "Event " + (i + variables.offset),
+          eventDate: "2030-03-01",
+        }),
+      );
+      return route.fulfill({
+        json: { data: { events: { total: 26, items } } },
+      });
+    }
+    if (query.includes("EventManagers"))
+      return route.fulfill({ json: { data: { eventManagers: [] } } });
+    return route.continue();
+  });
+  await page.getByRole("link", { name: "Organization", exact: true }).click();
+  const picker = page.locator("select").filter({ hasText: "Choose an event" });
+  await page.getByLabel("Invitation permissions").selectOption("event");
+  await picker.selectOption("event1");
+  const invite = page.getByRole("button", {
+    name: "Create invitation",
+    exact: true,
+  });
+  await expect(invite).toBeEnabled();
+  await page.getByRole("button", { name: "Next events" }).click();
+  await expect(picker.locator("option")).toHaveCount(2);
+  await expect(picker).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: "Grant event access" }),
+  ).toHaveCount(0);
+  await expect(invite).toBeDisabled();
+  await picker.selectOption("event25");
+  await expect(invite).toBeEnabled();
+  await page.getByRole("button", { name: "Previous events" }).click();
+  await expect(invite).toBeDisabled();
 });

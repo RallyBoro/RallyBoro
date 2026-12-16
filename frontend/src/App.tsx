@@ -137,6 +137,7 @@ export function App() {
           </Link>
         )}
         <Login
+          minimum={session.data?.appInfo.minimumPasswordLength}
           onLogin={() => bump((v) => v + 1)}
           sessionError={session.error}
         />
@@ -202,7 +203,12 @@ export function App() {
           />
           <Route
             path="/account"
-            element={<Account onChanged={() => bump((v) => v + 1)} />}
+            element={
+              <Account
+                minimum={session.data.appInfo.minimumPasswordLength}
+                onChanged={() => bump((v) => v + 1)}
+              />
+            }
           />
           <Route
             path="*"
@@ -276,6 +282,7 @@ export function App() {
             <summary>Account</summary>
             <div className="account-panel">
               <strong>{viewer.displayName}</strong>
+              <small>Member reference · {organization.reference}</small>
               <small>
                 {organization.canOrganize ? "Event organizer" : "Volunteer"}
               </small>
@@ -324,7 +331,12 @@ export function App() {
             <Route path="/settings" element={<Settings />} />
             <Route
               path="/account"
-              element={<Account onChanged={() => bump((v) => v + 1)} />}
+              element={
+                <Account
+                  minimum={session.data.appInfo.minimumPasswordLength}
+                  onChanged={() => bump((v) => v + 1)}
+                />
+              }
             />
             <Route
               path="/organizations"

@@ -338,12 +338,12 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void accountLimits_repeatedInvalidRequestsAndDisabledAccounts_rejectBeforeWriting() {
-    var limited = new Accounts(data, new BCryptPasswordEncoder(4), true, 1);
+    var limited = new Accounts(data, new BCryptPasswordEncoder(4), true, 1, 10);
     assertThatThrownBy(() -> limited.register("bad name", "Name", PASSWORD, "same-address"))
         .hasMessageContaining("Username");
     assertThatThrownBy(() -> limited.register("valid_name", "Name", PASSWORD, "same-address"))
         .hasMessageContaining("Too many");
-    var disabled = new Accounts(data, new BCryptPasswordEncoder(4), false, 10);
+    var disabled = new Accounts(data, new BCryptPasswordEncoder(4), false, 10, 10);
     assertThatThrownBy(() -> disabled.register("valid_name", "Name", PASSWORD, "address"))
         .hasMessageContaining("disabled");
     assertThatThrownBy(() ->
@@ -352,7 +352,7 @@ class AccountsAndOrganizationsTest {
                 "Name",
                 "😀".repeat(19),
                 "boundary"))
-        .hasMessageContaining("72 UTF-8 bytes");
+        .hasMessageContaining("too long");
   }
 
   @Test
@@ -954,5 +954,115 @@ class AccountsAndOrganizationsTest {
                     Map.of("id", event.toString()))
                 .has("errors"))
         .isTrue();
+  }
+
+  @Test
+  void registerAccount_ConfiguredLength_ValidatesUnicodeAndUtf8Bounds() throws Exception {
+    assertThat(
+            gql(browser(), "{appInfo{minimumPasswordLength}}", Map.of())
+                .at("/data/appInfo/minimumPasswordLength")
+                .asInt())
+        .isEqualTo(10);
+    assertThatThrownBy(() -> accounts.register("short_unicode", "Example", "😀".repeat(9), "test"))
+        .hasMessageContaining("10 characters");
+    accounts.register("ten_unicode", "Example", "😀".repeat(10), "test");
+    accounts.register("full_utf8", "Example", "é".repeat(36), "test");
+    assertThatThrownBy(() -> accounts.register("long_unicode", "Example", "é".repeat(37), "test"))
+        .hasMessageContaining("too long");
+    var custom = new Accounts(data, new BCryptPasswordEncoder(4), true, 10, 12);
+    assertThatThrownBy(() -> custom.register("custom_length", "Example", "a".repeat(11), "test"))
+        .hasMessageContaining("12 characters");
+  }
+
+  @Test
+  void createAgentToken_SessionResolvedBeforePasswordReset_RejectsStaleIssuance() throws Exception {
+    var person = person();
+    var org = organization(person);
+    var prior = new Actor(person.id(), null, false, true, 0);
+    var token = tokens.create(prior, org, "Before recovery", true);
+    accounts.recover(person.username(), person.recoveryKey(), NEW_PASSWORD, "test");
+    assertThat(tokens.authenticate(token.token())).isNull();
+    assertThatThrownBy(() -> tokens.create(prior, org, "Late", true))
+        .hasMessageContaining("sign in again");
+    var current = new Actor(person.id(), null, false, true, 1);
+    accounts.changePassword(current, NEW_PASSWORD, PASSWORD, "test");
+    assertThatThrownBy(() -> tokens.create(current, org, "Late", true))
+        .hasMessageContaining("sign in again");
+  }
+
+  @Test
+  void createAgentToken_ConcurrentFinalSlot_EnforcesQuotaAcrossOrganizations() throws Exception {
+    var person = person();
+    var org = organization(person);
+    var other = organization(person);
+    for (int i = 0; i < 9; i++) tokens.create(person.actor(), org, "Test", false);
+    assertThat(
+            race(
+                () -> attempt(() -> tokens.create(person.actor(), org, "Final", false)),
+                () -> attempt(() -> tokens.create(person.actor(), other, "Final", false))))
+        .containsExactlyInAnyOrder(true, false);
+    assertThat(tokens.list(person.actor(), 0, 0)).hasSize(10);
+  }
+
+  @Test
+  void list_OlderActiveTokenWithRevokedHistory_RemainsVisibleAndRevocable() throws Exception {
+    var person = person();
+    var org = organization(person);
+    var active = tokens.create(person.actor(), org, "Same name", false);
+    db.update(
+        "INSERT INTO"
+            + " agent_token(id,user_id,organization_id,name,token_hash,write_enabled,expires_at,revoked)"
+            + " SELECT gen_random_uuid(),?,?,'Same"
+            + " name',gen_random_uuid()::text,false,now()+interval '8 days',true FROM"
+            + " generate_series(1,102)",
+        person.id(),
+        org);
+    var page = tokens.list(person.actor(), 0, 25);
+    assertThat(page).hasSize(26);
+    assertThat(page.getFirst()).isEqualTo(active.details());
+    assertThat(tokens.list(person.actor(), 100, 25)).hasSize(3);
+    tokens.revoke(person.actor(), active.details().id());
+    assertThat(tokens.list(person.actor(), 0, 0)).isEmpty();
+  }
+
+  @Test
+  void createAgentToken_ConcurrentRemovalAndRejoin_DoesNotReactivateToken() throws Exception {
+    var owner = person();
+    var member = person();
+    var org = organization(owner);
+    organizations.accept(
+        member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
+    var outcome =
+        race(
+            () -> attempt(() -> tokens.create(member.actor(), org, "Concurrent token", true)),
+            () -> organizations.membership(owner.actor(), org, member.id(), false, false, true));
+    assertThat(outcome.getLast()).isTrue();
+    organizations.accept(
+        member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
+    assertThat(tokens.list(member.actor(), 0, 0)).isEmpty();
+  }
+
+  @Test
+  void members_OrganizationManagementImplied_ShowsIndependentGrants() throws Exception {
+    var owner = person();
+    var member = person();
+    var org = organization(owner);
+    var id = event(owner, org, "Example");
+    organizations.accept(
+        member.actor(), organizations.invite(owner.actor(), org, true, false, null).token());
+    organizations.eventManager(owner.actor(), id, member.id(), true);
+    var person =
+        staffing.members(owner.actor(), org, 25, 0).stream()
+            .filter(row -> row.id().equals(member.id()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(person.canOrganize()).isTrue();
+    assertThat(person.directOrganizer()).isFalse();
+    assertThat(person.eventGrantCount()).isOne();
+    assertThat(person.reference())
+        .isEqualTo(staffing.viewer(member.actor()).memberships().getFirst().reference());
+    organizations.membership(owner.actor(), org, member.id(), false, false, false);
+    assertThat(access.organizer(member.actor(), org)).isFalse();
+    assertThat(access.manageEvent(member.actor(), id, org)).isTrue();
   }
 }

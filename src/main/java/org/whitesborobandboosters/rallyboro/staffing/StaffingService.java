@@ -6,7 +6,10 @@ import static org.whitesborobandboosters.rallyboro.staffing.Models.*;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -22,14 +25,19 @@ import org.whitesborobandboosters.rallyboro.persistence.ShiftEntity;
 import org.whitesborobandboosters.rallyboro.security.Access;
 import org.whitesborobandboosters.rallyboro.security.Access.Actor;
 import org.whitesborobandboosters.rallyboro.security.SecurityConfig;
+import org.whitesborobandboosters.rallyboro.staffing.ScheduleReader.Schedule;
 
 @Service
 @Transactional(readOnly = true)
 public class StaffingService {
+  private static final Set<String> ZONES = ZoneId.getAvailableZoneIds();
   private final PersistenceRepositories data;
   private final Access access;
 
-  public StaffingService(PersistenceRepositories data, Access access) {
+  private final ScheduleReader reader;
+
+  public StaffingService(PersistenceRepositories data, Access access, ScheduleReader reader) {
+    this.reader = reader;
     this.data = data;
     this.access = access;
   }
@@ -93,6 +101,7 @@ public class StaffingService {
                 new Membership(
                     m.getId().getOrganizationId(),
                     m.getOrganization().getName(),
+                    Access.reference(m.getId().getOrganizationId(), actor.id()),
                     m.getRole(),
                     m.isCanManage(),
                     m.isCanManage() || m.isCanOrganize()))
@@ -106,7 +115,7 @@ public class StaffingService {
     var filter = visibleEvents(org, actor.id(), access.organizer(actor, org));
     var result = data.events().findAll(filter, page);
     return new EventPage(
-        result.stream().map(e -> eventData(actor, e)).toList(),
+        result.stream().map(e -> reader.eventData(actor, e)).toList(),
         Math.toIntExact(result.getTotalElements()));
   }
 
@@ -117,7 +126,7 @@ public class StaffingService {
                 invitedEventFilter(actor.id(), actor.organizationId()),
                 page(first, offset, Sort.by("eventDate", "id")));
     return new EventPage(
-        result.stream().map(e -> eventData(actor, e)).toList(),
+        result.stream().map(e -> reader.eventData(actor, e)).toList(),
         Math.toIntExact(result.getTotalElements()));
   }
 
@@ -133,14 +142,17 @@ public class StaffingService {
         .stream()
         .map(user ->
             new AssignmentCandidate(
-                user.getId(), user.getDisplayName(), data.guests().existsById(user.getId())))
+                user.getId(),
+                user.getDisplayName(),
+                Access.reference(eventId, user.getId()),
+                data.guests().existsById(user.getId())))
         .toList();
   }
 
   public EventData event(Actor actor, UUID id) {
     var event = eventRow(id);
     visible(actor, event);
-    return eventData(actor, event);
+    return reader.eventData(actor, event);
   }
 
   public List<SignupGuidance> signupGuidance(Actor actor, UUID eventId) {
@@ -172,56 +184,6 @@ public class StaffingService {
         .toList();
   }
 
-  private EventData eventData(Actor actor, EventEntity event) {
-    return new EventData(
-        event.getId(),
-        event.getOrganizationId(),
-        data.organizations()
-            .findById(event.getOrganizationId())
-            .orElseThrow(StaffingService::unavailable)
-            .getName(),
-        event.getTitle(),
-        event.getDescription(),
-        event.getLocation(),
-        event.getEventDate().toString(),
-        event.getTimezone(),
-        event.getVisibility(),
-        event.isSignupOpen(),
-        event.getRevision(),
-        access.manageEvent(actor, event.getId(), event.getOrganizationId()),
-        !event.getVisibility().equals("HIDDEN")
-            && access.participate(actor, event.getId(), event.getOrganizationId()),
-        event.getLatitude(),
-        event.getLongitude(),
-        event.isDiscoverable(),
-        data.jobs().findByEventIdOrderById(event.getId()).stream().map(this::jobData).toList());
-  }
-
-  JobData jobData(JobEntity job) {
-    return new JobData(
-        job.getId(),
-        job.getEventId(),
-        job.getName(),
-        job.getDescription(),
-        job.getEligibility(),
-        data.shifts().findByJobIdOrderByStartsAtAscIdAsc(job.getId()).stream()
-            .map(this::shiftData)
-            .toList());
-  }
-
-  ShiftData shiftData(ShiftEntity shift) {
-    int filled =
-        Math.toIntExact(data.registrations().countByShiftIdAndStatus(shift.getId(), "CONFIRMED"));
-    return new ShiftData(
-        shift.getId(),
-        shift.getJobId(),
-        shift.getStartsAt().toString(),
-        shift.getEndsAt().toString(),
-        shift.getCapacity(),
-        filled,
-        shift.getCapacity() - filled);
-  }
-
   private EventEntity lockEvent(UUID id) {
     return data.events().lockById(id).orElseThrow(StaffingService::unavailable);
   }
@@ -249,7 +211,6 @@ public class StaffingService {
         description = text(input.description(), 2000, false),
         location = text(input.location(), 200, false);
     LocalDate date = LocalDate.parse(input.eventDate());
-    ZoneId.of(input.timezone());
     require(
         List.of("HIDDEN", "PRIVATE", "PUBLIC").contains(input.visibility()),
         "INVALID_INPUT",
@@ -288,6 +249,15 @@ public class StaffingService {
       }
       event.setRevision(event.getRevision() + 1);
     }
+    // Existing scheduled events cannot change zone. Keep metadata edits and closure available.
+    if (input.id() == null || !input.timezone().equals(event.getTimezone())) {
+      require(
+          ZONES.contains(input.timezone())
+              && (input.timezone().equals("UTC")
+                  || input.timezone().contains("/") && !input.timezone().startsWith("SystemV/")),
+          "INVALID_INPUT",
+          "Use an IANA timezone such as America/Chicago or UTC.");
+    }
     event.setTitle(title);
     event.setDescription(description);
     event.setLocation(location);
@@ -299,7 +269,7 @@ public class StaffingService {
     event.setVisibility(input.visibility());
     event.setSignupOpen(input.signupOpen());
     if (input.id() == null) data.events().persist(event);
-    return eventData(actor, event);
+    return reader.eventData(actor, event);
   }
 
   @Transactional
@@ -320,12 +290,20 @@ public class StaffingService {
     } else {
       job = jobRow(input.id());
       require(job.getEventId().equals(input.eventId()), "NOT_FOUND", "Job unavailable.");
+      require(
+          input.revision() != null && input.revision() == job.getRevision(),
+          "CONFLICT",
+          "Job changed. Copy your edits and reload before saving.");
+      job.advanceRevision();
     }
     job.setName(name);
     job.setDescription(description);
     job.setEligibility(eligibility);
     if (input.id() == null) data.jobs().persist(job);
-    return jobData(job);
+    return reader.jobData(
+        job,
+        data.shifts().findByJobIdOrderByStartsAtAscIdAsc(job.getId()),
+        data.counts().confirmed(input.eventId()));
   }
 
   @Transactional
@@ -357,28 +335,26 @@ public class StaffingService {
     } else {
       shift = shiftRow(input.id());
       require(shift.getJobId().equals(input.jobId()), "NOT_FOUND", "Shift unavailable.");
+      require(
+          input.revision() != null && input.revision() == shift.getRevision(),
+          "CONFLICT",
+          "Shift changed. Copy your edits and reload before saving.");
+      shift.advanceRevision();
     }
     shift.setStartsAt(start);
     shift.setEndsAt(end);
     shift.setCapacity(input.capacity());
     if (input.id() == null) data.shifts().persist(shift);
-    return shiftData(shift);
+    return reader.shiftData(shift);
   }
 
   private RegistrationData registration(Actor actor, RegistrationEntity registration) {
-    var shift = registration.getShift();
-    var event = shift.getJob().getEvent();
-    var participant = registration.getParticipant();
-    if (!participant.getUserId().equals(actor.id()))
+    var event = registration.getShift().getJob().getEvent();
+    if (!registration.getParticipant().getUserId().equals(actor.id()))
       access.requireEvent(actor, event.getId(), event.getOrganizationId());
     if (actor.organizationId() != null && !actor.organizationId().equals(event.getOrganizationId()))
       Access.denied();
-    return new RegistrationData(
-        registration.getId(),
-        registration.getStatus(),
-        participant.getUser().getDisplayName(),
-        eventData(actor, event),
-        shiftData(shift));
+    return new Schedule(reader.eventData(actor, event)).row(registration);
   }
 
   private RegistrationData registration(Actor actor, UUID id) {
@@ -387,35 +363,53 @@ public class StaffingService {
   }
 
   public List<RegistrationData> myRegistrations(Actor actor, int first, int offset) {
+    var schedules = new HashMap<UUID, Schedule>();
     return data
         .registrations()
         .findAll(
             ownRegistrations(actor.id(), actor.organizationId()),
             page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))))
         .stream()
-        .map(r -> registration(actor, r))
+        .map(r -> {
+          var event = r.getShift().getJob().getEvent();
+          return schedules
+              .computeIfAbsent(event.getId(), id -> new Schedule(reader.eventData(actor, event)))
+              .row(r);
+        })
         .toList();
   }
 
   public List<RegistrationData> coverage(Actor actor, UUID eventId, int first, int offset) {
     var page = page(first, offset, Sort.by("createdAt", "id"));
-    access.requireEvent(actor, eventId, eventRow(eventId).getOrganizationId());
-    return data.registrations().findByShiftJobEventIdAndStatus(eventId, "CONFIRMED", page).stream()
-        .map(r -> registration(actor, r))
-        .toList();
+    var event = eventRow(eventId);
+    access.requireEvent(actor, eventId, event.getOrganizationId());
+    var rows = data.registrations().findByShiftJobEventIdAndStatus(eventId, "CONFIRMED", page);
+    if (rows.isEmpty()) return List.of();
+    var schedule = new Schedule(reader.eventData(actor, event));
+    return rows.stream().map(schedule::row).toList();
   }
 
   public List<Member> members(Actor actor, UUID org, int first, int offset) {
     var page = page(first, offset, Sort.by("user.displayName", "id.userId"));
     if (!access.memberList(actor, org)) Access.denied();
-    return data.memberships().findByIdOrganizationId(org, page).stream()
+    boolean manager = access.manageOrganization(actor, org);
+    var members = data.memberships().findByIdOrganizationId(org, page);
+    var grants =
+        manager
+            ? data.counts()
+                .eventGrants(org, members.stream().map(m -> m.getId().getUserId()).toList())
+            : Map.<UUID, Integer>of();
+    return members.stream()
         .map(m ->
             new Member(
                 m.getId().getUserId(),
                 m.getUser().getDisplayName(),
+                Access.reference(org, m.getId().getUserId()),
                 m.getRole(),
                 m.isCanManage(),
-                m.isCanManage() || m.isCanOrganize()))
+                m.isCanManage() || m.isCanOrganize(),
+                m.isCanOrganize(),
+                manager ? grants.getOrDefault(m.getId().getUserId(), 0) : null))
         .toList();
   }
 
@@ -477,6 +471,9 @@ public class StaffingService {
       registration.setParticipantId(participant.getId());
       registration.setShiftId(shiftId);
       registration.setStatus("CONFIRMED");
+      // Resolving the event may have cached the job before we obtained the event lock.
+      data.jobs().lockById(shift.getJobId()).orElseThrow(StaffingService::unavailable);
+      registration.captureSchedule(shift, event.getTimezone());
       data.registrations().persist(registration);
     }
     var savedReceipt = new MutationReceiptEntity(receiptId);
@@ -485,15 +482,14 @@ public class StaffingService {
     data.receipts().persist(savedReceipt);
     // New entities use scalar FK setters; retrieve navigations only after the insert is visible.
     data.registrations().flush();
-    return new RegistrationData(
-        registration.getId(),
-        registration.getStatus(),
-        data.users()
-            .findById(targetUser)
-            .orElseThrow(StaffingService::unavailable)
-            .getDisplayName(),
-        eventData(actor, event),
-        shiftData(shift));
+    return new Schedule(reader.eventData(actor, event))
+        .row(
+            registration,
+            targetUser,
+            data.users()
+                .findById(targetUser)
+                .orElseThrow(StaffingService::unavailable)
+                .getDisplayName());
   }
 
   @Transactional

@@ -660,4 +660,26 @@ class GuestTest {
     assertThatThrownBy(() -> invitations.accept(visitor, link.token()))
         .isInstanceOf(DomainException.class);
   }
+
+  @Test
+  void portal_RemovedGuestsAcrossVisibility_RequiresHistoryAndPreservesCancellation() {
+    String one = guest("Same name"), two = guest("Same name");
+    var first = guests.portal(one, 25, 0);
+    var second = guests.portal(two, 25, 0);
+    assertThat(first.reference()).isNotEqualTo(second.reference());
+    var booked = guests.signup(one, shifts().getFirst(), UUID.randomUUID());
+    assertThat(staffing.coverage(owner, event, 25, 0).getFirst().reference())
+        .isEqualTo(first.reference());
+    invitations.remove(owner, event, guestId(one));
+    invitations.remove(owner, event, guestId(two));
+    for (String visibility : List.of("PUBLIC", "PRIVATE", "HIDDEN")) {
+      db.update("UPDATE event SET visibility=?,signup_open=false WHERE id=?", visibility, event);
+      assertThatThrownBy(() -> guests.portal(two, 25, 0)).isInstanceOf(DomainException.class);
+      assertThat(guests.portal(one, 25, 0).event().canParticipate()).isFalse();
+    }
+    guests.cancel(one, booked.id());
+    db.update("UPDATE job SET name='Changed' WHERE event_id=?", event);
+    assertThat(guests.portal(one, 25, 0).registrations().getFirst().booked().jobName())
+        .isEqualTo("Welcome team");
+  }
 }

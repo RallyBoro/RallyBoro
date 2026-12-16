@@ -11,6 +11,7 @@ public record PersistenceRepositories(
     EventRepository events,
     JobRepository jobs,
     ShiftRepository shifts,
+    StaffingCounts counts,
     ParticipantRepository participants,
     RegistrationRepository registrations,
     MutationReceiptRepository receipts,

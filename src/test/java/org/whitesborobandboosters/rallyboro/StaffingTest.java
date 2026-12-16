@@ -2,6 +2,7 @@ package org.whitesborobandboosters.rallyboro;
 
 import static org.assertj.core.api.Assertions.*;
 
+import jakarta.persistence.EntityManagerFactory;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -18,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -835,5 +837,123 @@ class StaffingTest {
             gql(browser, "{publicEvent(id:\"" + event + "\"){participantName}}", Map.of())
                 .has("errors"))
         .isTrue();
+  }
+
+  @Autowired EntityManagerFactory entityManagerFactory;
+
+  @Test
+  void coverage_FiftyBookings_ReadsOneScheduleWithBoundedQueries() {
+    UUID shift = fixture(60, 9), event = eventForShift(shift);
+    db.update(
+        "insert into shift(id,job_id,starts_at,ends_at,capacity) select"
+            + " gen_random_uuid(),job_id,starts_at,ends_at,capacity from shift cross join"
+            + " generate_series(1,19) where id=?",
+        shift);
+    for (int i = 0; i < 50; i++) {
+      UUID user = UUID.randomUUID();
+      db.update("insert into app_user(id,display_name) values (?,?)", user, "Synthetic " + i);
+      db.update("insert into participant values (?,?)", user, user);
+      db.update(
+          "insert into"
+              + " registration(id,participant_id,shift_id,status,booked_job,booked_start,booked_end,booked_zone)"
+              + " select gen_random_uuid(),?,id,'CONFIRMED','Welcome team',starts_at,ends_at,'UTC'"
+              + " from shift where id=?",
+          user,
+          shift);
+    }
+    var stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    boolean enabled = stats.isStatisticsEnabled();
+    stats.setStatisticsEnabled(true);
+    try {
+      for (int size : List.of(1, 10, 50)) {
+        stats.clear();
+        var rows = service.coverage(actor(OWNER), event, size, 0);
+        assertThat(rows)
+            .hasSize(size)
+            .allSatisfy(row -> assertThat(row.shift().filled()).isEqualTo(50));
+        System.out.printf(
+            "Coverage page %d: %d statements%n", size, stats.getPrepareStatementCount());
+        assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(20);
+      }
+    } finally {
+      stats.setStatisticsEnabled(enabled);
+    }
+  }
+
+  @Test
+  void saveShift_AfterCancellation_PreservesScheduleAndRejectsStaleEdits() {
+    var owner = actor(OWNER);
+    var volunteer = actor(VOL);
+    UUID shift = fixture(2, 9), event = eventForShift(shift);
+    var row = service.signup(volunteer, shift, VOL, UUID.randomUUID(), false);
+    service.cancel(volunteer, row.id(), false);
+    var job = row.event().jobs().getFirst();
+    var changedJob = new JobInput(job.id(), event, "Updated team", "", "", job.revision());
+    assertThat(service.saveJob(owner, changedJob).revision()).isOne();
+    assertThatThrownBy(() -> service.saveJob(owner, changedJob))
+        .hasMessageContaining("Job changed");
+    String date = row.event().eventDate();
+    var changed =
+        new ShiftInput(
+            shift, job.id(), date + "T17:00:00Z", date + "T18:00:00Z", 3, row.shift().revision());
+    assertThat(service.saveShift(owner, changed).revision()).isOne();
+    assertThatThrownBy(() -> service.saveShift(owner, changed))
+        .hasMessageContaining("Shift changed");
+    var next = service.signup(volunteer, shift, VOL, UUID.randomUUID(), false);
+    assertThat(next.booked().jobName()).isEqualTo("Updated team");
+    assertThat(next.booked().startsAt()).isEqualTo(date + "T17:00:00Z");
+    var history = service.myRegistrations(volunteer, 10, 0);
+    assertThat(history).hasSize(2);
+    assertThat(history)
+        .filteredOn(r -> r.id().equals(row.id()))
+        .singleElement()
+        .satisfies(old -> {
+          assertThat(old.booked()).isEqualTo(row.booked());
+          assertThat(old.booked().jobName()).isEqualTo("Welcome team");
+          assertThat(old.booked().reconstructed()).isFalse();
+        });
+  }
+
+  @Test
+  void saveEvent_JavaOffsetZone_RejectsUnsupportedDisplayZone() {
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    null,
+                    ORG,
+                    "Test",
+                    "",
+                    "",
+                    LocalDate.now().toString(),
+                    "UTC+05:30",
+                    "PRIVATE",
+                    false,
+                    null)))
+        .hasMessageContaining("IANA");
+  }
+
+  @Test
+  void saveEvent_LegacyTimezone_AllowsClosingWithoutRescheduling() {
+    var owner = actor(OWNER);
+    var id = eventForShift(fixture(2, 9));
+    db.update("UPDATE event SET timezone='UTC+05:30' WHERE id=?", id);
+    var before = service.event(owner, id);
+    var after =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                id,
+                ORG,
+                before.title(),
+                "",
+                "",
+                before.eventDate(),
+                before.timezone(),
+                "PRIVATE",
+                false,
+                before.revision()));
+    assertThat(after.signupOpen()).isFalse();
+    assertThat(after.timezone()).isEqualTo(before.timezone());
   }
 }

@@ -314,7 +314,10 @@ public class Organizations {
     var page = page(first, offset, Sort.by("user.displayName", "id.userId"));
     UUID org = eventOrganization(event);
     manager(actor, org);
-    return data.managers().findByIdEventId(event, page).stream()
+    var managers = data.managers().findByIdEventId(event, page);
+    var grants =
+        data.counts().eventGrants(org, managers.stream().map(g -> g.getId().getUserId()).toList());
+    return managers.stream()
         .map(g -> {
           var member =
               data.memberships()
@@ -323,9 +326,12 @@ public class Organizations {
           return new Member(
               g.getId().getUserId(),
               g.getUser().getDisplayName(),
+              Access.reference(org, g.getId().getUserId()),
               member.getRole(),
               member.isCanManage(),
-              member.isCanManage() || member.isCanOrganize());
+              member.isCanManage() || member.isCanOrganize(),
+              member.isCanOrganize(),
+              grants.getOrDefault(g.getId().getUserId(), 0));
         })
         .toList();
   }

@@ -1,4 +1,4 @@
-import { GroupLink, invitationUrl } from "./GroupLink";
+import { GroupLink, invitationUrl, signupSummary } from "./GroupLink";
 import { useState } from "react";
 import { client, message } from "../api";
 import * as G from "../generated";
@@ -160,10 +160,10 @@ function EventAccessDetails({
       setBusy(false);
     }
   }
-  async function remove(userId: string) {
+  async function remove(userId: string, reference: string) {
     if (
       !confirm(
-        "Remove this person's event access? Existing registrations remain until cancelled or removed separately.",
+        `Remove event access for ${reference}? Existing registrations remain until cancelled or removed separately.`,
       )
     )
       return;
@@ -214,6 +214,22 @@ function EventAccessDetails({
             />
             Allow signup without an account
           </label>
+          {event.visibility !== "HIDDEN" && (
+            <section className="info" aria-label="Invitation preview">
+              <strong>
+                {event.title} · {dateLabel(event.eventDate)} · {event.timezone}
+              </strong>
+              <p>
+                {allowGuests
+                  ? "Guests or signed-in volunteers can join."
+                  : "Sign-in required."}{" "}
+                Single use, expires in seven days.
+              </p>
+              <p>
+                {signupSummary(event)} Reload the event to refresh availability.
+              </p>
+            </section>
+          )}
           {allowGuests && (
             <p className="small muted">
               Anyone holding a guest-enabled link can preview this event before
@@ -312,8 +328,12 @@ function EventAccessDetails({
           {people.data?.eventAttendees.map((person) => (
             <div className="member-row" key={person.id}>
               <strong>{person.displayName}</strong>
+              <small>Event reference · {person.reference}</small>
               {person.guest && <span>Guest</span>}
-              <button disabled={busy} onClick={() => remove(person.id)}>
+              <button
+                disabled={busy}
+                onClick={() => remove(person.id, person.reference)}
+              >
                 Remove event access
               </button>
             </div>

@@ -1,3 +1,4 @@
+import { GroupLink, invitationUrl } from "./GroupLink";
 import { useState } from "react";
 import { client, message } from "../api";
 import * as G from "../generated";
@@ -66,7 +67,11 @@ export function EventInvite({
           organization or reserve a place.
         </p>
         <p className="small muted">
-          Invitation expires {new Date(invitation.expiresAt).toLocaleString()}.
+          {invitation.expiresAt
+            ? "Invitation expires " +
+              new Date(invitation.expiresAt).toLocaleString() +
+              "."
+            : "This link has no expiry."}
         </p>
         {error && <Alert>{error}</Alert>}
         <button className="primary" disabled={busy} onClick={accept}>
@@ -117,6 +122,7 @@ function EventAccessDetails({
       }),
     [event.id, attendeeOffset],
   );
+  const [group, setGroup] = useState(false);
   const [allowGuests, setAllowGuests] = useState(false);
   const [link, setLink] = useState(""),
     [error, setError] = useState(""),
@@ -130,12 +136,7 @@ function EventAccessDetails({
         eventId: event.id,
         allowGuests,
       });
-      setLink(
-        new URL(
-          `${result.createEventInvitation.invitation.allowGuests ? "/guest-invite/" : "/event-invite/"}${result.createEventInvitation.token}`,
-          window.location.origin,
-        ).href,
-      );
+      setLink(invitationUrl(result.createEventInvitation));
       invites.refresh();
     } catch (error) {
       setError(message(error));
@@ -184,91 +185,113 @@ function EventAccessDetails({
   return (
     <div className="event-access-details">
       <h2>Event invitations</h2>
-      <p>
-        Share one invitation per person. An account is required unless you
-        enable guest signup below. Neither path joins the organization.
-      </p>
-      {error && <Alert>{error}</Alert>}
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={allowGuests}
+      <label>
+        Invitation type
+        <select
+          value={group ? "group" : "individual"}
           disabled={busy}
-          onChange={(e) => setAllowGuests(e.target.checked)}
-        />
-        Allow signup without an account
+          onChange={(e) => setGroup(e.target.value === "group")}
+        >
+          <option value="individual">One person · single use</option>
+          <option value="group">Group · reusable link and QR code</option>
+        </select>
       </label>
-      {allowGuests && (
-        <p className="small muted">
-          Anyone holding a guest-enabled link can preview this event before
-          accepting. Your event's visibility setting still applies.
-        </p>
-      )}
-      <button
-        className="primary"
-        disabled={busy || event.visibility === "HIDDEN"}
-        onClick={create}
-      >
-        Create event invitation
-      </button>
-      {event.visibility === "HIDDEN" && (
-        <p>Make the event private or public before inviting volunteers.</p>
-      )}
-      {link && (
-        <div className="info">
-          <label>
-            Event invitation link
-            <input
-              readOnly
-              value={link}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-          </label>
-          <p className="small">
-            Share privately. Single-use, expires in seven days. The link is
-            shown only here.
-          </p>
-        </div>
-      )}
-      {invites.loading ? (
-        <Loader />
-      ) : invites.error ? (
-        <LoadError error={invites.error} retry={invites.refresh} />
+      {error && <Alert>{error}</Alert>}
+      {group ? (
+        <GroupLink key={event.id} event={event} />
       ) : (
         <>
-          {invites.data?.eventInvitations.length === 0 && (
-            <p>No invitations yet.</p>
+          <p>
+            Share one invitation per person. An account is required unless you
+            enable guest signup below. Neither path joins the organization.
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={allowGuests}
+              disabled={busy}
+              onChange={(e) => setAllowGuests(e.target.checked)}
+            />
+            Allow signup without an account
+          </label>
+          {allowGuests && (
+            <p className="small muted">
+              Anyone holding a guest-enabled link can preview this event before
+              accepting. Your event's visibility setting still applies.
+            </p>
           )}
-          {invites.data?.eventInvitations.map((invitation) => (
-            <div className="member-row" key={invitation.id}>
-              <span>
-                {invitation.status} ·{" "}
-                {invitation.allowGuests
-                  ? "Guest or account"
-                  : "Account required"}{" "}
-                · Expires {new Date(invitation.expiresAt).toLocaleString()}
-              </span>
-              {invitation.status === "AVAILABLE" && (
-                <button disabled={busy} onClick={() => revoke(invitation.id)}>
-                  Revoke invitation
-                </button>
-              )}
+          <button
+            className="primary"
+            disabled={busy || event.visibility === "HIDDEN"}
+            onClick={create}
+          >
+            Create event invitation
+          </button>
+          {event.visibility === "HIDDEN" && (
+            <p>Make the event private or public before inviting volunteers.</p>
+          )}
+          {link && (
+            <div className="info">
+              <label>
+                Event invitation link
+                <input
+                  readOnly
+                  value={link}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </label>
+              <p className="small">
+                Share privately. Single-use, expires in seven days. The link is
+                shown only here.
+              </p>
             </div>
-          ))}
-          <div className="pagination">
-            <button
-              disabled={!offset}
-              onClick={() => setOffset(Math.max(0, offset - 25))}
-            >
-              Previous invitations
-            </button>
-            <button
-              disabled={(invites.data?.eventInvitations.length ?? 0) < 25}
-              onClick={() => setOffset(offset + 25)}
-            >
-              Next invitations
-            </button>
-          </div>
+          )}
+          {invites.loading ? (
+            <Loader />
+          ) : invites.error ? (
+            <LoadError error={invites.error} retry={invites.refresh} />
+          ) : (
+            <>
+              {invites.data?.eventInvitations.length === 0 && (
+                <p>No invitations yet.</p>
+              )}
+              {invites.data?.eventInvitations.map((invitation) => (
+                <div className="member-row" key={invitation.id}>
+                  <span>
+                    {invitation.status} ·{" "}
+                    {invitation.allowGuests
+                      ? "Guest or account"
+                      : "Account required"}{" "}
+                    {invitation.expiresAt &&
+                      "· Expires " +
+                        new Date(invitation.expiresAt).toLocaleString()}
+                  </span>
+                  {invitation.status === "AVAILABLE" && (
+                    <button
+                      disabled={busy}
+                      onClick={() => revoke(invitation.id)}
+                    >
+                      Revoke invitation
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div className="pagination">
+                <button
+                  disabled={!offset}
+                  onClick={() => setOffset(Math.max(0, offset - 25))}
+                >
+                  Previous invitations
+                </button>
+                <button
+                  disabled={(invites.data?.eventInvitations.length ?? 0) < 25}
+                  onClick={() => setOffset(offset + 25)}
+                >
+                  Next invitations
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
       <h2>Invited attendees</h2>

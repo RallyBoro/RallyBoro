@@ -10,7 +10,7 @@ export default defineConfig({
   timeout: 90000,
   workers: 1,
   retries: 0,
-  reporter: "list",
+  reporter: process.env.CI ? [["./ci-reporter.ts"]] : "list",
   use: {
     baseURL,
     trace: "off",

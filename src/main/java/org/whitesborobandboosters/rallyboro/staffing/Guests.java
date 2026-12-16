@@ -114,7 +114,7 @@ public class Guests {
     if (invitation.isAllowGuests()
         && existing.isPresent()
         && existing.get().getEventId().equals(event.getId())
-        && existing.get().getUserId().equals(invitation.getAcceptedBy())) return true;
+        && invitations.claimed(invitation, existing.get().getUserId())) return true;
     invitations.requireGuestAvailable(locked);
     if (existing.isPresent()) throw unavailable();
     UUID userId = UUID.randomUUID();
@@ -126,7 +126,7 @@ public class Guests {
     data.participants().persist(participant);
     data.guests().persist(new GuestAccessEntity(userId, event.getId(), hash));
     data.attendees().persist(new EventAttendeeEntity(new EventAttendeeId(event.getId(), userId)));
-    invitation.setAcceptedBy(userId);
+    invitations.claim(invitation, userId);
     var audit = new AccessAuditEntity(UUID.randomUUID());
     audit.setOrganizationId(event.getOrganizationId());
     audit.setActorId(userId);

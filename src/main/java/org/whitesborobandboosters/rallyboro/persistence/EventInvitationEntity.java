@@ -32,6 +32,17 @@ public class EventInvitationEntity {
   @Column(name = "allow_guests")
   private boolean allowGuests;
 
+  @Column(name = "reusable")
+  private boolean reusable;
+
+  public boolean isReusable() {
+    return reusable;
+  }
+
+  public void setReusable(boolean reusable) {
+    this.reusable = reusable;
+  }
+
   @Column(name = "revoked")
   private boolean revoked;
 

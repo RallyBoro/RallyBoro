@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import jsQR from "jsqr";
+import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
 if (!file)
@@ -13,13 +14,8 @@ const credentials = Object.fromEntries(
       return [line.slice(0, i), line.slice(i + 1)];
     }),
 );
-test("guests save a private return link, book without an account, return in a fresh browser, and cancel after removal", async ({
-  page,
-  browser,
-}, info) => {
-  const title = `Guest volunteer event (${info.project.name})`;
+async function prepareEvent(page: Page, title: string) {
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-  const name = `Guest attendee ${info.project.name}`;
   await page.goto("/login");
   await page.getByLabel("Username").fill("organizer");
   await page
@@ -60,6 +56,16 @@ test("guests save a private return link, book without an account, return in a fr
   await page
     .getByRole("button", { name: "Invite volunteers", exact: true })
     .click();
+  return eventUrl;
+}
+
+test("guests save a private return link, book without an account, return in a fresh browser, and cancel after removal", async ({
+  page,
+  browser,
+}, info) => {
+  const title = `Guest volunteer event (${info.project.name})`;
+  const name = `Guest attendee ${info.project.name}`;
+  const eventUrl = await prepareEvent(page, title);
   await page
     .getByLabel("Allow signup without an account", { exact: true })
     .check();
@@ -232,4 +238,107 @@ test("guests save a private return link, book without an account, return in a fr
     returning.locator(".registration-card").filter({ hasText: "Cancelled" }),
   ).toHaveCount(2);
   await fresh.close();
+});
+
+test("a group QR serves two guests and replacement stops new joins without cancelling bookings", async ({
+  page,
+  browser,
+}, info) => {
+  const title = `Group event (${info.project.name})`;
+  await prepareEvent(page, title);
+  await page.getByLabel("Invitation type").selectOption("group");
+  await expect(
+    page.getByLabel("Allow signup without an account"),
+  ).not.toBeChecked();
+  const preview = page.getByRole("region", { name: "Group link preview" });
+  await expect(preview).toContainText(title);
+  await expect(preview).toContainText("1 shift has openings.");
+  await expect(preview).toContainText("Sign-in is required");
+  await page.getByLabel("Link expires").selectOption("");
+  await page.getByLabel("Allow signup without an account").check();
+  await expect(preview).toContainText("join as a guest");
+  await page.getByRole("button", { name: "Create group link" }).click();
+  const field = page.getByLabel("Group signup link");
+  const url = await field.inputValue();
+  await expect(page.getByText(/Guests or accounts · No expiry/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download QR code" }).click();
+  const png = await downloading;
+  expect(png.suggestedFilename()).toBe("rallyboro-event.png");
+  const bytes = fs.readFileSync(await png.path());
+  const pixels = await page.evaluate(async (encoded) => {
+    const blob = new Blob(
+      [Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))],
+      { type: "image/png" },
+    );
+    const image = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 320;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0, 320, 320);
+    return Array.from(context.getImageData(0, 0, 320, 320).data);
+  }, bytes.toString("base64"));
+  expect(jsQR(new Uint8ClampedArray(pixels), 320, 320)?.data === url).toBe(
+    true,
+  );
+  const visitors = [];
+  for (const name of ["First volunteer", "Second volunteer"]) {
+    const visitor = await browser.newPage({
+      viewport: info.project.use.viewport,
+      isMobile: info.project.use.isMobile,
+      hasTouch: info.project.use.hasTouch,
+    });
+    visitors.push(visitor);
+    await visitor.goto(url);
+    await visitor.getByLabel("Name shown to event managers").fill(name);
+    await visitor.getByRole("button", { name: "Continue as guest" }).click();
+    await visitor.getByLabel("I saved my private return link").check();
+    await visitor
+      .getByRole("button", { name: "Accept guest invitation" })
+      .click();
+    await visitor.getByRole("button", { name: "Sign up", exact: true }).click();
+    await expect(
+      visitor.getByRole("button", { name: "Registered", exact: true }),
+    ).toBeVisible();
+  }
+  await page.getByLabel("Allow signup without an account").uncheck();
+  await expect(preview).toContainText("Replacement link preview");
+  await expect(preview).toContainText("Sign-in is required");
+  await expect(page.getByText(/Guests or accounts · No expiry/)).toBeVisible();
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Invite volunteers", exact: true })
+    .click();
+  await page.getByLabel("Invitation type").selectOption("group");
+  await expect(preview).toContainText("All remaining shifts are full.");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Replace group link" }).click();
+  await expect
+    .poll(async () =>
+      new URL(await field.inputValue()).pathname.startsWith("/event-invite/"),
+    )
+    .toBe(true);
+  const late = await browser.newPage();
+  await late.goto(url);
+  await expect(late.getByRole("alert")).toContainText(
+    "This guest invitation is unavailable",
+  );
+  await late.close();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Revoke group link" }).click();
+  await expect(
+    page.getByRole("button", { name: "Create group link" }),
+  ).toBeVisible();
+  for (const visitor of visitors) {
+    await visitor.reload();
+    await expect(visitor.locator(".registration-card")).toContainText(
+      "Confirmed",
+    );
+    await visitor.close();
+  }
 });

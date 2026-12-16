@@ -43,7 +43,7 @@ query PublicEvent($id:ID!) {publicEvent(id:$id){id organizationId title descript
 
 query AppInfo {appInfo {publicDiscoveryEnabled}}
 
-fragment EventInvitationFields on EventInvitation {id eventId title description location eventDate timezone organizationName signupOpen allowGuests expiresAt status}
+fragment EventInvitationFields on EventInvitation {id eventId title description location eventDate timezone organizationName signupOpen allowGuests reusable expiresAt status}
 mutation CreateEventInvitation($eventId:ID!,$allowGuests:Boolean!) {createEventInvitation(eventId:$eventId,allowGuests:$allowGuests){token invitation{...EventInvitationFields}}}
 query EventInvitation($token:String!) {eventInvitation(token:$token){...EventInvitationFields}}
 mutation AcceptEventInvitation($token:String!) {acceptEventInvitation(token:$token){id}}
@@ -59,3 +59,5 @@ mutation BeginGuestParticipation($token:String!,$displayName:String!,$returnKey:
 query GuestPortal($returnKey:String!,$offset:Int!) {guestPortal(returnKey:$returnKey,first:25,offset:$offset){displayName event{id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} registrations{id status shift{...Slot}} signupGuidance{shiftId registrationId conflict}}}
 mutation GuestSignup($returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignup(returnKey:$returnKey,shiftId:$shiftId,requestId:$requestId){id status}}
 mutation GuestCancel($returnKey:String!,$id:ID!) {guestCancel(returnKey:$returnKey,id:$id){id status}}
+query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInvitationFields}}
+mutation CreateEventShareLink($eventId:ID!,$allowGuests:Boolean!,$expiresInDays:Int,$replaceId:ID) {createEventShareLink(eventId:$eventId,allowGuests:$allowGuests,expiresInDays:$expiresInDays,replaceId:$replaceId){token invitation{...EventInvitationFields}}}

@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { client, message } from "../api";
-import { Alert, Loader, LoadError, useLoad, useSession } from "../ui";
+import {
+  Alert,
+  dateLabel,
+  Loader,
+  LoadError,
+  useLoad,
+  useSession,
+} from "../ui";
 import * as G from "../generated";
 function Pager({
   offset,
@@ -27,6 +34,46 @@ function Pager({
     </div>
   );
 }
+function PermissionFields({
+  person,
+}: {
+  person: G.OrganizationMembersQuery["members"][number];
+}) {
+  const [manage, setManage] = useState(person.canManage);
+  const [organize, setOrganize] = useState(person.directOrganizer);
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          name="manage"
+          checked={manage}
+          onChange={(e) => setManage(e.target.checked)}
+        />
+        Manage organization and permissions
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          name="organize"
+          checked={organize}
+          onChange={(e) => setOrganize(e.target.checked)}
+        />
+        Create and manage all events independently of organization management
+      </label>
+      <p aria-live="polite">
+        After saving, this member{" "}
+        {manage
+          ? "can manage the organization and all events."
+          : organize
+            ? "can manage all events but cannot manage the organization."
+            : "will have volunteer access plus any individual event grants."}{" "}
+        Individual event grants retained: {person.eventGrantCount ?? 0}.
+      </p>
+    </>
+  );
+}
+
 export function Organization() {
   const { organization, viewer, reload } = useSession();
   const org = organization.organizationId;
@@ -60,6 +107,11 @@ export function Organization() {
       }),
     [org, eventOffset],
   );
+  const selected = events.data?.events.items.find(
+    (event) => event.id === eventId,
+  );
+  const eventLabel =
+    selected && `${selected.title} · ${dateLabel(selected.eventDate)}`;
   const audit = useLoad(
     () =>
       client.request(G.OrganizationAuditDocument, {
@@ -105,13 +157,14 @@ export function Organization() {
   }
   async function invite(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (scope === "event" && !selected) return;
     setLink("");
     await run(async () => {
       const result = await client.request(G.CreateInvitationDocument, {
         organizationId: org,
         canManage: scope === "manage",
         canOrganize: scope === "organize",
-        eventId: scope === "event" ? eventId : null,
+        eventId: scope === "event" ? selected!.id : null,
       });
       setLink(
         new URL(
@@ -176,13 +229,14 @@ export function Organization() {
         </label>
         {scope === "event" && (
           <p className="small muted">
-            Choose the event in Event access below before creating this
-            invitation.
+            {selected
+              ? `Manage ${eventLabel}`
+              : "Choose the event in Event access below before creating this invitation."}
           </p>
         )}
         <button
           className="primary"
-          disabled={busy || (scope === "event" && !eventId)}
+          disabled={busy || (scope === "event" && !selected)}
         >
           Create invitation
         </button>
@@ -197,29 +251,15 @@ export function Organization() {
           members.data?.members.map((person) => (
             <form
               className="member-row"
-              key={person.id + person.canManage + person.canOrganize}
+              key={person.id + person.canManage + person.directOrganizer}
               onSubmit={(e) => permissions(e, person.id)}
             >
               <h3>
                 {person.displayName}
                 {person.id === viewer.id ? " (you)" : ""}
               </h3>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  name="manage"
-                  defaultChecked={person.canManage}
-                />
-                Manage organization and permissions
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  name="organize"
-                  defaultChecked={person.canOrganize}
-                />
-                Create and manage all events
-              </label>
+              <small>Member reference · {person.reference}</small>
+              <PermissionFields person={person} />
               <div className="action-row">
                 <button disabled={busy}>Save permissions</button>
                 <button
@@ -230,6 +270,9 @@ export function Organization() {
                       confirm(
                         "Remove " +
                           person.displayName +
+                          " (" +
+                          person.reference +
+                          ")" +
                           " from this organization? Separately accepted event invitations and existing registrations remain.",
                       )
                     )
@@ -270,7 +313,7 @@ export function Organization() {
             <option value="">Choose an event</option>
             {events.data?.events.items.map((event) => (
               <option key={event.id} value={event.id}>
-                {event.title}
+                {event.title} · {dateLabel(event.eventDate)}
               </option>
             ))}
           </select>
@@ -278,11 +321,16 @@ export function Organization() {
         <Pager
           offset={eventOffset}
           count={events.data?.events.items.length ?? 0}
-          onChange={setEventOffset}
+          onChange={(next) => {
+            setEventId("");
+            setManagerOffset(0);
+            setEventOffset(next);
+          }}
           label="events"
         />
-        {eventId && (
+        {selected && (
           <>
+            <h3>{eventLabel}</h3>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -290,7 +338,7 @@ export function Organization() {
                 void run(
                   () =>
                     client.request(G.SetEventManagerDocument, {
-                      eventId,
+                      eventId: selected.id,
                       userId: String(data.get("user")),
                       enabled: true,
                     }),
@@ -304,7 +352,7 @@ export function Organization() {
                   <option value="">Choose a member</option>
                   {members.data?.members.map((p) => (
                     <option value={p.id} key={p.id}>
-                      {p.displayName}
+                      {p.displayName} · {p.reference}
                     </option>
                   ))}
                 </select>
@@ -322,14 +370,14 @@ export function Organization() {
             ) : (
               managers.data?.eventManagers.map((p) => (
                 <div className="shift-row" key={p.id}>
-                  <strong>{p.displayName}</strong>
+                  <strong>{p.displayName}</strong> · {p.reference}
                   <button
                     disabled={busy}
                     onClick={() =>
                       void run(
                         () =>
                           client.request(G.SetEventManagerDocument, {
-                            eventId,
+                            eventId: selected.id,
                             userId: p.id,
                             enabled: false,
                           }),

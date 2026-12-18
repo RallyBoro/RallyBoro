@@ -13,6 +13,48 @@ import java.util.UUID;
 @Entity
 @Table(name = "registration")
 public class RegistrationEntity {
+  @Column(name = "booked_job", length = 120)
+  private String bookedJob;
+
+  @Column(name = "booked_start")
+  private Instant bookedStart;
+
+  @Column(name = "booked_end")
+  private Instant bookedEnd;
+
+  @Column(name = "booked_zone", length = 80)
+  private String bookedZone;
+
+  @Column(name = "reconstructed")
+  private boolean reconstructed;
+
+  public void captureSchedule(ShiftEntity shift, String zone) {
+    bookedJob = shift.getJob().getName();
+    bookedStart = shift.getStartsAt();
+    bookedEnd = shift.getEndsAt();
+    bookedZone = zone;
+  }
+
+  public String getBookedJob() {
+    return bookedJob;
+  }
+
+  public Instant getBookedStart() {
+    return bookedStart;
+  }
+
+  public Instant getBookedEnd() {
+    return bookedEnd;
+  }
+
+  public String getBookedZone() {
+    return bookedZone;
+  }
+
+  public boolean isReconstructed() {
+    return reconstructed;
+  }
+
   @Id
   @Column(name = "id")
   private UUID id;

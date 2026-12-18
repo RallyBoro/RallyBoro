@@ -28,5 +28,6 @@ public interface RegistrationRepository extends LockedRepository<RegistrationEnt
   List<RegistrationEntity> findByParticipantUserIdAndShiftJobEventId(
       UUID user, UUID event, Pageable page);
 
+  @EntityGraph(attributePaths = {"participant.user", "shift.job.event"})
   List<RegistrationEntity> findByShiftJobEventIdAndStatus(UUID event, String status, Pageable page);
 }

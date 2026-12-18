@@ -9,7 +9,7 @@ import {
   LoadError,
   useLoad,
   dateLabel,
-  localDate,
+  shiftRange,
 } from "../ui";
 
 function dateValue(date: Date) {
@@ -303,10 +303,7 @@ export function PublicEventView({
                 {job.eligibility && <p>Eligibility: {job.eligibility}</p>}
                 {job.shifts.map((shift) => (
                   <div className="shift-row" key={shift.id}>
-                    <span>
-                      {localDate(shift.startsAt, event.timezone)} –{" "}
-                      {localDate(shift.endsAt, event.timezone)}
-                    </span>
+                    <span>{shiftRange(shift, event.timezone)}</span>
                     <strong>
                       {shift.remaining} of {shift.capacity} places available
                     </strong>

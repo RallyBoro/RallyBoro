@@ -1,9 +1,7 @@
 package org.whitesborobandboosters.rallyboro.staffing;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -17,7 +15,9 @@ import org.whitesborobandboosters.rallyboro.persistence.ParticipantEntity;
 import org.whitesborobandboosters.rallyboro.persistence.PersistenceRepositories;
 import org.whitesborobandboosters.rallyboro.persistence.UserEntity;
 import org.whitesborobandboosters.rallyboro.security.Access.Actor;
+import org.whitesborobandboosters.rallyboro.security.MinuteLimit;
 import org.whitesborobandboosters.rallyboro.security.SecurityConfig;
+import org.whitesborobandboosters.rallyboro.staffing.Models.BookedSchedule;
 import org.whitesborobandboosters.rallyboro.staffing.Models.EventData;
 import org.whitesborobandboosters.rallyboro.staffing.Models.JobData;
 import org.whitesborobandboosters.rallyboro.staffing.Models.RegistrationData;
@@ -32,9 +32,7 @@ public class Guests {
   private final StaffingService staffing;
   private final int limit;
 
-  private record Window(long minute, int count) {}
-
-  private final ConcurrentHashMap<String, Window> attempts = new ConcurrentHashMap<>();
+  private final MinuteLimit attempts = new MinuteLimit();
 
   public Guests(
       PersistenceRepositories data,
@@ -59,10 +57,11 @@ public class Guests {
       boolean canParticipate,
       List<JobData> jobs) {}
 
-  public record GuestRegistration(UUID id, String status, ShiftData shift) {}
+  public record GuestRegistration(UUID id, String status, ShiftData shift, BookedSchedule booked) {}
 
   public record Portal(
       String displayName,
+      String reference,
       GuestEvent event,
       List<GuestRegistration> registrations,
       List<SignupGuidance> signupGuidance) {}
@@ -77,16 +76,7 @@ public class Guests {
   }
 
   private void throttle(String address) {
-    long minute = Instant.now().getEpochSecond() / 60;
-    if (attempts.size() > 10000) attempts.entrySet().removeIf(e -> e.getValue().minute() != minute);
-    if (attempts.size() >= 10000 && !attempts.containsKey(address))
-      throw new DomainException(
-          "LIMIT_EXCEEDED", "Too many guest requests. Please try again later.");
-    var current =
-        attempts.compute(
-            address,
-            (k, v) -> new Window(minute, v == null || v.minute() != minute ? 1 : v.count() + 1));
-    if (current.count() > limit)
+    if (!attempts.allow(address, limit))
       throw new DomainException(
           "LIMIT_EXCEEDED", "Too many guest requests. Please try again later.");
   }
@@ -141,7 +131,12 @@ public class Guests {
       throw new DomainException("INVALID_INPUT", "Use a page size of 1–100 and offset of 0–10000.");
     var guest = entry(returnKey);
     var actor = actor(guest);
+    if (!data.attendees().existsById(new EventAttendeeId(guest.getEventId(), guest.getUserId()))
+        && !data.registrations()
+            .existsByParticipantUserIdAndShiftJobEventId(guest.getUserId(), guest.getEventId()))
+      throw unavailable();
     var event = staffing.event(actor, guest.getEventId());
+    var shifts = ScheduleReader.byShift(event);
     var registrations =
         data
             .registrations()
@@ -152,10 +147,12 @@ public class Guests {
                     first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))))
             .stream()
             .map(r ->
-                new GuestRegistration(r.getId(), r.getStatus(), staffing.shiftData(r.getShift())))
+                new GuestRegistration(
+                    r.getId(), r.getStatus(), shifts.get(r.getShiftId()), ScheduleReader.booked(r)))
             .toList();
     return new Portal(
         data.users().findById(guest.getUserId()).orElseThrow(Guests::unavailable).getDisplayName(),
+        event.reference(),
         event(event),
         registrations,
         staffing.signupGuidance(actor, guest.getEventId()));
@@ -199,6 +196,7 @@ public class Guests {
   }
 
   private static GuestRegistration registration(RegistrationData registration) {
-    return new GuestRegistration(registration.id(), registration.status(), registration.shift());
+    return new GuestRegistration(
+        registration.id(), registration.status(), registration.shift(), registration.booked());
   }
 }

@@ -5,9 +5,10 @@ import {
   Alert,
   Empty,
   useLoad,
+  useBookingRequests,
   Loader,
   LoadError,
-  localDate,
+  shiftRange,
   dateLabel,
   Badge,
 } from "../ui";
@@ -21,17 +22,22 @@ export function EventView() {
   const [overlapError, setOverlapError] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
+  const submit = useBookingRequests();
   async function signup(shiftId: string) {
     setBusy(shiftId);
     setError("");
     setOverlapError(false);
     setNotice("");
     try {
-      await client.request(G.SignupDocument, {
-        shiftId,
-        requestId: crypto.randomUUID(),
-      });
-      setNotice("You’re confirmed! Find this shift in My registrations.");
+      const result = await submit(shiftId, (requestId) =>
+        client.request(G.SignupDocument, { shiftId, requestId }),
+      );
+      if (result.signup.status === "CONFIRMED")
+        setNotice("You’re confirmed! Find this shift in My registrations.");
+      else
+        setError(
+          "The earlier booking was cancelled. Choose Sign up again to make a new booking.",
+        );
       load.refresh();
     } catch (e) {
       setError(message(e));
@@ -80,7 +86,10 @@ export function EventView() {
             {dateLabel(event.eventDate)} ·{" "}
             {event.location || "Location to be confirmed"}
           </p>
-          <p className="small">Times shown in {event.timezone}</p>
+          <p className="small">
+            Times shown in {event.timezone} · Your event reference{" "}
+            {event.reference}
+          </p>
         </div>
         {event.canManage && (
           <Link className="button" to={"/events/" + id + "/edit"}>
@@ -167,14 +176,7 @@ export function EventView() {
               return (
                 <div className="shift-row" key={shift.id}>
                   <div>
-                    <strong>
-                      {localDate(shift.startsAt, event.timezone)} –{" "}
-                      {new Intl.DateTimeFormat(undefined, {
-                        hour: "numeric",
-                        minute: "2-digit",
-                        timeZone: event.timezone,
-                      }).format(new Date(shift.endsAt))}
-                    </strong>
+                    <strong>{shiftRange(shift, event.timezone)}</strong>
                     <span className="small muted">
                       {shift.filled} of {shift.capacity} filled ·{" "}
                       {shift.remaining} available
@@ -229,7 +231,20 @@ export function EventView() {
           </section>
         ))
       )}
-      {event.canManage && <Coverage event={event} onChanged={load.refresh} />}
+      {event.canManage && (
+        <Coverage
+          event={event}
+          submit={submit}
+          onChanged={load.refresh}
+          onCancelled={() => {
+            setNotice("");
+            setError(
+              "The earlier assignment was cancelled. Assign again to make a new booking.",
+            );
+            load.refresh();
+          }}
+        />
+      )}
     </>
   );
 }

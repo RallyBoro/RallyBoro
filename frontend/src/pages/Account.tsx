@@ -1,14 +1,22 @@
 import { useState, type FormEvent } from "react";
 import { client, csrf, message } from "../api";
-import { Alert } from "../ui";
+import { Alert, passwordError } from "../ui";
 import * as G from "../generated";
-export function Account({ onChanged }: { onChanged: () => void }) {
+export function Account({
+  minimum,
+  onChanged,
+}: {
+  minimum: number;
+  onChanged: () => void;
+}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState("");
   async function change(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const problem = passwordError(String(f.get("new")), minimum);
+    if (problem) return setError(problem);
     setBusy(true);
     setError("");
     try {
@@ -67,15 +75,13 @@ export function Account({ onChanged }: { onChanged: () => void }) {
             name="new"
             type="password"
             autoComplete="new-password"
-            minLength={15}
-            maxLength={72}
             required
           />
         </label>
         <p className="small muted">
-          Use at least 15 characters, up to 72 UTF-8 bytes. Changing your
-          password signs out existing local sessions and revokes your agent
-          tokens. Your saved recovery key stays valid.
+          Use at least {minimum} characters. Changing your password signs out
+          existing local sessions and revokes your agent tokens. Your saved
+          recovery key stays valid.
         </p>
         <button className="primary" disabled={busy}>
           {busy ? "Saving…" : "Change password and sign out"}

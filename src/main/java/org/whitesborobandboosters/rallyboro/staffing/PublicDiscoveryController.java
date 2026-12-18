@@ -6,18 +6,23 @@ import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
+import org.whitesborobandboosters.rallyboro.security.Accounts;
 
 @Controller
 public class PublicDiscoveryController {
   private final PublicDiscovery discovery;
 
-  public PublicDiscoveryController(PublicDiscovery discovery) {
+  private final Accounts accounts;
+
+  public PublicDiscoveryController(PublicDiscovery discovery, Accounts accounts) {
+    this.accounts = accounts;
     this.discovery = discovery;
   }
 
   @QueryMapping
   public AppInfo appInfo() {
-    return new AppInfo("RallyBoro", "staffing-pilot", discovery.enabled());
+    return new AppInfo(
+        "RallyBoro", "staffing-pilot", discovery.enabled(), accounts.minimumPasswordLength());
   }
 
   @QueryMapping

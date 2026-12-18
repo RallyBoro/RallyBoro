@@ -4,7 +4,13 @@ import { useSession, Alert, useLoad, Loader, LoadError } from "../ui";
 import * as G from "../generated";
 export function Settings() {
   const { organization } = useSession();
-  const load = useLoad(() => client.request(G.TokensDocument), []);
+  const [offset, setOffset] = useState(0);
+  const load = useLoad(
+    () => client.request(G.TokensDocument, { offset }),
+    [offset],
+  );
+  const tokens = load.data?.agentTokens ?? [];
+  const history = tokens.filter((t) => t.revoked || t.expired);
   const [error, setError] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,21 +90,41 @@ export function Settings() {
       ) : load.error ? (
         <LoadError error={load.error} retry={load.refresh} />
       ) : (
-        load.data?.agentTokens.map((t) => (
-          <div className="registration-card" key={t.id}>
-            <div>
-              <strong>{t.name}</strong>
-              <p className="small muted">
-                {t.writeEnabled ? "Read & write" : "Read only"} · Expires{" "}
-                {new Date(t.expiresAt).toLocaleDateString()} ·{" "}
-                {t.revoked ? "Revoked" : "Active until expiry"}
-              </p>
+        <>
+          <h2>All organizations</h2>
+          <p>Active tokens appear first on every page of token history.</p>
+          {tokens.map((t) => (
+            <div className="registration-card" key={t.id}>
+              <div>
+                <strong>
+                  {t.name} · {t.organizationName}
+                </strong>
+                <p className="small muted">
+                  {t.writeEnabled ? "Read & write" : "Read only"} · Expires{" "}
+                  {new Date(t.expiresAt).toLocaleDateString()} ·{" "}
+                  {t.revoked ? "Revoked" : t.expired ? "Expired" : "Active"}
+                </p>
+              </div>
+              <button
+                disabled={busy || t.revoked || t.expired}
+                onClick={() => revoke(t.id)}
+              >
+                Revoke
+              </button>
             </div>
-            <button disabled={busy || t.revoked} onClick={() => revoke(t.id)}>
-              Revoke
+          ))}
+          <div className="pagination">
+            <button disabled={!offset} onClick={() => setOffset(offset - 25)}>
+              Previous token history
+            </button>
+            <button
+              disabled={history.length < 25 || offset >= 10000}
+              onClick={() => setOffset(offset + 25)}
+            >
+              Next token history
             </button>
           </div>
-        ))
+        </>
       )}
     </>
   );

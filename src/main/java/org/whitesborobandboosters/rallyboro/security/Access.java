@@ -25,7 +25,17 @@ public class Access {
     this.data = data;
   }
 
-  public record Actor(UUID id, UUID organizationId, boolean agent, boolean writeEnabled) {}
+  public record Actor(
+      UUID id, UUID organizationId, boolean agent, boolean writeEnabled, Integer localVersion) {
+    public Actor(UUID id, UUID organizationId, boolean agent, boolean writeEnabled) {
+      this(id, organizationId, agent, writeEnabled, null);
+    }
+  }
+
+  /** A display label only, never a credential. */
+  public static String reference(UUID scope, UUID user) {
+    return SecurityConfig.digest(scope + ":" + user).substring(0, 10);
+  }
 
   public static UUID identity(String key) {
     return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
@@ -43,7 +53,7 @@ public class Access {
           || stored.get().getAuthVersion() != user.version()
           || data.guests().existsById(user.id()))
         throw new DomainException("UNAUTHENTICATED", "Please sign in again.");
-      return new Actor(user.id(), null, false, true);
+      return new Actor(user.id(), null, false, true, user.version());
     }
     if (principal instanceof Authentication auth && auth.getPrincipal() instanceof OidcUser oidc) {
       var identity =

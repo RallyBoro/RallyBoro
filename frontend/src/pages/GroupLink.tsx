@@ -59,7 +59,7 @@ function ShareCode({ url }: { url: string }) {
   );
 }
 
-function signupSummary(event: G.EventFieldsFragment) {
+export function signupSummary(event: G.EventFieldsFragment) {
   if (!event.signupOpen)
     return "Signup is closed. Volunteers can still join the event.";
   const shifts = event.jobs.flatMap((job) => job.shifts);

@@ -12,6 +12,17 @@ import java.util.UUID;
 @Entity
 @Table(name = "job")
 public class JobEntity {
+  @Column(name = "revision")
+  private int revision;
+
+  public int getRevision() {
+    return revision;
+  }
+
+  public void advanceRevision() {
+    revision++;
+  }
+
   @Id
   @Column(name = "id")
   private UUID id;

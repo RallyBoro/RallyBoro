@@ -271,6 +271,7 @@ public class EventInvitations {
             new AssignmentCandidate(
                 a.getId().getUserId(),
                 a.getUser().getDisplayName(),
+                Access.reference(eventId, a.getId().getUserId()),
                 data.guests().existsById(a.getId().getUserId())))
         .toList();
   }

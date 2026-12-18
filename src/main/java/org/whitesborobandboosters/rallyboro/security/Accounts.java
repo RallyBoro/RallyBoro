@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,10 +23,13 @@ public class Accounts {
   private final PasswordEncoder encoder;
   private final boolean enabled;
   private final int limit;
+  private final int minimum;
 
-  private record Window(long minute, int count) {}
+  public int minimumPasswordLength() {
+    return minimum;
+  }
 
-  private final ConcurrentHashMap<String, Window> attempts = new ConcurrentHashMap<>();
+  private final MinuteLimit attempts = new MinuteLimit();
 
   public record AccountCreated(UUID id, String recoveryKey) {}
 
@@ -35,7 +37,11 @@ public class Accounts {
       PersistenceRepositories data,
       PasswordEncoder encoder,
       @Value("${rallyboro.local-accounts:true}") boolean enabled,
-      @Value("${rallyboro.account-attempts-per-minute:10}") int limit) {
+      @Value("${rallyboro.account-attempts-per-minute:10}") int limit,
+      @Value("${rallyboro.password-min-length}") int minimum) {
+    if (minimum < 8 || minimum > 72)
+      throw new IllegalArgumentException("Password minimum must be between 8 and 72.");
+    this.minimum = minimum;
     this.data = data;
     this.encoder = encoder;
     this.enabled = enabled;
@@ -51,15 +57,7 @@ public class Accounts {
   private void throttle(String address) {
     if (!enabled)
       throw new DomainException("FORBIDDEN", "Local account creation and recovery are disabled.");
-    long minute = Instant.now().getEpochSecond() / 60;
-    if (attempts.size() > 10000) attempts.entrySet().removeIf(e -> e.getValue().minute() < minute);
-    if (attempts.size() > 10000)
-      throw new DomainException("LIMIT_EXCEEDED", "Please try again later.");
-    var window =
-        attempts.compute(
-            address,
-            (k, v) -> new Window(minute, v == null || v.minute() != minute ? 1 : v.count() + 1));
-    if (window.count() > limit)
+    if (!attempts.allow(address, limit))
       throw new DomainException(
           "LIMIT_EXCEEDED", "Too many account requests. Please try again later.");
   }
@@ -73,9 +71,10 @@ public class Accounts {
 
   private String hash(String password) {
     int bytes = password == null ? 0 : password.getBytes(StandardCharsets.UTF_8).length;
-    if (password == null || password.codePointCount(0, password.length()) < 15 || bytes > 72)
-      throw new DomainException(
-          "INVALID_INPUT", "Use a password of at least 15 characters and at most 72 UTF-8 bytes.");
+    if (password == null || password.codePointCount(0, password.length()) < minimum)
+      throw new DomainException("INVALID_INPUT", "Use at least " + minimum + " characters.");
+    if (bytes > 72)
+      throw new DomainException("INVALID_INPUT", "That password is too long. Try a shorter one.");
     return encoder.encode(password);
   }
 

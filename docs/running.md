@@ -64,9 +64,11 @@ Backups are custom-format dumps created mode 0600 without overwriting an existin
 
 ## CI
 
-GitHub Actions runs `.github/workflows/application-ci.yml` for pull requests and pushes to `main`. Feature branches get their first run when a PR opens. The runner and the Docker build each use `sh .mvn/bootstrap.sh` to start the checksum-verified Maven wrapper with up to three attempts. Build and test failures stop verification immediately.
+GitHub Actions runs `.github/workflows/application-ci.yml` for pull requests and pushes to `main`. Feature branches get their first run when a PR opens. The runner caches the Maven distribution by wrapper properties separately from the dependency cache. On a cache miss, `sh .mvn/bootstrap.sh` gives the checksum-verified wrapper up to three startup attempts. Build and test failures stop verification immediately.
 
-With Java 25, Docker and Playwright Chromium available, run the same checks locally in order.
+After verification, CI passes the packaged JAR as Docker's named `build` context. This skips both source build stages and puts the tested JAR in the Java 25 runtime image. Standalone `docker build` and Compose builds still compile from source using the Node stage and Maven 3.10.2 bundled with Temurin 25. BuildKit caches dependencies between builds on the same builder. Local and CI verification use the project's Maven 3.10.1 wrapper.
+
+With Java 25, Docker and Playwright Chromium available, run the checks locally in order. The last command also verifies the standalone source build.
 
 ```sh
 ./mvnw -B -ntp clean verify
@@ -83,7 +85,7 @@ Only `target/browser-failures.jsonl` is eligible for upload. A failure before Pl
 
 Local accounts are enabled by default (`RALLYBORO_LOCAL_ACCOUNTS=true`). No provider credentials, enrollment file, or organization bootstrap is required: use Create account, privately save the one-time recovery key, sign in, and create an organization or accept a shared invitation. The account initially has no organization memberships. Configure `RALLYBORO_LOCAL_ACCOUNTS=false` to disable local login, registration, and recovery if an operator deliberately uses only configured external identities.
 
-Passwords are BCrypt hashes stored separately from stable user IDs; names/usernames do not determine new users' domain IDs. New passwords require at least 15 characters and at most 72 UTF-8 bytes. Account creation, password changes, and recovery/key replacement share a per-address limit of ten requests per minute (`rallyboro.account-attempts-per-minute`). The reverse proxy may group several users under one address; this is a single-instance limit, not a distributed quota. Browser login retains its separate request limit.
+Passwords are BCrypt hashes stored separately from stable user IDs; names/usernames do not determine new users' domain IDs. New passwords default to a minimum of 10 Unicode code points. Set `RALLYBORO_PASSWORD_MIN_LENGTH` to an integer from 8 through 72 and restart to change it. The setting applies to registration, password changes and recovery. Existing sign-ins continue to work. BCrypt limits the encoded password to 72 UTF-8 bytes, so some characters take more than one byte. High minimums can rule out passwords made entirely of multibyte characters. Account creation, password changes, and recovery/key replacement share a per-address limit of ten requests per minute (`rallyboro.account-attempts-per-minute`). The reverse proxy may group several users under one address; this is a single-instance limit, not a distributed quota. Browser login retains its separate request limit.
 
 Save the recovery key in private storage. A username and valid recovery key can reset a password; the key is consumed and replaced atomically. Password change requires the current password. Both reset and change invalidate existing local-password sessions and revoke the user's agent tokens. A signed-in local user can replace a lost key under Account settings by proving their current password. There is no email-based reset or operator UI that reveals passwords/recovery keys. Losing both password and key has no self-service recovery in this slice.
 
@@ -159,3 +161,9 @@ Open the event using the address volunteers can reach. Under **Invite volunteers
 To stop new joins, revoke the link or replace it and distribute the new QR code. Existing attendees keep their access and bookings. The link works with public discovery off. See [decision 009](decisions/009-event-group-links.md) for access and retry behavior.
 
 Back up the database externally before V8. Migration preserves individual invitations and adds group link claims. Avoid logging invitation URLs, including at the reverse proxy. Treat a saved QR image as equivalent to the link itself.
+
+## Upgrading staffing history to V9
+
+Back up the database and stop older application instances before deploying. V9 adds job and shift revisions, indexes for schedule and token reads, and required schedule fields on registrations. Older application versions cannot write the new registration format. Restore the pre-upgrade backup with the previous application if rolling back. Reload open editor tabs after deployment.
+
+Existing bookings are populated from the schedule at migration time and labeled reconstructed. Earlier cancellations may have occurred before the job or shift was last edited. New bookings preserve the job name, start and end instants and timezone at signup. Changing a shift no longer rewrites the displayed booking history.

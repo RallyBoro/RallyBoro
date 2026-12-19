@@ -1,8 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import {
+  Link,
+  useParams,
+  useSearchParams,
+  useLocation,
+} from "react-router-dom";
 import { client } from "../api";
 import * as G from "../generated";
 import {
+  availability,
+  useNow,
+  shiftOpen,
+  count,
   Alert,
   Empty,
   Loader,
@@ -17,12 +26,14 @@ function dateValue(date: Date) {
 }
 
 export function Discovery() {
+  const [params, setParams] = useSearchParams();
   const [input, setInput] = useState<G.PublicSearchInput>(() => ({
     latitude: null,
     longitude: null,
     radiusKm: null,
-    fromDate: dateValue(new Date()),
-    throughDate: dateValue(new Date(Date.now() + 90 * 86400000)),
+    fromDate: params.get("from") || dateValue(new Date()),
+    throughDate:
+      params.get("through") || dateValue(new Date(Date.now() + 90 * 86400000)),
   }));
   const [offset, setOffset] = useState(0);
   const [latitude, setLatitude] = useState("");
@@ -39,6 +50,10 @@ export function Discovery() {
     const f = new FormData(e.currentTarget);
     setError("");
     setOffset(0);
+    setParams(
+      { from: String(f.get("from")), through: String(f.get("through")) },
+      { replace: true },
+    );
     setInput({
       fromDate: String(f.get("from")),
       throughDate: String(f.get("through")),
@@ -99,7 +114,21 @@ export function Discovery() {
           <input
             type="checkbox"
             checked={nearby}
-            onChange={(e) => setNearby(e.target.checked)}
+            onChange={(e) => {
+              setNearby(e.target.checked);
+              if (!e.target.checked) {
+                setError("");
+                setLatitude("");
+                setLongitude("");
+                setOffset(0);
+                setInput((prev) => ({
+                  ...prev,
+                  latitude: null,
+                  longitude: null,
+                  radiusKm: null,
+                }));
+              }
+            }}
           />
           Search near a location
         </label>
@@ -163,7 +192,7 @@ export function Discovery() {
         load.data && (
           <>
             <p role="status">
-              {load.data.publicEvents.total} public events ·{" "}
+              {count(load.data.publicEvents.total, "public event")} ·{" "}
               {input.latitude != null ? "Nearest first" : "Earliest first"}
             </p>
             {load.data.publicEvents.items.length === 0 ? (
@@ -180,21 +209,19 @@ export function Discovery() {
                         {dateLabel(event.eventDate)}
                       </span>
                       <span>
-                        {event.signupOpen ? "Signup open" : "Signup closed"}
+                        {event.signupOpen ? "View schedule" : "Signup closed"}
                       </span>
                     </div>
                     <div className="card-heading">
                       <h2>
-                        <Link to={`/public/events/${event.id}`}>
+                        <Link
+                          to={"/public/events/" + event.id}
+                          state={{ from: "/discover?" + params.toString() }}
+                          aria-label={"View event · " + event.title}
+                        >
                           {event.title}
                         </Link>
                       </h2>
-                      <Link
-                        className="card-action"
-                        to={`/public/events/${event.id}`}
-                      >
-                        View event →
-                      </Link>
                     </div>
                     <p>{event.organizationName}</p>
                     <p className="location">
@@ -205,9 +232,7 @@ export function Discovery() {
                         {(event.distanceKm / 1.609344).toFixed(1)} miles away
                       </p>
                     )}
-                    <p className="card-description">
-                      {event.description || "No description provided."}
-                    </p>
+                    <p className="card-description">{event.description}</p>
                   </article>
                 ))}
               </div>
@@ -219,7 +244,7 @@ export function Discovery() {
               >
                 Previous
               </button>
-              <span>{load.data.publicEvents.total} events</span>
+              <span>{count(load.data.publicEvents.total, "event")}</span>
               <button
                 disabled={offset + 12 >= load.data.publicEvents.total}
                 onClick={() => setOffset(offset + 12)}
@@ -242,14 +267,20 @@ export function PublicEventView({
   discoveryEnabled: boolean;
 }) {
   const { id } = useParams();
+  const location = useLocation();
+  const now = useNow();
   const load = useLoad(
     () => client.request(G.PublicEventDocument, { id: id! }),
     [id],
   );
   const event = load.data?.publicEvent;
+  const state = event && availability(event, now);
   return (
     <>
-      <Link className="back" to={discoveryEnabled ? "/discover" : "/"}>
+      <Link
+        className="back"
+        to={discoveryEnabled ? (location.state?.from ?? "/discover") : "/"}
+      >
         {discoveryEnabled ? "← Browse public events" : "← Home"}
       </Link>
       {load.loading ? (
@@ -274,27 +305,36 @@ export function PublicEventView({
               <p>{event.location || "Location to be confirmed"}</p>
               <p className="event-description">{event.description}</p>
               <p>
-                {event.signupOpen
+                {state?.open
                   ? "Signup is open to organization members and invited attendees."
-                  : "Volunteer signup is closed."}
+                  : !event.signupOpen
+                    ? "Volunteer signup is closed."
+                    : state?.label}
               </p>
-              {viewer ? (
-                <Link className="button primary" to={`/events/${event.id}`}>
-                  Open signup
-                </Link>
-              ) : (
-                <>
-                  <p>
-                    Ask the organizer for an event or organization invitation to
-                    participate.
-                  </p>
-                  {!viewer && (
-                    <Link className="button" to={`/events/${event.id}`}>
+              {state?.open &&
+                (viewer ? (
+                  <Link
+                    className="button primary"
+                    to={"/events/" + event.id}
+                    state={{ from: location.pathname }}
+                  >
+                    View signup options
+                  </Link>
+                ) : (
+                  <>
+                    <p>
+                      Ask the organizer for an invitation if you aren’t a
+                      member.
+                    </p>
+                    <Link
+                      className="button"
+                      to={"/events/" + event.id}
+                      state={{ from: location.pathname }}
+                    >
                       Sign in to open signup
                     </Link>
-                  )}
-                </>
-              )}
+                  </>
+                ))}
             </section>
             {event.jobs.map((job) => (
               <section className="panel" key={job.id}>
@@ -305,7 +345,13 @@ export function PublicEventView({
                   <div className="shift-row" key={shift.id}>
                     <span>{shiftRange(shift, event.timezone)}</span>
                     <strong>
-                      {shift.remaining} of {shift.capacity} places available
+                      {!shiftOpen(shift, now)
+                        ? "Ended"
+                        : !event.signupOpen
+                          ? "Signup closed"
+                          : shift.remaining
+                            ? count(shift.remaining, "place") + " open"
+                            : "Full"}
                     </strong>
                   </div>
                 ))}

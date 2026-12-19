@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { client, message } from "../api";
-import { useSession, Alert, useLoad, Loader, LoadError } from "../ui";
+import {
+  useSession,
+  CopyButton,
+  Alert,
+  useLoad,
+  Loader,
+  LoadError,
+} from "../ui";
 import * as G from "../generated";
 export function Settings() {
   const { organization } = useSession();
@@ -64,7 +71,13 @@ export function Settings() {
             Shown only once. Store it privately; it expires in seven days. Never
             paste it into shared conversations or source files.
           </p>
-          <textarea aria-label="New agent token" readOnly value={token} />
+          <textarea
+            aria-label="New agent token"
+            readOnly
+            value={token}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <CopyButton value={token} label="Copy token" />
           <button onClick={() => setToken("")}>Dismiss token</button>
         </section>
       )}

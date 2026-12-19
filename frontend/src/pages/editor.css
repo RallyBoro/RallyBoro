@@ -1,0 +1,175 @@
+.event-editor {
+  max-width: 62rem;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.event-editor .back,
+.event-editor .editor-date,
+.event-editor .editor-saved,
+.editor-schedule-heading .small,
+.event-editor .editor-lock {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+.event-editor .back {
+  width: fit-content;
+}
+.event-editor svg {
+  flex-shrink: 0;
+}
+.event-editor .panel {
+  margin-bottom: 1rem;
+  width: 100%;
+}
+.editor-line,
+.editor-tools,
+.editor-slot-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+}
+.editor-line {
+  justify-content: space-between;
+}
+.editor-line :is(h2, h3) {
+  margin: 0;
+}
+.editor-line > :is(h2, h3) {
+  flex: 1 1 13rem;
+}
+.editor-tools {
+  gap: 0.5rem;
+}
+.editor-tools button,
+.editor-slot-summary button {
+  font-size: 0.875rem;
+  padding: 0.45rem 0.7rem;
+}
+.editor-slot-summary button {
+  background: transparent;
+  border-color: transparent;
+}
+.editor-slot-summary button:hover {
+  background: var(--tint);
+}
+.event-editor .editor-date {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin: 0.75rem 0 0.25rem;
+}
+.editor-details .editor-visibility {
+  display: inline-block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--brand);
+  background: var(--tint);
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.65rem;
+  margin: 0.5rem 0 0;
+}
+.event-editor .editor-saved {
+  color: var(--brand);
+  font-size: 0.9rem;
+  font-weight: 700;
+  margin: 0.5rem 0;
+  width: fit-content;
+  scroll-margin-block: 5rem;
+}
+.editor-schedule-heading {
+  margin: 2rem 0 1rem;
+}
+.editor-schedule-heading .small {
+  margin: 0.35rem 0 0;
+}
+.editor-job > .small {
+  margin: 0.45rem 0;
+  white-space: pre-wrap;
+}
+.editor-job .editor-line {
+  margin-bottom: 0.6rem;
+}
+.editor-slot {
+  border-top: 1px solid var(--line);
+  padding: 0.45rem 0;
+}
+.editor-slot:last-child {
+  padding-bottom: 0;
+}
+.editor-slot-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 30%) 5rem;
+  min-height: 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.editor-slot-summary span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.editor-form legend {
+  font-size: 1.2rem;
+  font-weight: 750;
+  margin: 0 0 1rem;
+  scroll-margin-block: 6rem;
+}
+.editor-form label,
+.editor-form input,
+.editor-form textarea,
+.editor-form select {
+  min-width: 0;
+  width: 100%;
+}
+.editor-form .check input {
+  width: 1.125rem;
+  flex: none;
+}
+.editor-form input:read-only:not([type="checkbox"]) {
+  color: var(--muted);
+  background: var(--tint);
+}
+.editor-times {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(6rem, 0.5fr);
+  gap: 1rem;
+  align-items: end;
+}
+.editor-job .editor-form {
+  border-left: 3px solid var(--brand);
+  padding: 0.5rem 0 0.5rem 1rem;
+  margin: 0.75rem 0;
+}
+.editor-coordinates summary {
+  color: var(--brand);
+  font-weight: 650;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+.editor-form .alert {
+  scroll-margin-block: 5rem;
+}
+@container (max-width: 42rem) {
+  .editor-times {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+@container (max-width: 32rem) {
+  .editor-line > :is(h2, h3) {
+    flex-basis: 100%;
+  }
+  .editor-slot-summary {
+    grid-template-columns: 1fr auto;
+    gap: 0.1rem 0.4rem;
+  }
+  .editor-slot-summary span {
+    grid-column: 1;
+  }
+  .editor-slot-summary button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .editor-job .editor-form {
+    padding-left: 0.6rem;
+  }
+}

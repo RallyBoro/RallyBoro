@@ -5,18 +5,21 @@ type Query {
   publicEvents(input: PublicSearchInput!, first: Int! = 12, offset: Int! = 0): PublicEventPage!
   "Public link detail, including unlisted public events. Never contains participant identities."
   publicEvent(id: ID!): PublicEvent!
-  events(organizationId: ID!, first: Int! = 25, offset: Int! = 0): EventPage!
+  "Set past to false for upcoming and ongoing events or true for ended events. Omit for all."
+  events(organizationId: ID!, first: Int! = 25, offset: Int! = 0, past: Boolean): EventPage!
   event(id: ID!): Event!
   guestInvitation(token: String!): EventInvitation!
   guestPortal(returnKey: String!, first: Int! = 25, offset: Int! = 0): GuestPortal!
-  invitedEvents(first: Int! = 12, offset: Int! = 0): EventPage!
+  "Uses the same past filter as events, restricted to accepted event invitations."
+  invitedEvents(first: Int! = 12, offset: Int! = 0, past: Boolean): EventPage!
   eventInvitation(token: String!): EventInvitation!
   eventShareLink(eventId: ID!): EventInvitation
   eventInvitations(eventId: ID!, first: Int! = 25, offset: Int! = 0): [EventInvitation!]!
   eventAttendees(eventId: ID!, first: Int! = 25, offset: Int! = 0): [AssignmentCandidate!]!
   assignmentCandidates(eventId: ID!, first: Int! = 100, offset: Int! = 0): [AssignmentCandidate!]!
   signupGuidance(eventId: ID!): [SignupGuidance!]!
-  myRegistrations(first: Int! = 50, offset: Int! = 0): [Registration!]!
+  "Set past to false for active bookings in schedule order or true for cancelled and ended bookings. Omit for all in creation order, newest first."
+  myRegistrations(first: Int! = 50, offset: Int! = 0, past: Boolean): [Registration!]!
   coverage(eventId: ID!, first: Int! = 100, offset: Int! = 0): [Registration!]!
   members(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Member!]!
   invitation(token: String!): Invitation!

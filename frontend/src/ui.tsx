@@ -1,3 +1,5 @@
+import { CalendarDays, Copy, Flag } from "lucide-react";
+import { Link } from "react-router-dom";
 import { message, errorCode } from "./api";
 import {
   createContext,
@@ -40,7 +42,7 @@ export function Empty({
   return (
     <section className="empty">
       <span className="empty-icon" aria-hidden="true">
-        ✦
+        <CalendarDays size={34} />
       </span>
       <h2>{title}</h2>
       <p>{children}</p>
@@ -48,17 +50,30 @@ export function Empty({
   );
 }
 
-export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
+export function useLoad<T>(
+  loader: () => Promise<T>,
+  deps: unknown[],
+  keepPrevious = false,
+) {
   const [state, set] = useState<{
     data?: T;
     error?: string;
     code?: string;
     loading: boolean;
+    refreshing?: boolean;
   }>({ loading: true });
   const [version, bump] = useState(0);
+  const lastDeps = useRef(deps);
   useEffect(() => {
     let live = true;
-    set({ loading: true });
+    const canRetain =
+      keepPrevious && deps.every((d, i) => Object.is(d, lastDeps.current[i]));
+    lastDeps.current = deps;
+    set((current) =>
+      canRetain && current.data
+        ? { ...current, refreshing: true }
+        : { loading: true },
+    );
     loader()
       .then((data) => {
         if (live) set({ data, loading: false });
@@ -74,7 +89,7 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
   return {
     ...state,
     refresh: () => {
-      set({ loading: true });
+      if (!keepPrevious) set({ loading: true });
       bump((v) => v + 1);
     },
   };
@@ -184,14 +199,101 @@ export function dateLabel(date: string) {
   }).format(new Date(date + "T12:00:00Z"));
 }
 
-export function Badge({ event }: { event: G.EventFieldsFragment }) {
+export function useNow() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const interval = setInterval(tick, 15000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  return now;
+}
+
+export function shiftOpen(shift: { endsAt: string }, now: number) {
+  return Date.parse(shift.endsAt) > now;
+}
+
+type Schedule = Pick<G.EventFieldsFragment, "signupOpen" | "jobs"> & {
+  visibility?: string;
+};
+export function availability(event: Schedule, now: number) {
+  const shifts = event.jobs.flatMap((job) => job.shifts);
+  const active = shifts.filter((s) => shiftOpen(s, now));
+  const openings = active.reduce((n, s) => n + s.remaining, 0);
+  const label =
+    event.visibility === "HIDDEN"
+      ? "Draft"
+      : shifts.length && !active.length
+        ? "Ended"
+        : !event.signupOpen
+          ? "Signup closed"
+          : !shifts.length
+            ? "Schedule coming soon"
+            : !openings
+              ? "Full"
+              : "Signup open";
+  return { label, openings, active, shifts, open: label === "Signup open" };
+}
+
+export function Badge({
+  event,
+  now = Date.now(),
+}: {
+  event: Schedule;
+  now?: number;
+}) {
+  const { label, open } = availability(event, now);
+  return <span className={"badge " + (open ? "open" : "closed")}>{label}</span>;
+}
+
+export function Brand() {
   return (
-    <span className={"badge " + (event.signupOpen ? "open" : "closed")}>
-      {event.visibility === "HIDDEN"
-        ? "Draft"
-        : event.signupOpen
-          ? "Signup open"
-          : "Signup closed"}
-    </span>
+    <Link className="brand" to="/">
+      <span>
+        <Flag size={22} strokeWidth={2.3} fill="currentColor" aria-hidden />
+      </span>
+      RallyBoro
+    </Link>
   );
+}
+
+export function CopyButton({
+  value,
+  label = "Copy link",
+  onCopied,
+}: {
+  value: string;
+  label?: string;
+  onCopied?: () => void;
+}) {
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => setFeedback(""), [value]);
+  return (
+    <div className="copy-action">
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setFeedback("Copied.");
+            onCopied?.();
+          } catch {
+            setFeedback("Select the text above and copy it manually.");
+          }
+        }}
+      >
+        <Copy size={16} aria-hidden />
+        {label}
+      </button>
+      {feedback && <span role="status">{feedback}</span>}
+    </div>
+  );
+}
+
+export function count(n: number, label: string) {
+  return n + " " + label + (n === 1 ? "" : "s");
 }

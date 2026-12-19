@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowDown,
+  CalendarDays,
+  Clock3,
+  MapPin,
+  RefreshCw,
+} from "lucide-react";
 import { client, message } from "../api";
+import { VolunteerSchedule, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
 import {
   Alert,
   BookingTime,
+  CopyButton,
   dateLabel,
   Loader,
   shiftRange,
+  shiftOpen,
+  useNow,
   useLoad,
 } from "../ui";
 
@@ -45,6 +56,16 @@ export function GuestInvitation({
   viewer?: G.ViewerQuery["viewer"];
 }) {
   const { token = "" } = useParams();
+  return <Invitation key={token} token={token} viewer={viewer} />;
+}
+
+function Invitation({
+  token,
+  viewer,
+}: {
+  token: string;
+  viewer?: G.ViewerQuery["viewer"];
+}) {
   const navigate = useNavigate();
   const load = useLoad(
     () => client.request(G.GuestInvitationDocument, { token }),
@@ -105,17 +126,15 @@ export function GuestInvitation({
           {dateLabel(invitation.eventDate)} · {invitation.timezone}
         </p>
         <p>{invitation.location || "Location to be confirmed"}</p>
-        <p>{invitation.description}</p>
-        <p>
-          {invitation.signupOpen
-            ? "Signup is open."
-            : "Signup is currently closed."}
-        </p>
+        {invitation.description && !key && <p>{invitation.description}</p>}
+        {!invitation.signupOpen && (
+          <p>Signup is closed. You can still join the event.</p>
+        )}
         {invitation.reusable && !key && (
           <p>
             Already joined as a guest?{" "}
-            <Link to="/guest">Open your private return link</Link> to manage
-            your shifts. Joining again creates a separate guest.
+            <Link to="/guest">Open your saved link</Link> to manage your shifts.
+            Joining again creates a separate guest.
           </p>
         )}
         {viewer ? (
@@ -129,8 +148,7 @@ export function GuestInvitation({
           <>
             <p>
               Keep this link private. Anyone holding it can manage your
-              registrations for this event. It is shown now so you can save it
-              before accepting.
+              registrations for this event.
             </p>
             <label>
               Private return link
@@ -140,6 +158,7 @@ export function GuestInvitation({
                 onFocus={(e) => e.currentTarget.select()}
               />
             </label>
+            <CopyButton value={returnLink(key)} label="Copy private link" />
             <p className="small muted">
               No email or text will be sent. If you lose the link, ask the
               organizer to cancel and invite you again. They cannot retrieve
@@ -203,47 +222,73 @@ export function GuestInvitation({
 }
 
 export function GuestAccess() {
-  const location = useLocation(),
-    navigate = useNavigate();
-  const [key, setKey] = useState(
-    () =>
-      new URLSearchParams(location.hash.slice(1)).get("key") ?? remembered(),
-  );
-  const [offset, setOffset] = useState(0),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState("");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [stored, setStored] = useState(remembered);
+  const fragment = new URLSearchParams(location.hash.slice(1)).get("key");
+  function changeKey(next: string) {
+    remember(next);
+    setStored(next);
+    navigate("/guest", { replace: true });
+  }
+  useEffect(() => {
+    if (fragment !== null) changeKey(fragment);
+  }, [fragment]);
+
+  // A different private link must never reuse the previous guest’s data or pending requests.
+  const key = fragment ?? stored;
+  return <GuestPortal key={key} returnKey={key} changeKey={changeKey} />;
+}
+
+function GuestPortal({
+  returnKey,
+  changeKey,
+}: {
+  returnKey: string;
+  changeKey: (key: string) => void;
+}) {
+  const now = useNow();
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState("");
+  const [feedback, setFeedback] = useState<SignupFeedback>();
+  const cancellation = useRef<HTMLParagraphElement>(null);
   const intents = useRef(new Map<string, string>());
   const load = useLoad(
     () =>
-      key
-        ? client.request(G.GuestPortalDocument, { returnKey: key, offset })
+      returnKey
+        ? client.request(G.GuestPortalDocument, { returnKey, offset })
         : Promise.resolve(null),
-    [key, offset],
+    [returnKey, offset],
+    true,
   );
+  const portal = load.data?.guestPortal;
   useEffect(() => {
-    if (!location.hash) return;
-    const next = new URLSearchParams(location.hash.slice(1)).get("key") ?? "";
-    load.refresh();
-    setKey(next);
-    remember(next);
-    setOffset(0);
-    navigate("/guest", { replace: true });
-  }, [location.hash]);
-  useEffect(() => {
-    intents.current.clear();
-  }, [key]);
-  useEffect(() => {
-    for (const guidance of load.data?.guestPortal.signupGuidance ?? []) {
-      if (guidance.registrationId) intents.current.delete(guidance.shiftId);
+    // A refresh can establish that a signup succeeded even when the response was lost.
+    for (const item of portal?.signupGuidance ?? []) {
+      if (item.registrationId && intents.current.delete(item.shiftId))
+        setFeedback({ shiftId: item.shiftId });
     }
-  }, [load.data]);
+  }, [portal]);
+  useEffect(() => {
+    cancellation.current?.focus({ preventScroll: true });
+    cancellation.current?.scrollIntoView({ block: "nearest" });
+  }, [error, notice]);
+
+  function refresh() {
+    setError("");
+    setNotice("");
+    setFeedback(undefined);
+    load.refresh();
+  }
+
   function open(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const value = String(f.get("key")).trim();
+    const value = String(new FormData(e.currentTarget).get("key")).trim();
+    const valid = /^[A-Za-z0-9_-]{43}$/;
     let next = value;
-    if (!/^[A-Za-z0-9_-]{43}$/.test(next)) {
+    if (!valid.test(next)) {
       try {
         const url = new URL(value);
         if (url.origin !== window.location.origin || url.pathname !== "/guest")
@@ -251,67 +296,59 @@ export function GuestAccess() {
         next = new URLSearchParams(url.hash.slice(1)).get("key") ?? "";
       } catch {
         setError(
-          "Enter a private return link for this deployment, or its return key.",
+          "Enter a private return link for this site, or its return key.",
         );
         return;
       }
     }
-    if (!/^[A-Za-z0-9_-]{43}$/.test(next)) {
+    if (!valid.test(next)) {
       setError("Enter a valid private return key.");
       return;
     }
-    load.refresh();
-    setKey(next);
-    remember(next);
-    setOffset(0);
-    setError("");
-    setNotice("");
+    if (next === returnKey) refresh();
+    else changeKey(next);
   }
-  function forget() {
-    remember("");
-    setKey("");
-    setError("");
-    setNotice("");
-    intents.current.clear();
-    navigate("/guest", { replace: true });
-  }
+
   async function signup(shiftId: string) {
     setBusy(shiftId);
     setError("");
     setNotice("");
+    setFeedback(undefined);
     const requestId = intents.current.get(shiftId) ?? crypto.randomUUID();
     intents.current.set(shiftId, requestId);
     try {
       const result = await client.request(G.GuestSignupDocument, {
-        returnKey: key,
+        returnKey,
         shiftId,
         requestId,
       });
       intents.current.delete(shiftId);
-      if (result.guestSignup.status === "CONFIRMED") {
-        setNotice(
-          "You’re confirmed. Keep your private return link to manage this registration.",
-        );
-      } else {
-        setError(
-          "This earlier signup was cancelled. Choose Sign up again to make a new registration.",
-        );
-      }
+      setFeedback(
+        result.guestSignup.status === "CONFIRMED"
+          ? { shiftId }
+          : {
+              shiftId,
+              error:
+                "This earlier signup was cancelled. Choose Sign up again to make a new registration.",
+            },
+      );
     } catch (error) {
-      setError(message(error));
+      setFeedback({ shiftId, error: message(error) });
     } finally {
       load.refresh();
       setBusy("");
     }
   }
-  async function cancel(id: string) {
-    if (!confirm("Cancel this registration and free your place?")) return;
+  async function cancel(id: string, job: string, range: string) {
+    if (!confirm("Cancel " + job + " on " + range + " and free your place?"))
+      return;
     setBusy(id);
     setError("");
     setNotice("");
+    setFeedback(undefined);
     try {
-      await client.request(G.GuestCancelDocument, { returnKey: key, id });
-      setNotice("Registration cancelled.");
+      await client.request(G.GuestCancelDocument, { returnKey, id });
+      setNotice("Cancelled · " + job + " · " + range);
     } catch (error) {
       setError(message(error));
     } finally {
@@ -319,14 +356,17 @@ export function GuestAccess() {
       setBusy("");
     }
   }
-  const portal = load.data?.guestPortal;
-  return (
-    <>
-      <div className="page-heading">
-        <h1>Guest access</h1>
-        {key && <button onClick={forget}>Forget guest access</button>}
-      </div>
-      {!key || load.error ? (
+
+  const forget = returnKey && (
+    <button onClick={() => changeKey("")}>Forget guest access</button>
+  );
+  if (!returnKey || load.error)
+    return (
+      <>
+        <div className="page-heading">
+          <h1>Guest access</h1>
+          {forget}
+        </div>
         <section className="panel">
           {(error || load.error) && (
             <Alert>
@@ -336,8 +376,8 @@ export function GuestAccess() {
                   : load.error)}
             </Alert>
           )}
-          {key && load.error && (
-            <button onClick={load.refresh}>Try again</button>
+          {returnKey && load.error && (
+            <button onClick={refresh}>Try again</button>
           )}
           <form onSubmit={open}>
             <label>
@@ -353,133 +393,171 @@ export function GuestAccess() {
             <button className="primary">Open guest access</button>
           </form>
           <p className="small muted">
-            There is no recovery by name. If the key is lost, the organizer can
-            cancel the old booking and send a new invitation.
+            New to the event? Open the organizer’s invitation. If you lost a
+            saved link, ask the organizer to cancel your old booking and invite
+            you again.
           </p>
         </section>
-      ) : load.loading ? (
-        <Loader />
-      ) : (
-        portal && (
-          <>
-            <p className="small muted">
-              Guest: {portal.displayName} · Event reference {portal.reference}.
-              Keep your private return link for another tab or device. Choose
-              Forget guest access on shared devices.
-            </p>
-            <section className="panel">
-              <h2>{portal.event.title}</h2>
-              <p>{portal.event.organizationName}</p>
-              <p>
-                {dateLabel(portal.event.eventDate)} · {portal.event.timezone}
-              </p>
-              <p>{portal.event.location || "Location to be confirmed"}</p>
-              <p>{portal.event.description}</p>
-            </section>
-            {error && <Alert>{error}</Alert>}
-            {notice && (
-              <p className="success" role="status">
-                {notice}
-              </p>
-            )}
-            {!portal.event.canParticipate && (
-              <p className="info">
-                You cannot make a new signup for this event. You can still
-                manage your existing registrations.
-              </p>
-            )}
-            {!portal.event.signupOpen && (
-              <p className="info">Volunteer signup is closed.</p>
-            )}
-            <div className="section-heading">
-              <h2>Shifts</h2>
-              <button onClick={load.refresh}>Refresh availability</button>
+      </>
+    );
+  if (load.loading || !portal) return <Loader />;
+  const event = portal.event;
+  // Guidance covers every shift, including bookings outside this page of history.
+  const guidance = new Map(
+    portal.signupGuidance.map((item) => [item.shiftId, item]),
+  );
+  const active = event.jobs
+    .flatMap((job) =>
+      job.shifts.flatMap((shift) => {
+        const id = guidance.get(shift.id)?.registrationId;
+        return id && shiftOpen(shift, now)
+          ? [{ id, job: job.name, shift }]
+          : [];
+      }),
+    )
+    .sort(
+      (a, b) => Date.parse(a.shift.startsAt) - Date.parse(b.shift.startsAt),
+    );
+  const history = portal.registrations.filter(
+    (r) => r.status === "CANCELLED" || !shiftOpen(r.booked, now),
+  );
+  const hasMore = portal.registrations.length === 25;
+  return (
+    <article className="event-schedule">
+      <header className="schedule-heading">
+        <div className="schedule-owner">
+          {event.organizationName} · Guest access
+        </div>
+        <h1>{event.title}</h1>
+        <div className="schedule-meta">
+          <span>
+            <CalendarDays aria-hidden />
+            {dateLabel(event.eventDate)}
+          </span>
+          <span>
+            <Clock3 aria-hidden />
+            {event.timezone}
+          </span>
+          <span>
+            <MapPin aria-hidden />
+            {event.location || "Location to be confirmed"}
+          </span>
+        </div>
+      </header>
+      <div className="schedule-path">
+        <span className="small muted">Guest · {portal.displayName}</span>
+        {forget}
+      </div>
+      <div className="schedule-links">
+        <a href="#guest-shifts">
+          <ArrowDown size={15} aria-hidden /> View shifts
+        </a>
+        <details>
+          <summary>Event reference</summary>
+          <span>{portal.reference}</span>
+        </details>
+      </div>
+      <p className="small muted">
+        Save your private link for another device. Choose Forget guest access on
+        a shared device.
+      </p>
+      <h2 id="guest-registrations" tabIndex={-1}>
+        My registrations
+      </h2>
+      {(error || notice) && (
+        <p
+          ref={cancellation}
+          tabIndex={-1}
+          className={error ? "alert" : "success"}
+          role={error ? "alert" : "status"}
+        >
+          {error || notice}
+        </p>
+      )}
+      {!active.length && <p className="muted">No upcoming shifts booked.</p>}
+      {active.map(({ id, job, shift }) => {
+        const range = shiftRange(shift, event.timezone);
+        return (
+          <article className="registration-card" key={id}>
+            <div>
+              <span className="badge open">Confirmed</span>
+              <div id={"booking-" + id}>
+                <h3>{job}</h3>
+                <p>{range}</p>
+              </div>
             </div>
-            {portal.event.jobs.map((job) => (
-              <section className="panel" key={job.id}>
-                <h3>{job.name}</h3>
-                <p>{job.description}</p>
-                {job.eligibility && <p>Eligibility: {job.eligibility}</p>}
-                {job.shifts.map((shift) => {
-                  const guidance = portal.signupGuidance.find(
-                    (g) => g.shiftId === shift.id,
-                  );
-                  const registered = !!guidance?.registrationId;
-                  return (
-                    <div className="shift-row" key={shift.id}>
-                      <div>
-                        <strong>
-                          {shiftRange(shift, portal.event.timezone)}
-                        </strong>
-                        <span>
-                          {shift.remaining} of {shift.capacity} places available
-                        </span>
-                      </div>
-                      <button
-                        disabled={
-                          !!busy ||
-                          !portal.event.canParticipate ||
-                          !portal.event.signupOpen ||
-                          registered ||
-                          !!guidance?.conflict ||
-                          !shift.remaining
-                        }
-                        onClick={() => signup(shift.id)}
-                      >
-                        {registered
-                          ? "Registered"
-                          : guidance?.conflict
-                            ? "Time conflict"
-                            : !shift.remaining
-                              ? "Full"
-                              : "Sign up"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </section>
-            ))}
-            <h2>My registrations</h2>
-            {!portal.registrations.length && <p>No registrations yet.</p>}
-            {portal.registrations.map((registration) => (
-              <article className="registration-card" key={registration.id}>
+            <button
+              disabled={!!busy || load.refreshing}
+              aria-describedby={"booking-" + id}
+              onClick={() => cancel(id, job, range)}
+            >
+              {busy === id ? "Cancelling…" : "Cancel registration"}
+            </button>
+          </article>
+        );
+      })}
+      {event.description && <p className="event-intro">{event.description}</p>}
+      <div className="schedule-toolbar">
+        <h2 id="guest-shifts" tabIndex={-1}>
+          Shifts
+        </h2>
+        <button
+          className="refresh-event"
+          onClick={refresh}
+          disabled={load.refreshing || !!busy}
+          aria-label="Refresh availability"
+          title="Refresh availability"
+        >
+          <RefreshCw size={16} aria-hidden />
+          <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
+        </button>
+      </div>
+      <VolunteerSchedule
+        event={event}
+        guidance={portal.signupGuidance}
+        now={now}
+        busy={busy}
+        refreshing={load.refreshing}
+        feedback={feedback}
+        onSignup={signup}
+        guest
+      />
+      {(history.length > 0 || offset > 0 || hasMore) && (
+        <section>
+          <h2>Registration history</h2>
+          {history.map((registration) => (
+            <article className="registration-card" key={registration.id}>
+              <div>
+                <span className="badge closed">
+                  {registration.status === "CONFIRMED" ? "Ended" : "Cancelled"}
+                </span>
                 <div>
-                  <span
-                    className={`badge ${registration.status === "CONFIRMED" ? "open" : "closed"}`}
-                  >
-                    {registration.status === "CONFIRMED"
-                      ? "Confirmed"
-                      : "Cancelled"}
-                  </span>
                   <BookingTime booked={registration.booked} />
                 </div>
-                {registration.status === "CONFIRMED" && (
-                  <button
-                    disabled={!!busy}
-                    onClick={() => cancel(registration.id)}
-                  >
-                    Cancel registration
-                  </button>
-                )}
-              </article>
-            ))}
+              </div>
+            </article>
+          ))}
+          {!history.length && (
+            <p className="muted">No past registrations on this page.</p>
+          )}
+          {!!(offset || hasMore) && (
             <div className="pagination">
               <button
-                disabled={!offset}
-                onClick={() => setOffset(Math.max(0, offset - 25))}
+                disabled={!offset || !!busy || load.refreshing}
+                onClick={() => setOffset(offset - 25)}
               >
                 Previous registrations
               </button>
               <button
-                disabled={portal.registrations.length < 25}
+                disabled={!hasMore || !!busy || load.refreshing}
                 onClick={() => setOffset(offset + 25)}
               >
                 Next registrations
               </button>
             </div>
-          </>
-        )
+          )}
+        </section>
       )}
-    </>
+    </article>
   );
 }

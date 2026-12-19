@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.whitesborobandboosters.rallyboro.persistence.EventRepository;
+import org.whitesborobandboosters.rallyboro.persistence.StaffingSpecifications;
 import org.whitesborobandboosters.rallyboro.security.Access;
 import org.whitesborobandboosters.rallyboro.security.Access.Actor;
 import org.whitesborobandboosters.rallyboro.staffing.DomainException;
@@ -57,6 +60,7 @@ class StaffingTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired StaffingService service;
+  @Autowired EventRepository events;
   @Autowired PublicDiscovery discovery;
   @Autowired ExecutionGraphQlService execution;
   private static final UUID ORG = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -88,6 +92,7 @@ class StaffingTest {
   void clear() {
     db.update("DELETE FROM mutation_receipt");
     db.update("DELETE FROM registration");
+    db.update("DELETE FROM event_attendee");
     db.update("DELETE FROM shift");
     db.update("DELETE FROM job");
     db.update("DELETE FROM event");
@@ -217,6 +222,111 @@ class StaffingTest {
 
   private String guidance(UUID event) {
     return "{signupGuidance(eventId:\"" + event + "\"){shiftId registrationId conflict}}";
+  }
+
+  @Test
+  void eventPeriod_OvernightAndUnscheduledEvents_UsesLastEndOrLocalMidnight() {
+    var owner = actor(OWNER);
+    for (String zone : List.of("America/Chicago", "Asia/Tokyo", "UTC")) {
+      var event =
+          service.saveEvent(
+              owner,
+              new EventInput(null, ORG, zone, "", "", "2030-01-01", zone, "PRIVATE", false, null));
+      if (zone.equals("UTC")) {
+        var job = service.saveJob(owner, new JobInput(null, event.id(), "Usher", "", ""));
+        service.saveShift(
+            owner,
+            new ShiftInput(null, job.id(), "2030-01-01T10:00:00Z", "2030-01-01T12:00:00Z", 1));
+        service.saveShift(
+            owner,
+            new ShiftInput(null, job.id(), "2030-01-01T23:00:00Z", "2030-01-02T03:00:00Z", 1));
+      }
+    }
+    var beforeEnd = Instant.parse("2030-01-02T02:30:00Z");
+    assertThat(events.findAll(StaffingSpecifications.eventPeriod(false, beforeEnd)))
+        .extracting(e -> e.getTimezone())
+        .containsExactlyInAnyOrder("America/Chicago", "UTC");
+    assertThat(events.findAll(StaffingSpecifications.eventPeriod(true, beforeEnd)))
+        .extracting(e -> e.getTimezone())
+        .containsExactly("Asia/Tokyo");
+    var atEnd = Instant.parse("2030-01-02T03:00:00Z");
+    assertThat(events.findAll(StaffingSpecifications.eventPeriod(false, atEnd)))
+        .extracting(e -> e.getTimezone())
+        .containsExactly("America/Chicago");
+  }
+
+  @Test
+  void events_MixedDatesAndAccess_FiltersBeforeCountingAndPaging() throws Exception {
+    UUID upcoming = eventForShift(fixture(2, 9)), hidden = eventForShift(fixture(2, 10));
+    db.update("UPDATE event SET visibility='HIDDEN', signup_open=false WHERE id=?", hidden);
+    db.update(
+        "INSERT INTO event(id,organization_id,title,event_date,timezone,visibility)"
+            + " SELECT gen_random_uuid(), ?, 'Older event', DATE '2020-01-01' - day, 'UTC', 'PRIVATE'"
+            + " FROM generate_series(1,12) day",
+        ORG);
+    db.update("INSERT INTO event_attendee(event_id,user_id) SELECT id, ? FROM event", VOL);
+    var result =
+        gql(
+            login("volunteer"),
+            """
+            query($org:ID!) {
+              upcoming:events(organizationId:$org, first:1, past:false){total items{id}}
+              previous:events(organizationId:$org, first:1, offset:1, past:true){total items{eventDate}}
+              all:events(organizationId:$org){total}
+              invited:invitedEvents(first:1, past:false){total items{id}}
+              invitedPast:invitedEvents(first:1, past:true){total}
+            }
+            """,
+            Map.of("org", ORG));
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/upcoming/total").asInt()).isOne();
+    assertThat(result.at("/data/upcoming/items/0/id").asText()).isEqualTo(upcoming.toString());
+    assertThat(result.at("/data/previous/total").asInt()).isEqualTo(12);
+    assertThat(result.at("/data/previous/items/0/eventDate").asText()).isEqualTo("2019-12-30");
+    assertThat(result.at("/data/all/total").asInt()).isEqualTo(13);
+    assertThat(result.at("/data/invited/total").asInt()).isOne();
+    assertThat(result.at("/data/invited/items/0/id").asText()).isEqualTo(upcoming.toString());
+    assertThat(result.at("/data/invitedPast/total").asInt()).isEqualTo(12);
+    assertThat(service.invitedEvents(new Actor(VOL, ORG2, true, false), 25, 0, false).total())
+        .isZero();
+  }
+
+  @Test
+  void myRegistrations_MixedBookings_PagesActiveChronologicallyAndKeepsHistorySeparate()
+      throws Exception {
+    var volunteer = actor(VOL);
+    var early = service.signup(volunteer, fixture(2, 9), VOL, UUID.randomUUID(), false);
+    var late = service.signup(volunteer, fixture(2, 11), VOL, UUID.randomUUID(), false);
+    var cancelled = service.signup(volunteer, fixture(2, 10), VOL, UUID.randomUUID(), false);
+    service.cancel(volunteer, cancelled.id(), false);
+    var ended = service.signup(volunteer, fixture(2, 12), VOL, UUID.randomUUID(), false);
+    db.update(
+        "UPDATE registration SET booked_start=now()-interval '2 hours',"
+            + " booked_end=now()-interval '1 hour' WHERE id=?",
+        ended.id());
+    var result =
+        gql(
+            login("volunteer"),
+            """
+            {
+              next:myRegistrations(first:1,past:false){id}
+              more:myRegistrations(offset:1,past:false){id}
+              history:myRegistrations(past:true){id}
+              all:myRegistrations{id}
+            }
+            """,
+            Map.of());
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/next/0/id").asText()).isEqualTo(early.id().toString());
+    assertThat(result.at("/data/more").size()).isOne();
+    assertThat(result.at("/data/more/0/id").asText()).isEqualTo(late.id().toString());
+    assertThat(result.at("/data/history").size()).isEqualTo(2);
+    assertThat(result.at("/data/history/0/id").asText()).isEqualTo(cancelled.id().toString());
+    assertThat(result.at("/data/history/1/id").asText()).isEqualTo(ended.id().toString());
+    assertThat(result.at("/data/all").size()).isEqualTo(4);
+    assertThat(result.at("/data/all/0/id").asText()).isEqualTo(ended.id().toString());
+    assertThat(service.myRegistrations(actor(OTHER), 25, 0, true)).isEmpty();
+    assertThat(service.myRegistrations(new Actor(VOL, ORG2, true, false), 25, 0, false)).isEmpty();
   }
 
   @Test

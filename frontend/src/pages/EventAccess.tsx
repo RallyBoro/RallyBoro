@@ -2,7 +2,14 @@ import { GroupLink, invitationUrl, signupSummary } from "./GroupLink";
 import { useState } from "react";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { Alert, useLoad, Loader, LoadError, dateLabel } from "../ui";
+import {
+  CopyButton,
+  Alert,
+  useLoad,
+  Loader,
+  LoadError,
+  dateLabel,
+} from "../ui";
 import { Link, useParams } from "react-router-dom";
 
 export function EventInvite({
@@ -57,14 +64,12 @@ export function EventInvite({
         </p>
         <p>{invitation.location || "Location to be confirmed"}</p>
         <p>{invitation.description}</p>
+        {!invitation.signupOpen && (
+          <p>Signup is closed. You can still join the event.</p>
+        )}
         <p>
-          {invitation.signupOpen
-            ? "Signup is open."
-            : "Signup is currently closed."}
-        </p>
-        <p>
-          Accept to access this event and choose a shift. This does not join the
-          organization or reserve a place.
+          Accept to view the schedule. This won’t join the organization or
+          reserve a place.
         </p>
         <p className="small muted">
           {invitation.expiresAt
@@ -90,20 +95,46 @@ export function EventAccess({
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [missingCopy, setMissingCopy] = useState(false);
   return (
     <section className="panel">
-      <button aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        aria-expanded={open}
+        onClick={() => {
+          if (
+            open &&
+            missingCopy &&
+            !confirm(
+              "Close invitations? Save the group link or QR code first. You’ll need to replace it to get another copy.",
+            )
+          )
+            return;
+          setMissingCopy(false);
+          setOpen(!open);
+        }}
+      >
         Invite volunteers
       </button>
-      {open && <EventAccessDetails event={event} onChanged={onChanged} />}
+      {open && (
+        <EventAccessDetails
+          event={event}
+          onChanged={onChanged}
+          missingCopy={missingCopy}
+          onLinkChanged={setMissingCopy}
+        />
+      )}
     </section>
   );
 }
 
 function EventAccessDetails({
+  missingCopy,
+  onLinkChanged,
   event,
   onChanged,
 }: {
+  missingCopy: boolean;
+  onLinkChanged: (pending: boolean) => void;
   event: G.EventFieldsFragment;
   onChanged: () => void;
 }) {
@@ -190,7 +221,17 @@ function EventAccessDetails({
         <select
           value={group ? "group" : "individual"}
           disabled={busy}
-          onChange={(e) => setGroup(e.target.value === "group")}
+          onChange={(e) => {
+            if (
+              missingCopy &&
+              !confirm(
+                "Switch invitation type? Save your group link or QR code before leaving.",
+              )
+            )
+              return;
+            onLinkChanged(false);
+            setGroup(e.target.value === "group");
+          }}
         >
           <option value="individual">One person · single use</option>
           <option value="group">Group · reusable link and QR code</option>
@@ -198,7 +239,7 @@ function EventAccessDetails({
       </label>
       {error && <Alert>{error}</Alert>}
       {group ? (
-        <GroupLink key={event.id} event={event} />
+        <GroupLink key={event.id} event={event} onLinkChanged={onLinkChanged} />
       ) : (
         <>
           <p>
@@ -256,6 +297,7 @@ function EventAccessDetails({
                   onFocus={(e) => e.currentTarget.select()}
                 />
               </label>
+              <CopyButton value={link} />
               <p className="small">
                 Share privately. Single-use, expires in seven days. The link is
                 shown only here.
@@ -357,71 +399,5 @@ function EventAccessDetails({
         </>
       )}
     </div>
-  );
-}
-
-export function InvitedEvents() {
-  const [offset, setOffset] = useState(0);
-  const load = useLoad(
-    () => client.request(G.InvitedEventsDocument, { offset }),
-    [offset],
-  );
-  return (
-    <>
-      <div className="page-heading">
-        <h1>Invited events</h1>
-      </div>
-      {load.loading ? (
-        <Loader />
-      ) : load.error ? (
-        <LoadError error={load.error} retry={load.refresh} />
-      ) : (
-        load.data && (
-          <>
-            {!load.data.invitedEvents.items.length && (
-              <p>
-                No invited events yet. Open an event invitation shared by an
-                organizer to accept it.
-              </p>
-            )}
-            <div className="event-grid">
-              {load.data.invitedEvents.items.map((event) => (
-                <article className="event-card" key={event.id}>
-                  <span className="event-date">
-                    {dateLabel(event.eventDate)}
-                  </span>
-                  <div className="card-heading">
-                    <h2>
-                      <Link to={`/events/${event.id}`}>{event.title}</Link>
-                    </h2>
-                    <Link className="card-action" to={`/events/${event.id}`}>
-                      View event →
-                    </Link>
-                  </div>
-                  <p>{event.organizationName}</p>
-                  <p>{event.location || "Location to be confirmed"}</p>
-                  <p>{event.signupOpen ? "Signup open" : "Signup closed"}</p>
-                </article>
-              ))}
-            </div>
-            <div className="pagination">
-              <button
-                disabled={!offset}
-                onClick={() => setOffset(Math.max(0, offset - 12))}
-              >
-                Previous
-              </button>
-              <span>{load.data.invitedEvents.total} events</span>
-              <button
-                disabled={offset + 12 >= load.data.invitedEvents.total}
-                onClick={() => setOffset(offset + 12)}
-              >
-                Next
-              </button>
-            </div>
-          </>
-        )
-      )}
-    </>
   );
 }

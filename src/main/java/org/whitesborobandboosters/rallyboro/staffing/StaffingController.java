@@ -34,8 +34,9 @@ public class StaffingController {
       Principal principal,
       @Argument UUID organizationId,
       @Argument int first,
-      @Argument int offset) {
-    return service.events(access.actor(principal), organizationId, first, offset);
+      @Argument int offset,
+      @Argument Boolean past) {
+    return service.events(access.actor(principal), organizationId, first, offset, past);
   }
 
   @QueryMapping
@@ -50,8 +51,8 @@ public class StaffingController {
 
   @QueryMapping
   public List<RegistrationData> myRegistrations(
-      Principal principal, @Argument int first, @Argument int offset) {
-    return service.myRegistrations(access.actor(principal), first, offset);
+      Principal principal, @Argument int first, @Argument int offset, @Argument Boolean past) {
+    return service.myRegistrations(access.actor(principal), first, offset, past);
   }
 
   @QueryMapping

@@ -1,10 +1,50 @@
 package org.whitesborobandboosters.rallyboro.persistence;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class StaffingSpecifications {
   private StaffingSpecifications() {}
+
+  public static Specification<EventEntity> eventPeriod(boolean past, Instant now) {
+    return (event, query, cb) -> {
+      var lastEnd = query.subquery(Instant.class);
+      var shift = lastEnd.from(ShiftEntity.class);
+      lastEnd
+          .select(cb.greatest(shift.get(ShiftEntity_.endsAt)))
+          .where(
+              cb.equal(
+                  shift.get(ShiftEntity_.job).get(JobEntity_.eventId), event.get(EventEntity_.id)));
+      // Supply an explicit offset so PostgreSQL converts an instant into local time, not vice versa.
+      var localToday =
+          cb.function(
+                  "timezone",
+                  LocalDateTime.class,
+                  event.get(EventEntity_.timezone),
+                  cb.literal(now.atOffset(ZoneOffset.UTC)))
+              .cast(LocalDate.class);
+      // Only unscheduled events use the calendar date. Overnight shifts stay current until they end.
+      var ended =
+          cb.coalesce(
+              cb.lessThanOrEqualTo(lastEnd, now),
+              cb.lessThan(event.get(EventEntity_.eventDate), localToday));
+      return cb.equal(ended, past);
+    };
+  }
+
+  public static Specification<RegistrationEntity> registrationPeriod(boolean past, Instant now) {
+    return (registration, query, cb) -> {
+      var upcoming =
+          cb.and(
+              cb.equal(registration.get(RegistrationEntity_.status), "CONFIRMED"),
+              cb.greaterThan(registration.get(RegistrationEntity_.bookedEnd), now));
+      return past ? cb.not(upcoming) : upcoming;
+    };
+  }
 
   public static Specification<EventEntity> visibleEvents(
       UUID organization, UUID user, boolean allEvents) {

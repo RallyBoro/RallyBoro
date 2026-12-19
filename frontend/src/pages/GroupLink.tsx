@@ -2,7 +2,15 @@ import { useRef, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { Alert, dateLabel, Loader, LoadError, useLoad } from "../ui";
+import {
+  availability,
+  CopyButton,
+  Alert,
+  dateLabel,
+  Loader,
+  LoadError,
+  useLoad,
+} from "../ui";
 
 export function invitationUrl(
   grant: G.CreateEventInvitationMutation["createEventInvitation"],
@@ -13,23 +21,15 @@ export function invitationUrl(
   return new URL(path + grant.token, window.location.origin).href;
 }
 
-function ShareCode({ url }: { url: string }) {
+function ShareCode({ url, onSaved }: { url: string; onSaved: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [feedback, setFeedback] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setFeedback("Link copied.");
-    } catch {
-      setFeedback("Select and copy the link above.");
-    }
-  }
   function download() {
     if (!canvas.current) return;
     const anchor = document.createElement("a");
     anchor.href = canvas.current.toDataURL("image/png");
     anchor.download = "rallyboro-event.png";
     anchor.click();
+    onSaved();
   }
   return (
     <div className="info">
@@ -51,10 +51,9 @@ function ShareCode({ url }: { url: string }) {
         className="group-qr"
       />
       <div className="action-row">
-        <button onClick={copy}>Copy link</button>
+        <CopyButton value={url} onCopied={onSaved} />
         <button onClick={download}>Download QR code</button>
       </div>
-      {feedback && <p role="status">{feedback}</p>}
     </div>
   );
 }
@@ -62,10 +61,8 @@ function ShareCode({ url }: { url: string }) {
 export function signupSummary(event: G.EventFieldsFragment) {
   if (!event.signupOpen)
     return "Signup is closed. Volunteers can still join the event.";
-  const shifts = event.jobs.flatMap((job) => job.shifts);
+  const { shifts, active } = availability(event, Date.now());
   if (!shifts.length) return "No shifts have been added yet.";
-  const now = Date.now();
-  const active = shifts.filter((shift) => Date.parse(shift.endsAt) > now);
   if (!active.length) return "All shifts have ended.";
   const count = active.filter((shift) => shift.remaining > 0).length;
   if (!count) return "All remaining shifts are full.";
@@ -74,7 +71,13 @@ export function signupSummary(event: G.EventFieldsFragment) {
     : count + " shifts have openings.";
 }
 
-export function GroupLink({ event }: { event: G.EventFieldsFragment }) {
+export function GroupLink({
+  event,
+  onLinkChanged,
+}: {
+  event: G.EventFieldsFragment;
+  onLinkChanged: (pending: boolean) => void;
+}) {
   const eventId = event.id;
   const load = useLoad(
     () => client.request(G.EventShareLinkDocument, { eventId }),
@@ -106,6 +109,7 @@ export function GroupLink({ event }: { event: G.EventFieldsFragment }) {
           id: current.id,
         });
         setGrant(undefined);
+        onLinkChanged(false);
       } else {
         const result = await client.request(G.CreateEventShareLinkDocument, {
           eventId,
@@ -114,6 +118,7 @@ export function GroupLink({ event }: { event: G.EventFieldsFragment }) {
           replaceId: current?.id,
         });
         setGrant(result.createEventShareLink);
+        onLinkChanged(true);
       }
     } catch (e) {
       setError(message(e));
@@ -133,7 +138,11 @@ export function GroupLink({ event }: { event: G.EventFieldsFragment }) {
       {grant &&
         !hidden &&
         (!load.data || current?.id === grant.invitation.id) && (
-          <ShareCode key={grant.invitation.id} url={invitationUrl(grant)} />
+          <ShareCode
+            onSaved={() => onLinkChanged(false)}
+            key={grant.invitation.id}
+            url={invitationUrl(grant)}
+          />
         )}
       {load.loading ? (
         <Loader />

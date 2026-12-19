@@ -64,14 +64,14 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
     ["Welcome team", "09:00", "10:00"],
     ["Food service", "09:30", "10:30"],
   ]) {
+    await page.getByRole("button", { name: "New job" }).click();
     const add = page.locator("form").filter({
       has: page.getByRole("button", { name: "Add job", exact: true }),
     });
     await add.getByLabel("Job name").fill(name);
     await add.getByRole("button", { name: "Add job", exact: true }).click();
-    const panel = page
-      .locator("section.panel")
-      .filter({ has: page.locator(`input[value="${name}"]`) });
+    const panel = page.getByRole("region", { name, exact: true });
+    await panel.getByRole("button", { name: "Add shift for " + name }).click();
     const form = panel.locator("form").filter({
       has: page.getByRole("button", { name: "Add shift", exact: true }),
     });
@@ -99,28 +99,54 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
     await expect(page.getByRole("status")).toHaveText("Shift saved.", {
       timeout: 15000,
     });
-    const saved = panel.locator("form").filter({
-      has: page.getByRole("button", { name: "Save shift", exact: true }),
-    });
-    await expect(saved.getByLabel("Start (UTC)")).toHaveValue(
+    await panel.getByRole("button", { name: "Edit shift for " + name }).click();
+    await expect(panel.getByLabel("Start (UTC)")).toHaveValue(
       date + "T" + start,
     );
-    await expect(saved.getByLabel("End (UTC)")).toHaveValue(date + "T" + end);
-    await expect(
-      saved.getByRole("button", { name: "Save shift", exact: true }),
-    ).toBeVisible();
+    await expect(panel.getByLabel("End (UTC)")).toHaveValue(date + "T" + end);
+    await panel.getByRole("button", { name: "Cancel" }).click();
   }
   await page.reload();
-  await expect(page.locator('input[value="Welcome team"]')).toBeVisible();
-  await expect(page.locator('input[value="Food service"]')).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Welcome team", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Food service", exact: true }),
+  ).toBeVisible();
+
+  // Confirm a second shift defaults to the preceding end time. Declining a duplicate leaves the draft open.
+  await page
+    .getByRole("button", { name: "Add shift for Welcome team" })
+    .click();
+  await expect(page.getByLabel("Start (UTC)")).toHaveValue(date + "T10:00");
+  await page.getByLabel("Start (UTC)").fill(date + "T09:00");
+  await page.getByLabel("End (UTC)").fill(date + "T10:00");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  await expect(page.getByLabel("Start (UTC)")).toBeEnabled();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    page.getByRole("button", { name: /Edit shift for Welcome team/ }),
+  ).toHaveCount(1);
+
+  await page.getByRole("button", { name: "New job" }).click();
+  await page.getByLabel("Job name").fill("   ");
+  await page.getByRole("button", { name: "Add job", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Enter a job name.");
+  await expect(page.getByRole("alert")).toBeFocused();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Edit details" }).click();
   await page.getByLabel("Event title").fill("Unsaved draft");
   page.once("dialog", (dialog) => dialog.dismiss());
-  await page
-    .getByRole("button", { name: "Save job", exact: true })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Edit job Welcome team" }).click();
   await expect(page.getByLabel("Event title")).toHaveValue("Unsaved draft");
-  await page.reload();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("link", { name: "View event" }).click();
+  await expect(page.getByLabel("Event title")).toHaveValue("Unsaved draft");
+  await page.getByLabel("Event title").fill(title);
   await page.getByLabel("Open volunteer signup").check();
   await page.getByRole("button", { name: "Save event", exact: true }).click();
   await expect(
@@ -160,12 +186,12 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
     return route.continue();
   });
   await second
-    .getByRole("button", { name: "Sign up", exact: true })
+    .getByRole("button", { name: /^Sign up for / })
     .first()
     .click();
   await expect(second.getByRole("alert")).toBeVisible();
   await second
-    .getByRole("button", { name: "Sign up", exact: true })
+    .getByRole("button", { name: /^Sign up for / })
     .first()
     .click();
   await expect(
@@ -188,12 +214,13 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.getByRole("button", { name: "Refresh availability" }).click();
   await expect(page.locator(".coverage .shift-row")).toHaveCount(1);
   await second
-    .getByRole("link", { name: "My registrations", exact: true })
+    .getByRole("link", { name: /^My (registrations|shifts)$/ })
     .click();
   const card = second.locator(".registration-card").filter({ hasText: title });
   await expect(card).toContainText("Confirmed");
   second.once("dialog", (dialog) => dialog.accept());
   await card.getByRole("button", { name: "Cancel registration" }).click();
+  await second.getByRole("button", { name: "View history" }).click();
   await expect(
     second.locator(".registration-card").filter({ hasText: title }),
   ).toContainText("Cancelled");
@@ -212,7 +239,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   ).toBe(true);
   await second.goto(eventUrl);
   await expect(
-    second.getByRole("button", { name: "Sign up", exact: true }),
+    second.getByRole("button", { name: /^Sign up for / }),
   ).toHaveCount(2);
   // The assignment commits, its response is lost, and the volunteer cancels before retry.
   const assignments: string[] = [];
@@ -242,10 +269,11 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await assign.click();
   await expect(page.locator(".coverage").getByRole("alert")).toBeVisible();
   await second
-    .getByRole("link", { name: "My registrations", exact: true })
+    .getByRole("link", { name: /^My (registrations|shifts)$/ })
     .click();
   second.once("dialog", (dialog) => dialog.accept());
   await card.getByRole("button", { name: "Cancel registration" }).click();
+  await second.getByRole("button", { name: "View history" }).click();
   await expect(card.filter({ hasText: "Cancelled" })).toHaveCount(2);
   await assign.click();
   await expect(page.getByRole("alert")).toContainText(
@@ -279,8 +307,10 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   ).toBeVisible();
   // An uninvolved volunteer must get a safe way back from a hidden deep link.
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
-  await page.getByLabel("Open volunteer signup").uncheck();
+  await page.getByRole("button", { name: "Edit details" }).click();
   await page.getByLabel("Visibility").selectOption("HIDDEN");
+  await expect(page.getByLabel("Open volunteer signup")).not.toBeChecked();
+  await expect(page.getByLabel("Open volunteer signup")).toBeDisabled();
   await page.getByRole("button", { name: "Save event", exact: true }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Event saved." }),
@@ -340,7 +370,7 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
       return route.fulfill({ json: { data: { eventManagers: [] } } });
     return route.continue();
   });
-  await page.getByRole("link", { name: "Organization", exact: true }).click();
+  await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
   const picker = page.locator("select").filter({ hasText: "Choose an event" });
   await page.getByLabel("Invitation permissions").selectOption("event");
   await picker.selectOption("event1");
@@ -360,4 +390,91 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
   await expect(invite).toBeEnabled();
   await page.getByRole("button", { name: "Previous events" }).click();
   await expect(invite).toBeDisabled();
+});
+
+test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
+  page,
+}, info) => {
+  const event = {
+    id: "concert",
+    title: "Spring concert and community volunteer recognition evening",
+    organizationName: "RallyBoro Pilot",
+    location: "https://example.org/maps/" + "a".repeat(110),
+    eventDate: "2020-03-09",
+    timezone: "America/Chicago",
+    visibility: "PRIVATE",
+    signupOpen: true,
+    canParticipate: true,
+    canManage: false,
+    description: "Volunteer check-in at the main gate.",
+    jobs: [
+      {
+        id: "gate",
+        name: "Welcome table",
+        shifts: [
+          {
+            id: "slot",
+            jobId: "gate",
+            startsAt: "2020-03-09T19:00:00Z",
+            endsAt: "2020-03-09T20:00:00Z",
+            capacity: 4,
+            filled: 0,
+            remaining: 4,
+          },
+        ],
+      },
+    ],
+  };
+  await page.route("**/graphql", async (route) => {
+    const { query, variables } = route.request().postDataJSON();
+    if (query.includes("query Events(")) {
+      const events = variables.past
+        ? {
+            total: 13,
+            items:
+              variables.offset === 12
+                ? [event]
+                : Array.from({ length: 12 }, (_, i) => ({
+                    ...event,
+                    id: String(i),
+                    title: "Older event " + i,
+                  })),
+          }
+        : { total: 0, items: [] };
+      return route.fulfill({ json: { data: { events } } });
+    }
+    if (query.includes("query Event("))
+      return route.fulfill({ json: { data: { event, signupGuidance: [] } } });
+    return route.continue();
+  });
+  await login(page, "volunteer");
+  await page.getByRole("button", { name: "Past", exact: true }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const link = page.getByRole("link", { name: /View event · Spring concert/ });
+  await expect(link).toBeVisible();
+  const fits = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  expect(await fits()).toBe(true);
+  await link.click();
+  await expect(page.getByRole("button", { name: "Ended" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Sign up/ })).toHaveCount(0);
+  await expect(page.getByText("Signup open")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  expect(await fits()).toBe(true);
+  await page.getByRole("link", { name: "Back to Events" }).click();
+  await expect(link).toBeVisible();
+  await expect(page.getByText("Page 2")).toBeVisible();
+  if (info.project.name === "mobile") {
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await fits()).toBe(true);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.locator(".account-menu summary").click();
+    const logout = page.getByRole("button", { name: "Sign out" });
+    await logout.scrollIntoViewIfNeeded();
+    await expect(logout).toBeInViewport({ ratio: 1 });
+    await logout.click();
+    await expect(
+      page.getByRole("heading", { name: /^(Sign in|Browse public events)$/ }),
+    ).toBeVisible();
+  }
 });

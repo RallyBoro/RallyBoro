@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { client, message } from "../api";
 import {
   Alert,
+  CopyButton,
   dateLabel,
   Loader,
   LoadError,
@@ -20,6 +21,7 @@ function Pager({
   onChange: (value: number) => void;
   label: string;
 }) {
+  if (!offset && count < 25) return null;
   return (
     <div className="pagination">
       <button
@@ -210,12 +212,18 @@ export function Organization() {
             This single-use link expires in seven days. Share it only with the
             intended recipient. It is shown once.
           </p>
-          <textarea aria-label="Invitation link" value={link} readOnly />
+          <textarea
+            aria-label="Invitation link"
+            value={link}
+            readOnly
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <CopyButton value={link} label="Copy invitation link" />
           <button onClick={() => setLink("")}>Dismiss invitation link</button>
         </section>
       )}
       <form className="panel" onSubmit={invite}>
-        <h2>Invite someone</h2>
+        <h2>Invite to this organization</h2>
         <label>
           Invitation permissions
           <select value={scope} onChange={(e) => setScope(e.target.value)}>
@@ -259,11 +267,29 @@ export function Organization() {
                 {person.id === viewer.id ? " (you)" : ""}
               </h3>
               <small>Member reference · {person.reference}</small>
-              <PermissionFields person={person} />
-              <div className="action-row">
-                <button disabled={busy}>Save permissions</button>
+              <p className="member-role">
+                {person.canManage
+                  ? "Organization manager"
+                  : person.canOrganize
+                    ? "Event organizer"
+                    : "Volunteer"}
+                {person.eventGrantCount
+                  ? " · " + person.eventGrantCount + " individual event grants"
+                  : ""}
+              </p>
+              <details className="permission-editor">
+                <summary>Edit permissions</summary>
+                <PermissionFields person={person} />
+                <div className="action-row">
+                  <button disabled={busy} className="primary">
+                    Save permissions
+                  </button>
+                </div>
+              </details>
+              <div className="member-remove">
                 <button
                   type="button"
+                  className="text-button"
                   disabled={busy}
                   onClick={() => {
                     if (

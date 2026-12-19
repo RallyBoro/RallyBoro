@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 480" fill="none">
+  <defs>
+    <path id="pine" d="M0 0v-88m0 4-21 42h12l-22 32h62L9-42h12L0-84Z" fill="currentColor" stroke="currentColor" stroke-width="4"/>
+    <g id="house">
+      <path fill="#ffe3bd" d="M0 0v-65l42-33 42 33V0z"/>
+      <path fill="#bd5351" d="m42-98 39 33h88l-35-33z"/>
+      <path fill="#933447" d="M81-65h88V0H81z"/>
+      <path stroke="#752039" stroke-width="6" d="m-5-61 47-40 42 37h90"/>
+      <path stroke="#72203b" stroke-width="10" d="M19-50v17m23-17v17m22-17v17M42-20V0"/>
+      <path stroke="#ffd5a3" stroke-width="10" d="M100-48v17m23-17v17m22-17v17"/>
+    </g>
+    <g id="tent">
+      <path d="M-110 0 0-82 110 0v14h-220z" fill="#ffdeb0"/>
+      <path d="M-110 0 0-82 -78 0zM-47 0 0-82 -15 0zm62 0L0-82 47 0zm63 0L0-82 110 0z" fill="#c64a4a"/>
+      <path stroke="#631932" stroke-width="5" d="M-105 8v75m210-75v75M0-80v-44"/>
+      <path d="M0-125v24l41-13z" fill="#8d1631"/>
+      <path d="M-110 0h220q-16 33-32 0-16 33-31 0-16 33-32 0-15 33-30 0-16 33-32 0-15 33-31 0-16 33-32 0" fill="#991f39"/>
+    </g>
+    <path id="spark" fill="#fff5d7" d="M0-14Q1 0 12 0 0 1 0 14-1 0-12 0-1-1 0-14"/>
+    <g id="crowd" fill="currentColor">
+      <circle cy="-48" r="9"/><path d="M-13 0v-25q0-16 13-16t13 16V0z"/>
+      <circle cx="28" cy="-34" r="7"/><path d="M18 0v-17q0-11 10-11t10 11V0z"/>
+      <circle cx="56" cy="-54" r="10"/><path d="M42 0v-30q0-15 14-15t14 15V0z"/>
+    </g>
+  </defs>
+  <path fill="#f9c4a3" d="M0 0h660v480H0z"/>
+  <circle cx="351" cy="204" r="112" fill="#ffedbf"/>
+  <path d="M0 228q90-76 192-16t215 11q128-79 253-34v234H0Z" fill="#e48c77"/>
+  <path d="M0 248q90 47 213 7t240-8q102 21 207-12v172H0Z" fill="#c75c58"/>
+  <path fill="#fff0cd" d="M45 157q12-13 39-13 14-42 55-20 23-5 34 15 38 1 43 18zm367-41q8-14 31-13 14-30 45-15 38-46 80 8 42-2 47 20z"/>
+  <g stroke="#89243d" stroke-width="3.5" stroke-linecap="round"><path d="M292 147q10 0 13 8 4-9 13-9m13-16q8-1 12 6 2-7 10-8m-102 51q7 0 10 5 4-8 12-7"/></g>
+  <use href="#pine" x="163" y="288" color="#9e3749"/><use href="#pine" x="191" y="302" color="#86223c"/>
+  <use href="#house" transform="translate(40 312) scale(.82)"/><use href="#house" transform="translate(490 286) scale(.74)"/>
+  <path d="M214 316v-70h190v70zm65-76v-48h28v48z" fill="#ffddad"/>
+  <path d="m204 249 31-34h140l37 34zm70-56 19-45 20 45z" fill="#922d43"/>
+  <path d="m256 250 37-29 37 29z" fill="#ffddad"/>
+  <path d="M293 152v-27" stroke="#812039" stroke-width="3"/><path d="M294 125v15l29-8z" fill="#b1283d"/>
+  <circle cx="293" cy="204" r="8" fill="#9e3749"/>
+  <path stroke="#80223c" stroke-width="13" d="M236 260v25m22-25v25m69-25v25m22-25v25m22-25v25"/><path fill="#83213b" d="M278 314v-39a15 15 0 0 1 30 0v39z"/>
+  <path fill="#81203b" d="M0 304q89-30 209-3t246-14q119-33 205 3v187H0z"/>
+  <use href="#pine" transform="translate(432 313) scale(1.5)" color="#80203a"/>
+  <use href="#pine" transform="translate(636 329) scale(1.9)" color="#661b35"/>
+  <use href="#pine" transform="translate(9 346) scale(1.8)" color="#661b35"/>
+  <path fill="#ed9b72" d="M0 367q213-90 396-35t264-17v165H0Z"/>
+  <use href="#tent" transform="translate(132 314) scale(.83)"/><use href="#tent" transform="translate(513 313)"/>
+  <g color="#9e3443"><use href="#crowd" x="49" y="388"/><use href="#crowd" x="142" y="382"/><use href="#crowd" x="411" y="387"/><use href="#crowd" x="489" y="394"/><use href="#crowd" x="565" y="394"/></g>
+  <path d="M0 361q117-26 228 26t212-4q124-34 220 3v94H0Z" fill="#711833"/>
+  <use href="#crowd" transform="translate(231 410) scale(1.45)" color="#711833"/><use href="#crowd" transform="translate(359 415) scale(1.1)" color="#711833"/>
+  <path d="M-15 5Q144 98 327 6q174 113 355 8" stroke="#711833" stroke-width="3"/>
+  <path d="m19 23 34 11-27 32zm83 23 33 1-19 39zm87-1 35-6-11 43zm81-16 32-13-2 44zm82-9 36 17-34 26zm91 35 36 6-25 36zm91 8 36-5-10 44zm90-20 33-14-1 43z" fill="#a22a3f"/>
+  <path d="m61 37 33 7-24 35zm84 11 35-2-15 39zm88-10 30-8-5 43zm163 3 38 12-28 31zm92 21 36 2-20 40zm91-6 35-9-4 43z" fill="#fff3d4"/>
+  <use href="#spark" x="175" y="398"/><use href="#spark" x="454" y="431"/><use href="#spark" x="73" y="427"/><use href="#spark" x="589" y="405"/>
+</svg>

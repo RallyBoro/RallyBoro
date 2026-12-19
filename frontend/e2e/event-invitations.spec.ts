@@ -58,11 +58,15 @@ test("private event invitees accept without membership, return, book, and retain
   await expect(
     page.getByRole("heading", { name: "Edit event", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "New job" }).click();
   const add = page.locator("form").filter({
     has: page.getByRole("button", { name: "Add job", exact: true }),
   });
   await add.getByLabel("Job name").fill("Welcome team");
   await add.getByRole("button", { name: "Add job", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add shift for Welcome team" })
+    .click();
   const shift = page.locator("form").filter({
     has: page.getByRole("button", { name: "Add shift", exact: true }),
   });
@@ -71,8 +75,9 @@ test("private event invitees accept without membership, return, book, and retain
   await shift.getByLabel("Capacity").fill("2");
   await shift.getByRole("button", { name: "Add shift", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Save shift", exact: true }),
+    page.getByRole("button", { name: /Edit shift for Welcome team/ }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Edit details" }).click();
   await page.getByLabel("Open volunteer signup").check();
   await page.getByRole("button", { name: "Save event", exact: true }).click();
   await expect(
@@ -134,9 +139,10 @@ test("private event invitees accept without membership, return, book, and retain
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  await guest
-    .getByRole("link", { name: "Invited events", exact: true })
-    .click();
+  await guest.getByRole("link", { name: "Back to Invited events" }).click();
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText(
+    "Invited events",
+  );
   await expect(
     guest.locator(".event-card").filter({ hasText: title }),
   ).toBeVisible();
@@ -145,7 +151,7 @@ test("private event invitees accept without membership, return, book, and retain
     .filter({ hasText: title })
     .getByRole("link", { name: "View event", exact: false })
     .click();
-  await guest.getByRole("button", { name: "Sign up", exact: true }).click();
+  await guest.getByRole("button", { name: /^Sign up for / }).click();
   await expect(
     guest.getByRole("status").filter({ hasText: "You’re confirmed" }),
   ).toBeVisible();
@@ -179,10 +185,8 @@ test("private event invitees accept without membership, return, book, and retain
     .click();
   await expect(
     page.getByRole("button", { name: "Invite volunteers", exact: true }),
-  ).toHaveAttribute("aria-expanded", "false");
-  await page
-    .getByRole("button", { name: "Invite volunteers", exact: true })
-    .click();
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('select[name="person"]')).not.toContainText(name);
   await expect(
     page.getByText("No invited attendees yet.", { exact: true }),
   ).toBeVisible();
@@ -196,7 +200,7 @@ test("private event invitees accept without membership, return, book, and retain
     guest.getByRole("button", { name: "Registered", exact: true }),
   ).toBeDisabled();
   await guest
-    .getByRole("link", { name: "My registrations", exact: true })
+    .getByRole("link", { name: /^My (registrations|shifts)$/ })
     .first()
     .click();
   const card = guest.locator(".registration-card").filter({ hasText: title });
@@ -205,6 +209,7 @@ test("private event invitees accept without membership, return, book, and retain
   await card
     .getByRole("button", { name: "Cancel registration", exact: true })
     .click();
+  await guest.getByRole("button", { name: "View history" }).click();
   await expect(
     guest.locator(".registration-card").filter({ hasText: title }),
   ).toContainText("Cancelled");

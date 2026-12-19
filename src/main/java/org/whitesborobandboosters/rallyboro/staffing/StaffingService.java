@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.whitesborobandboosters.rallyboro.persistence.EventEntity;
@@ -110,21 +111,31 @@ public class StaffingService {
   }
 
   public EventPage events(Actor actor, UUID org, int first, int offset) {
-    var page = page(first, offset, Sort.by("eventDate", "id"));
+    return events(actor, org, first, offset, null);
+  }
+
+  public EventPage events(Actor actor, UUID org, int first, int offset, Boolean past) {
     if (!access.member(actor, org)) Access.denied();
     var filter = visibleEvents(org, actor.id(), access.organizer(actor, org));
-    var result = data.events().findAll(filter, page);
-    return new EventPage(
-        result.stream().map(e -> reader.eventData(actor, e)).toList(),
-        Math.toIntExact(result.getTotalElements()));
+    return eventPage(actor, filter, first, offset, past);
   }
 
   public EventPage invitedEvents(Actor actor, int first, int offset) {
+    return invitedEvents(actor, first, offset, null);
+  }
+
+  public EventPage invitedEvents(Actor actor, int first, int offset, Boolean past) {
+    var filter = invitedEventFilter(actor.id(), actor.organizationId());
+    return eventPage(actor, filter, first, offset, past);
+  }
+
+  private EventPage eventPage(
+      Actor actor, Specification<EventEntity> filter, int first, int offset, Boolean past) {
+    if (past != null) filter = filter.and(eventPeriod(past, Instant.now()));
+    var date =
+        Boolean.TRUE.equals(past) ? Sort.Order.desc("eventDate") : Sort.Order.asc("eventDate");
     var result =
-        data.events()
-            .findAll(
-                invitedEventFilter(actor.id(), actor.organizationId()),
-                page(first, offset, Sort.by("eventDate", "id")));
+        data.events().findAll(filter, page(first, offset, Sort.by(date, Sort.Order.asc("id"))));
     return new EventPage(
         result.stream().map(e -> reader.eventData(actor, e)).toList(),
         Math.toIntExact(result.getTotalElements()));
@@ -363,12 +374,20 @@ public class StaffingService {
   }
 
   public List<RegistrationData> myRegistrations(Actor actor, int first, int offset) {
+    return myRegistrations(actor, first, offset, null);
+  }
+
+  public List<RegistrationData> myRegistrations(Actor actor, int first, int offset, Boolean past) {
+    var filter = ownRegistrations(actor.id(), actor.organizationId());
+    var order = Sort.Order.desc("createdAt");
+    if (past != null) {
+      filter = filter.and(registrationPeriod(past, Instant.now()));
+      order = past ? Sort.Order.desc("bookedStart") : Sort.Order.asc("bookedStart");
+    }
     var schedules = new HashMap<UUID, Schedule>();
     return data
         .registrations()
-        .findAll(
-            ownRegistrations(actor.id(), actor.organizationId()),
-            page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))))
+        .findAll(filter, page(first, offset, Sort.by(order, Sort.Order.asc("id"))))
         .stream()
         .map(r -> {
           var event = r.getShift().getJob().getEvent();

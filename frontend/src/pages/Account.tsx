@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { client, csrf, message } from "../api";
-import { Alert, passwordError } from "../ui";
+import { CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
 export function Account({
   minimum,
@@ -112,7 +112,9 @@ export function Account({
             aria-label="New recovery key"
             readOnly
             value={recoveryKey}
+            onFocus={(e) => e.currentTarget.select()}
           />
+          <CopyButton value={recoveryKey} label="Copy recovery key" />
           <button onClick={() => setRecoveryKey("")}>
             Dismiss recovery key
           </button>

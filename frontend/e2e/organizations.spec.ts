@@ -54,15 +54,16 @@ test("local accounts create organizations, invite with scoped permissions, revok
     "Organization creator",
   );
   await expect(
-    page.getByRole("heading", { name: "Create organization", exact: true }),
+    page.getByRole("heading", { name: "Invited events", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("link", { name: "My registrations", exact: true })
-    .click();
+  await page.getByRole("link", { name: /^My (registrations|shifts)$/ }).click();
   await expect(
     page.getByRole("heading", { name: "My registrations", exact: true }),
   ).toBeVisible();
   await page.goto("/");
+  await page
+    .getByRole("link", { name: "Create organization", exact: true })
+    .click();
   await page.getByLabel("Organization name").fill(organization);
   await page
     .getByRole("button", { name: "Create organization", exact: true })
@@ -70,7 +71,7 @@ test("local accounts create organizations, invite with scoped permissions, revok
   await expect(
     page.getByRole("heading", { name: "Your events", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Organization", exact: true }).click();
+  await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
   await page
     .getByRole("button", { name: "Create invitation", exact: true })
     .click();
@@ -97,7 +98,7 @@ test("local accounts create organizations, invite with scoped permissions, revok
     0,
   );
   await expect(
-    member.getByRole("link", { name: "Organization", exact: true }),
+    member.getByRole("link", { name: /^(Organization|Team)$/ }),
   ).toHaveCount(0);
   // An ordinary member may create their own organization without gaining control of this one.
   await accountLink(member, "Create organization");
@@ -111,7 +112,7 @@ test("local accounts create organizations, invite with scoped permissions, revok
     member.getByRole("heading", { name: "Your events", exact: true }),
   ).toBeVisible();
   await member
-    .getByLabel("Organization", { exact: true })
+    .getByRole("combobox", { name: "Organization", exact: true })
     .selectOption({ label: organization });
   await expect(
     member.getByRole("heading", { name: "Find your next shift", exact: true }),
@@ -123,6 +124,7 @@ test("local accounts create organizations, invite with scoped permissions, revok
       exact: true,
     }),
   });
+  await memberForm.getByText("Edit permissions").click();
   await memberForm.getByLabel("Create and manage all events").check();
   await expect(memberForm).toContainText(
     "can manage all events but cannot manage the organization",
@@ -135,7 +137,7 @@ test("local accounts create organizations, invite with scoped permissions, revok
   ).toBeVisible();
   await member.reload();
   await member
-    .getByLabel("Organization", { exact: true })
+    .getByRole("combobox", { name: "Organization", exact: true })
     .selectOption({ label: organization });
   await expect(
     member.getByRole("heading", { name: "Your events", exact: true }),
@@ -144,12 +146,13 @@ test("local accounts create organizations, invite with scoped permissions, revok
     member.getByRole("link", { name: "Create event" }),
   ).toBeVisible();
   await expect(
-    member.getByRole("link", { name: "Organization", exact: true }),
+    member.getByRole("link", { name: /^(Organization|Team)$/ }),
   ).toHaveCount(0);
   // The last organization manager cannot accidentally remove their own management grant.
   const ownerForm = page
     .locator("form.member-row")
     .filter({ hasText: "Organization creator (you)" });
+  await ownerForm.getByText("Edit permissions").click();
   await ownerForm.getByLabel("Manage organization and permissions").uncheck();
   await ownerForm
     .getByRole("button", { name: "Save permissions", exact: true })

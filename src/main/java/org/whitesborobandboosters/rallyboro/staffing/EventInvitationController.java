@@ -84,8 +84,9 @@ public class EventInvitationController {
   }
 
   @QueryMapping
-  public EventPage invitedEvents(Principal principal, @Argument int first, @Argument int offset) {
-    return staffing.invitedEvents(access.actor(principal), first, offset);
+  public EventPage invitedEvents(
+      Principal principal, @Argument int first, @Argument int offset, @Argument Boolean past) {
+    return staffing.invitedEvents(access.actor(principal), first, offset, past);
   }
 
   @QueryMapping

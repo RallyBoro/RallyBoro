@@ -1,52 +1,94 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { client, message, errorCode } from "../api";
+import { useContext, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import {
+  ArrowDown,
+  ArrowLeft,
+  CalendarDays,
+  Clock3,
+  MapPin,
+  RefreshCw,
+  Pencil,
+} from "lucide-react";
+import { client, message } from "../api";
 import {
   Alert,
-  Empty,
   useLoad,
   useBookingRequests,
   Loader,
   LoadError,
-  shiftRange,
   dateLabel,
   Badge,
+  Session,
+  useNow,
+  availability,
 } from "../ui";
 import * as G from "../generated";
 import { EventAccess } from "./EventAccess";
 import { Coverage } from "./Coverage";
+import { VolunteerSchedule, type SignupFeedback } from "./VolunteerSchedule";
+
 export function EventView() {
   const { id = "" } = useParams();
-  const load = useLoad(() => client.request(G.EventDocument, { id }), [id]);
-  const [error, setError] = useState("");
-  const [overlapError, setOverlapError] = useState(false);
-  const [notice, setNotice] = useState("");
+  return <Schedule key={id} id={id} />;
+}
+
+function Schedule({ id }: { id: string }) {
+  const location = useLocation();
+  const session = useContext(Session);
+  const from: string =
+    location.state?.from ?? (session ? "/" : "/invited-events");
+  const backLabel = from.startsWith("/invited-events")
+    ? "Invited events"
+    : from.startsWith("/my-registrations")
+      ? "My registrations"
+      : from.startsWith("/public/events/")
+        ? "Public event"
+        : "Events";
+  const load = useLoad(
+    () => client.request(G.EventDocument, { id }),
+    [id],
+    true,
+  );
+  const now = useNow();
+  const [volunteering, setVolunteering] = useState(false);
+  const [feedback, setFeedback] = useState<SignupFeedback>();
   const [busy, setBusy] = useState("");
   const submit = useBookingRequests();
+
   async function signup(shiftId: string) {
     setBusy(shiftId);
-    setError("");
-    setOverlapError(false);
-    setNotice("");
+    setFeedback(undefined);
     try {
-      const result = await submit(shiftId, (requestId) =>
+      const { signup } = await submit(shiftId, (requestId) =>
         client.request(G.SignupDocument, { shiftId, requestId }),
       );
-      if (result.signup.status === "CONFIRMED")
-        setNotice("You’re confirmed! Find this shift in My registrations.");
-      else
-        setError(
-          "The earlier booking was cancelled. Choose Sign up again to make a new booking.",
-        );
-      load.refresh();
-    } catch (e) {
-      setError(message(e));
-      setOverlapError(errorCode(e) === "OVERLAP");
-      load.refresh();
+      setFeedback(
+        signup.status === "CONFIRMED"
+          ? { shiftId }
+          : {
+              shiftId,
+              error:
+                "The earlier booking was cancelled. Choose Sign up again to make a new booking.",
+            },
+      );
+    } catch (error) {
+      setFeedback({ shiftId, error: message(error) });
     } finally {
       setBusy("");
+      load.refresh();
     }
   }
+
+  function refresh() {
+    setFeedback(undefined);
+    load.refresh();
+  }
+
+  const back = (
+    <Link className="back" to={from}>
+      <ArrowLeft size={16} aria-hidden /> Back to {backLabel}
+    </Link>
+  );
   if (load.loading) return <Loader />;
   if (load.error || !load.data)
     return (
@@ -56,195 +98,130 @@ export function EventView() {
         ) : (
           <LoadError
             error={load.error ?? "Event unavailable"}
-            retry={load.refresh}
+            retry={refresh}
           />
         )}
-        <Link className="back" to="/">
-          ← Back to Events
-        </Link>
+        {back}
       </>
     );
+
   const event = load.data.event;
   const guidance = new Map(
     load.data.signupGuidance.map((item) => [item.shiftId, item]),
   );
-  const canParticipate = event.canParticipate;
-  const shifts = event.jobs.flatMap((j) => j.shifts);
-  const cap = shifts.reduce((a, s) => a + s.capacity, 0),
-    filled = shifts.reduce((a, s) => a + s.filled, 0);
+  const { active, open } = availability(event, now);
+  const canSignUp = event.canParticipate && event.signupOpen;
+  const opening =
+    canSignUp &&
+    active.find((s) => {
+      const own = guidance.get(s.id);
+      return s.remaining > 0 && !own?.registrationId && !own?.conflict;
+    });
+  const showCoverage = event.canManage && !volunteering;
+  const edit = "/events/" + id + "/edit";
   return (
-    <>
-      <Link className="back" to="/">
-        ← All events
-      </Link>
-      <div className="page-heading">
-        <div>
-          <Badge event={event} />
-          <h1>{event.title}</h1>
-          <p className="small muted">{event.organizationName}</p>
-          <p className="muted">
-            {dateLabel(event.eventDate)} ·{" "}
-            {event.location || "Location to be confirmed"}
-          </p>
-          <p className="small">
-            Times shown in {event.timezone} · Your event reference{" "}
-            {event.reference}
-          </p>
-        </div>
-        {event.canManage && (
-          <Link className="button" to={"/events/" + id + "/edit"}>
-            Edit event
-          </Link>
+    <article className="event-schedule">
+      <div className="schedule-path">
+        {back}
+        {open && !event.canManage && !event.canParticipate ? (
+          <span className="badge closed">Invitation required</span>
+        ) : (
+          <Badge event={event} now={now} />
         )}
       </div>
-      {event.visibility === "PUBLIC" && (
-        <p>
+      <header className="schedule-heading">
+        <div className="schedule-owner">{event.organizationName}</div>
+        <h1>{event.title}</h1>
+        <div className="schedule-meta">
+          <span>
+            <CalendarDays aria-hidden />
+            {dateLabel(event.eventDate)}
+          </span>
+          <span>
+            <Clock3 aria-hidden />
+            {event.timezone}
+          </span>
+          <span>
+            <MapPin aria-hidden />
+            {event.location || "Location to be confirmed"}
+          </span>
+        </div>
+      </header>
+      {event.canManage && (
+        <div className="schedule-actions">
+          <Link className="button" to={edit} state={{ from }}>
+            <Pencil size={16} aria-hidden /> Edit event
+          </Link>
+          <EventAccess event={event} onChanged={refresh} />
+        </div>
+      )}
+      <div className="schedule-links">
+        {opening && !showCoverage && (
+          <a href={"#job-" + opening.jobId}>
+            <ArrowDown aria-hidden size={15} /> Jump to openings
+          </a>
+        )}
+        {event.visibility === "PUBLIC" && (
           <Link to={`/public/events/${event.id}`}>Public event link</Link>
-        </p>
-      )}
-      {event.canManage && (
-        <EventAccess event={event} onChanged={load.refresh} />
-      )}
-      <p className="event-intro">{event.description}</p>
-      <div className="stats">
-        <div>
-          <strong>{event.jobs.length}</strong>
-          <span>Jobs</span>
-        </div>
-        <div>
-          <strong>
-            {filled}/{cap}
-          </strong>
-          <span>Places filled</span>
-        </div>
-        <div>
-          <strong>{cap - filled}</strong>
-          <span>Places available</span>
-        </div>
+        )}
+        <details>
+          <summary>Event reference</summary>
+          <span>{event.reference}</span>
+        </details>
       </div>
-      {error && (
-        <Alert>
-          {error}{" "}
-          {overlapError && (
-            <Link to="/my-registrations">View My registrations</Link>
-          )}
-        </Alert>
-      )}
-      {notice && (
-        <p className="success" role="status">
-          {notice}
-        </p>
-      )}
-      <div className="section-heading">
-        <h2>Shifts</h2>
-        <button onClick={load.refresh}>Refresh availability</button>
+      {event.description && <p className="event-intro">{event.description}</p>}
+      <div className="schedule-toolbar">
+        {event.canManage ? (
+          <div className="tabs" role="group" aria-label="Event view">
+            <button
+              aria-pressed={showCoverage}
+              onClick={() => setVolunteering(false)}
+            >
+              Coverage
+            </button>
+            <button
+              aria-pressed={!showCoverage}
+              onClick={() => setVolunteering(true)}
+            >
+              Volunteer signup
+            </button>
+          </div>
+        ) : (
+          <h2>Shifts</h2>
+        )}
+        <button
+          className="refresh-event"
+          onClick={refresh}
+          disabled={load.refreshing || !!busy}
+          aria-label="Refresh availability"
+          title="Refresh availability"
+        >
+          <RefreshCw aria-hidden size={16} />{" "}
+          <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
+        </button>
       </div>
-      {!canParticipate && (
-        <p className="info">
-          An active event invitation or organization membership is required to
-          sign up. You can still manage your existing registrations.
-        </p>
-      )}
-      {!event.signupOpen && (
-        <p className="info">
-          Signup is currently closed. Your existing commitments remain in My
-          registrations.
-        </p>
-      )}
-      {event.jobs.length === 0 ? (
-        <Empty title="No shifts yet">
-          {event.canManage ? (
-            <Link to={"/events/" + id + "/edit"}>
-              Add your first job and shift
-            </Link>
-          ) : (
-            "No shifts have been added."
-          )}
-        </Empty>
-      ) : (
-        event.jobs.map((job) => (
-          <section className="job-panel" key={job.id}>
-            <h3>{job.name}</h3>
-            <p>{job.description}</p>
-            {job.eligibility && (
-              <p className="small muted">Please note: {job.eligibility}</p>
-            )}
-            {job.shifts.map((shift) => {
-              const personal = guidance.get(shift.id);
-              const registered = !!personal?.registrationId;
-              const conflict = !!personal?.conflict;
-              return (
-                <div className="shift-row" key={shift.id}>
-                  <div>
-                    <strong>{shiftRange(shift, event.timezone)}</strong>
-                    <span className="small muted">
-                      {shift.filled} of {shift.capacity} filled ·{" "}
-                      {shift.remaining} available
-                    </span>
-                    {(registered || conflict) && (
-                      <span
-                        className="signup-guidance"
-                        id={"guidance-" + shift.id}
-                      >
-                        {registered
-                          ? "You’re registered for this shift. "
-                          : "You already have a shift at this time. "}
-                        <Link to="/my-registrations">
-                          View My registrations
-                        </Link>
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    className="primary"
-                    aria-describedby={
-                      registered || conflict
-                        ? "guidance-" + shift.id
-                        : undefined
-                    }
-                    disabled={
-                      !canParticipate ||
-                      !event.signupOpen ||
-                      shift.remaining === 0 ||
-                      !!busy ||
-                      registered ||
-                      conflict
-                    }
-                    onClick={() => signup(shift.id)}
-                  >
-                    {busy === shift.id
-                      ? "Confirming…"
-                      : registered
-                        ? "Registered"
-                        : conflict
-                          ? "Time conflict"
-                          : shift.remaining === 0
-                            ? "Full"
-                            : "Sign up"}
-                  </button>
-                </div>
-              );
-            })}
-            {job.shifts.length === 0 && (
-              <p className="muted">Shifts have not been added yet.</p>
-            )}
-          </section>
-        ))
-      )}
       {event.canManage && (
-        <Coverage
+        <div hidden={!showCoverage}>
+          <Coverage
+            event={event}
+            now={now}
+            submit={submit}
+            onChanged={refresh}
+            refreshing={load.refreshing}
+          />
+        </div>
+      )}
+      {!showCoverage && (
+        <VolunteerSchedule
           event={event}
-          submit={submit}
-          onChanged={load.refresh}
-          onCancelled={() => {
-            setNotice("");
-            setError(
-              "The earlier assignment was cancelled. Assign again to make a new booking.",
-            );
-            load.refresh();
-          }}
+          guidance={load.data.signupGuidance}
+          now={now}
+          busy={busy}
+          refreshing={load.refreshing}
+          feedback={feedback}
+          onSignup={signup}
         />
       )}
-    </>
+    </article>
   );
 }

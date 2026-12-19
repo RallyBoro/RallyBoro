@@ -1,4 +1,17 @@
-import { useState } from "react";
+import {
+  CalendarDays,
+  CheckCheck,
+  ChevronDown,
+  Compass,
+  Mail,
+  UsersRound,
+  UserRound,
+  LogOut,
+  Settings2,
+  KeyRound,
+  Plus,
+} from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -10,25 +23,67 @@ import {
 } from "react-router-dom";
 import { client, csrf, errorCode } from "./api";
 import * as G from "./generated";
-import { Session, useLoad, Loader, Empty } from "./ui";
+import { Session, useLoad, Loader, Empty, Brand, Alert } from "./ui";
 import { EventList } from "./pages/EventList";
-import { EventView } from "./pages/EventView";
+
 import { Registrations } from "./pages/Registrations";
-import { EventEditor } from "./pages/EventEditor";
+
 import { Settings } from "./pages/Settings";
 import { Login } from "./pages/Login";
 import { CreateOrganization } from "./pages/Onboarding";
 import { Invite } from "./pages/Invite";
-import { Organization } from "./pages/Organization";
+
 import { Discovery, PublicEventView } from "./pages/Discovery";
-import { EventInvite, InvitedEvents } from "./pages/EventAccess";
-import { GuestAccess, GuestInvitation } from "./pages/Guest";
+const EventInvite = lazy(async () => ({
+  default: (await import("./pages/EventAccess")).EventInvite,
+}));
+
 import { Account } from "./pages/Account";
+const EventEditor = lazy(async () => ({
+  default: (await import("./pages/EventEditor")).EventEditor,
+}));
+const EventView = lazy(async () => ({
+  default: (await import("./pages/EventView")).EventView,
+}));
+const GuestAccess = lazy(async () => ({
+  default: (await import("./pages/Guest")).GuestAccess,
+}));
+const GuestInvitation = lazy(async () => ({
+  default: (await import("./pages/Guest")).GuestInvitation,
+}));
+const Organization = lazy(async () => ({
+  default: (await import("./pages/Organization")).Organization,
+}));
 export function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [logoutError, setLogoutError] = useState("");
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function close(e: Event) {
+      if (menu.current && !menu.current.contains(e.target as Node))
+        menu.current.open = false;
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && menu.current?.open) {
+        menu.current.open = false;
+        menu.current.querySelector("summary")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("focusin", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("focusin", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
   const [version, bump] = useState(0);
   const [selected, setSelected] = useState("");
+  useEffect(() => {
+    if (location.state?.organization) setSelected(location.state.organization);
+  }, [location.key]);
   const session = useLoad(async () => {
     const config = await client.request(G.AppInfoDocument);
     try {
@@ -44,91 +99,101 @@ export function App() {
   }, [version]);
   const discoveryEnabled =
     session.data?.appInfo.publicDiscoveryEnabled ?? false;
+  useEffect(() => {
+    if (menu.current) menu.current.open = false;
+    if (session.loading) return;
+    // Route data often arrives after the route itself.
+    window.scrollTo(0, 0);
+    function focusHeading() {
+      const heading = document.querySelector(
+        "main h1, main .empty h2, main [role=alert]",
+      );
+      if (!(heading instanceof HTMLElement)) return false;
+      document.title = heading.matches("[role=alert]")
+        ? "RallyBoro"
+        : heading.textContent + " · RallyBoro";
+      heading.tabIndex = -1;
+      if (
+        document.activeElement === document.body ||
+        !document.activeElement?.closest("main")
+      )
+        heading.focus({ preventScroll: true });
+      return true;
+    }
+    if (focusHeading()) return;
+    document.title = "RallyBoro";
+    const observer = new MutationObserver(() => {
+      if (focusHeading()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [location.pathname, session.loading]);
   if (session.loading) return <Loader />;
-  if (
+  const guest =
     location.pathname === "/guest" ||
-    location.pathname.startsWith("/guest-invite/")
-  )
-    return (
-      <main className="content public-content">
-        <header className="onboarding-header">
-          <Link className="brand" to="/">
-            RallyBoro
-          </Link>
-          <nav className="action-row" aria-label="Guest navigation">
-            <Link className="button" to="/guest">
-              Guest access
-            </Link>
-            <Link
-              className="button"
-              to={session.data?.viewer ? "/events" : "/login"}
-            >
-              {session.data?.viewer ? "My workspace" : "Sign in"}
-            </Link>
-          </nav>
-        </header>
-        <Routes>
-          <Route
-            path="/guest-invite/:token"
-            element={<GuestInvitation viewer={session.data?.viewer} />}
-          />
-          <Route path="/guest" element={<GuestAccess />} />
-        </Routes>
-      </main>
-    );
-
+    location.pathname.startsWith("/guest-invite/");
+  const viewer = session.data?.viewer;
   if (
+    guest ||
     location.pathname === "/discover" ||
     location.pathname.startsWith("/public/events/") ||
-    (discoveryEnabled && !session.data?.viewer && location.pathname === "/")
+    (discoveryEnabled && !viewer && location.pathname === "/")
   )
     return (
-      <main className="content public-content">
-        <header className="onboarding-header">
-          <Link className="brand" to="/">
-            RallyBoro
-          </Link>
-          <nav className="action-row" aria-label="Public navigation">
-            {discoveryEnabled && (
-              <Link className="button" to="/discover">
-                Browse events
-              </Link>
-            )}
-            <Link
-              className="button"
-              to={session.data?.viewer ? "/events" : "/login"}
+      <>
+        <header className="masthead">
+          <div className="topline">
+            <Brand />
+            <nav
+              className="action-row"
+              aria-label={guest ? "Guest navigation" : "Public navigation"}
             >
-              {session.data?.viewer ? "My workspace" : "Sign in"}
-            </Link>
-          </nav>
-        </header>
-        <Routes>
-          <Route
-            path="/public/events/:id"
-            element={
-              <PublicEventView
-                viewer={session.data?.viewer}
-                discoveryEnabled={discoveryEnabled}
-              />
-            }
-          />
-          <Route
-            path="*"
-            element={
-              discoveryEnabled ? (
-                <Discovery />
+              {guest ? (
+                <Link to="/guest">Guest access</Link>
               ) : (
-                <Empty title="Public discovery is disabled">
-                  This deployment uses direct event and organization
-                  invitations.
-                </Empty>
-              )
-            }
-          />
-        </Routes>
-      </main>
+                discoveryEnabled && <Link to="/discover">Browse events</Link>
+              )}
+              <Link className="button" to={viewer ? "/" : "/login"}>
+                {viewer ? "My workspace" : "Sign in"}
+              </Link>
+            </nav>
+          </div>
+        </header>
+        <main className="content public-content" id="main" tabIndex={-1}>
+          <Suspense fallback={<Loader />}>
+            <Routes>
+              <Route
+                path="/guest-invite/:token"
+                element={<GuestInvitation viewer={viewer} />}
+              />
+              <Route path="/guest" element={<GuestAccess />} />
+              <Route
+                path="/public/events/:id"
+                element={
+                  <PublicEventView
+                    viewer={viewer}
+                    discoveryEnabled={discoveryEnabled}
+                  />
+                }
+              />
+              <Route
+                path="*"
+                element={
+                  discoveryEnabled ? (
+                    <Discovery />
+                  ) : (
+                    <Empty title="Public discovery is disabled">
+                      Open the event or organization invitation shared with you.
+                    </Empty>
+                  )
+                }
+              />
+            </Routes>
+          </Suspense>
+        </main>
+      </>
     );
-  if (session.error || !session.data?.viewer)
+  if (session.error || !session.data || !viewer)
     return (
       <>
         {discoveryEnabled && (
@@ -143,17 +208,31 @@ export function App() {
         />
       </>
     );
-  const viewer = session.data.viewer;
+
   const organization =
     viewer.memberships.find((m) => m.organizationId === selected) ??
     viewer.memberships[0];
   async function logout() {
-    const token = await csrf();
-    await fetch("/auth/logout", {
-      method: "POST",
-      headers: { [token.headerName]: token.token },
-    });
-    bump((v) => v + 1);
+    if (
+      document.querySelector('[data-unsaved="true"]') &&
+      !confirm("Discard your changes and sign out?")
+    )
+      return;
+    setLogoutError("");
+    try {
+      const token = await csrf();
+      const response = await fetch("/auth/logout", {
+        method: "POST",
+        headers: { [token.headerName]: token.token },
+      });
+      if (!response.ok) throw new Error();
+      setSelected("");
+      bump((v) => v + 1);
+    } catch {
+      setLogoutError(
+        "We couldn’t sign you out. Check your connection and try again.",
+      );
+    }
   }
   function acceptedEvent(id: string) {
     navigate(`/events/${id}`, { replace: true });
@@ -164,94 +243,23 @@ export function App() {
     navigate("/", { replace: true });
     bump((v) => v + 1);
   }
-  if (!organization)
-    return (
-      <main className="onboarding content">
-        <div className="onboarding-header">
-          <Link className="brand" to="/">
-            RallyBoro
-          </Link>
-          <div className="action-row">
-            {discoveryEnabled && (
-              <Link className="button" to="/discover">
-                Browse public events
-              </Link>
-            )}
-            <Link className="button" to="/invited-events">
-              Invited events
-            </Link>
-            <Link className="button" to="/my-registrations">
-              My registrations
-            </Link>
-            <Link className="button" to="/account">
-              Account
-            </Link>
-            <button onClick={logout}>Sign out</button>
-          </div>
-        </div>
-        <Routes>
-          <Route path="/events/:id" element={<EventView />} />
-          <Route path="/invited-events" element={<InvitedEvents />} />
-          <Route
-            path="/event-invite/:token"
-            element={<EventInvite onAccepted={acceptedEvent} />}
-          />
-          <Route path="/my-registrations" element={<Registrations />} />
-          <Route
-            path="/invite/:token"
-            element={<Invite onAccepted={joined} />}
-          />
-          <Route
-            path="/account"
-            element={
-              <Account
-                minimum={session.data.appInfo.minimumPasswordLength}
-                onChanged={() => bump((v) => v + 1)}
-              />
-            }
-          />
-          <Route
-            path="*"
-            element={
-              <>
-                <CreateOrganization onCreated={joined} />
-                <p className="muted">
-                  To join an existing organization, open the invitation link
-                  shared with you.
-                </p>
-              </>
-            }
-          />
-        </Routes>
-      </main>
-    );
-  return (
-    <Session.Provider
-      value={{
-        viewer,
-        publicDiscoveryEnabled: discoveryEnabled,
-        organization,
-        reload: (id) => {
-          if (id) setSelected(id);
-          bump((v) => v + 1);
-        },
-      }}
-    >
-      <div className="workspace">
-        <aside className="sidebar">
-          <Link className="brand" to="/">
-            RallyBoro
-          </Link>
-          {viewer.memberships.length > 1 ? (
-            <label className="org-picker">
-              Organization
+  const content = (
+    <div className="workspace">
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <header className="masthead">
+        <div className="topline">
+          <Brand />
+          {organization &&
+            (viewer.memberships.length > 1 ? (
               <select
+                className="org-picker"
                 aria-label="Organization"
                 value={organization.organizationId}
-                onChange={(e) => {
-                  setSelected(e.target.value);
-                  navigate("/");
-                }}
+                onChange={(e) =>
+                  navigate("/", { state: { organization: e.target.value } })
+                }
               >
                 {viewer.memberships.map((m) => (
                   <option key={m.organizationId} value={m.organizationId}>
@@ -259,76 +267,120 @@ export function App() {
                   </option>
                 ))}
               </select>
-            </label>
-          ) : (
-            <p className="organization-name">{organization.organizationName}</p>
-          )}
-          <nav aria-label="Main navigation">
-            <NavLink to="/" end>
-              <span aria-hidden="true">▦</span> Events
-            </NavLink>
-            {discoveryEnabled && (
-              <NavLink to="/discover">Browse public events</NavLink>
+            ) : (
+              <span className="organization-name">
+                {organization.organizationName}
+              </span>
+            ))}
+          <nav aria-label="Main navigation" className="main-nav">
+            {organization && (
+              <NavLink
+                to="/"
+                end
+                className={
+                  location.pathname.startsWith("/events") ? "active" : undefined
+                }
+              >
+                <CalendarDays />
+                Events
+              </NavLink>
             )}
-            <NavLink to="/invited-events">Invited events</NavLink>
-            <NavLink to="/my-registrations">
-              <span aria-hidden="true">✓</span> My registrations
+            <NavLink to="/invited-events" aria-label="Invited events">
+              <Mail />
+              Invited<span className="wide"> events</span>
             </NavLink>
-            {organization.canManage && (
-              <NavLink to="/organizations">Organization</NavLink>
+            <NavLink to="/my-registrations">
+              <CheckCheck />
+              <span className="wide">My registrations</span>
+              <span className="compact">My shifts</span>
+            </NavLink>
+            {organization?.canManage && (
+              <NavLink to="/organizations">
+                <UsersRound />
+                <span className="wide">Organization</span>
+                <span className="compact">Team</span>
+              </NavLink>
+            )}
+            {discoveryEnabled && (
+              <NavLink to="/discover" aria-label="Browse public events">
+                <Compass />
+                Browse<span className="wide"> public events</span>
+              </NavLink>
             )}
           </nav>
-          <details className="account-menu">
-            <summary>Account</summary>
+          <details className="account-menu" ref={menu}>
+            <summary aria-label="Account">
+              <UserRound size={18} />
+              <span>Account</span>
+              <ChevronDown size={15} />
+            </summary>
             <div className="account-panel">
               <strong>{viewer.displayName}</strong>
-              <small>Member reference · {organization.reference}</small>
-              <small>
-                {organization.canOrganize ? "Event organizer" : "Volunteer"}
-              </small>
-              <Link
-                to="/organizations/new"
-                onClick={(e) =>
-                  e.currentTarget.closest("details")?.removeAttribute("open")
-                }
-              >
-                Create organization
-              </Link>
-              <Link
-                to="/account"
-                onClick={(e) =>
-                  e.currentTarget.closest("details")?.removeAttribute("open")
-                }
-              >
+              {organization && (
+                <small>
+                  {organization.canOrganize ? "Event organizer" : "Volunteer"} ·{" "}
+                  {organization.reference}
+                </small>
+              )}
+              <Link to="/account">
+                <Settings2 />
                 Account settings
               </Link>
-              <Link
-                to="/settings"
-                onClick={(e) =>
-                  e.currentTarget.closest("details")?.removeAttribute("open")
-                }
-              >
-                Agent access
+              <Link to="/organizations/new">
+                <Plus />
+                Create organization
               </Link>
-              <button onClick={logout}>Sign out</button>
+              {organization && (
+                <Link to="/settings">
+                  <KeyRound />
+                  Agent access
+                </Link>
+              )}
+              <button onClick={logout}>
+                <LogOut />
+                Sign out
+              </button>
+              <small>
+                On a shared device, also{" "}
+                <Link to="/guest">forget guest access</Link> if you used a
+                private return link.
+              </small>
             </div>
           </details>
-        </aside>
-        <main className="content">
+        </div>
+      </header>
+      <main className="content" id="main" tabIndex={-1}>
+        {logoutError && <Alert>{logoutError}</Alert>}
+        <Suspense fallback={<Loader />}>
           <Routes>
             <Route path="/login" element={<Navigate to="/" replace />} />
-            <Route path="/" element={<EventList />} />
-            <Route path="/events" element={<EventList />} />
-            <Route path="/events/new" element={<EventEditor />} />
+            <Route
+              path="/"
+              element={
+                organization ? (
+                  <EventList />
+                ) : (
+                  <Navigate to="/invited-events" replace />
+                )
+              }
+            />
+            <Route
+              path="/events"
+              element={
+                organization ? (
+                  <EventList />
+                ) : (
+                  <Navigate to="/invited-events" replace />
+                )
+              }
+            />
             <Route path="/events/:id" element={<EventView />} />
-            <Route path="/invited-events" element={<InvitedEvents />} />
+            <Route path="/invited-events" element={<EventList invited />} />
             <Route
               path="/event-invite/:token"
               element={<EventInvite onAccepted={acceptedEvent} />}
             />
-            <Route path="/events/:id/edit" element={<EventEditor />} />
             <Route path="/my-registrations" element={<Registrations />} />
-            <Route path="/settings" element={<Settings />} />
             <Route
               path="/account"
               element={
@@ -339,10 +391,6 @@ export function App() {
               }
             />
             <Route
-              path="/organizations"
-              element={<Organization key={organization.organizationId} />}
-            />
-            <Route
               path="/organizations/new"
               element={<CreateOrganization onCreated={joined} />}
             />
@@ -350,6 +398,17 @@ export function App() {
               path="/invite/:token"
               element={<Invite onAccepted={joined} />}
             />
+            {organization && (
+              <>
+                <Route path="/events/new" element={<EventEditor />} />
+                <Route path="/events/:id/edit" element={<EventEditor />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route
+                  path="/organizations"
+                  element={<Organization key={organization.organizationId} />}
+                />
+              </>
+            )}
             <Route
               path="*"
               element={
@@ -359,8 +418,25 @@ export function App() {
               }
             />
           </Routes>
-        </main>
-      </div>
+        </Suspense>
+      </main>
+    </div>
+  );
+  return organization ? (
+    <Session.Provider
+      value={{
+        viewer,
+        organization,
+        publicDiscoveryEnabled: discoveryEnabled,
+        reload: (id) => {
+          if (id) setSelected(id);
+          bump((v) => v + 1);
+        },
+      }}
+    >
+      {content}
     </Session.Provider>
+  ) : (
+    content
   );
 }

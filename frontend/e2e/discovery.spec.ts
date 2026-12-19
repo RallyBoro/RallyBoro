@@ -106,6 +106,7 @@ test("public discovery filters by distance, opens anonymous details, and withdra
     page.getByRole("heading", { name: "Edit event", exact: true }),
   ).toBeVisible();
   const editUrl = page.url();
+  await page.getByRole("button", { name: "Edit details" }).click();
   await expect(
     page.getByLabel("List this public event in discovery"),
   ).toBeChecked();
@@ -136,6 +137,9 @@ test("public discovery filters by distance, opens anonymous details, and withdra
     .click();
   const card = visitor.locator(".event-card").filter({ hasText: title });
   await expect(card).toContainText("0.0 miles away");
+  await visitor.getByLabel("Search near a location").uncheck();
+  await expect(visitor.getByRole("status")).toContainText("Earliest first");
+  await expect(card).not.toContainText("miles away");
   await card.getByRole("link", { name: "View event", exact: false }).click();
   await expect(
     visitor.getByRole("heading", { name: title, exact: true }),
@@ -145,7 +149,7 @@ test("public discovery filters by distance, opens anonymous details, and withdra
   ).toBeVisible();
   await expect(
     visitor.getByRole("link", { name: "Sign in to open signup", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   expect(
     await visitor.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -165,6 +169,7 @@ test("public discovery filters by distance, opens anonymous details, and withdra
     }),
   ).toBeVisible();
   await page.goto(editUrl);
+  await page.getByRole("button", { name: "Edit details" }).click();
   await page.getByLabel("Visibility").selectOption("PRIVATE");
   await expect(
     page.getByLabel("List this public event in discovery"),

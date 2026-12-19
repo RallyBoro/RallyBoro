@@ -1,482 +1,760 @@
-import { useState, useEffect, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  Link,
+  useBeforeUnload,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import {
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  Clock3,
+  LockKeyhole,
+  Pencil,
+  Plus,
+} from "lucide-react";
 import { client, message } from "../api";
 import {
   useSession,
   supportedZone,
+  dateLabel,
   Alert,
   useLoad,
   Loader,
   LoadError,
 } from "../ui";
 import * as G from "../generated";
+import "./editor.css";
+
+type Event = G.EventFieldsFragment;
+type Job = G.JobFieldsFragment;
+type Shift = G.SlotFragment;
+
+const discard = "Discard your unsaved changes?";
+
+function localInput(iso: string, zone: string) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(new Date(iso))
+    .replace(" ", "T");
+}
+
+function shiftDefaults(event: Event, job: Job, shift?: Shift) {
+  const local = (iso: string) => localInput(iso, event.timezone);
+  if (shift) return [local(shift.startsAt), local(shift.endsAt)];
+  const latest = Math.max(...job.shifts.map((s) => Date.parse(s.endsAt)));
+  if (Number.isFinite(latest)) {
+    const start = local(new Date(latest).toISOString());
+    if (start.startsWith(event.eventDate))
+      return [start, local(new Date(latest + 7200000).toISOString())];
+  }
+  return [event.eventDate + "T09:00", event.eventDate + "T11:00"];
+}
+
+function DetailsFields({ event }: { event?: Event }) {
+  const { publicDiscoveryEnabled } = useSession();
+  const [visibility, setVisibility] = useState<string>(
+    event?.visibility ?? "HIDDEN",
+  );
+  const [discoverable, setDiscoverable] = useState(
+    event?.discoverable ?? false,
+  );
+  const [open, setOpen] = useState(event?.signupOpen ?? false);
+  const scheduled = event?.jobs.some((j) => j.shifts.length);
+  return (
+    <>
+      <label>
+        Event title
+        <input
+          name="title"
+          maxLength={120}
+          defaultValue={event?.title}
+          required
+          placeholder="e.g. Friday night concessions"
+        />
+      </label>
+      <div className="form-grid">
+        <label>
+          Date
+          <input
+            name="date"
+            type="date"
+            defaultValue={event?.eventDate}
+            required
+            readOnly={scheduled}
+          />
+        </label>
+        <label>
+          Timezone
+          <input
+            name="timezone"
+            defaultValue={
+              event?.timezone ??
+              Intl.DateTimeFormat().resolvedOptions().timeZone
+            }
+            required
+            readOnly={scheduled}
+            placeholder="America/Chicago"
+          />
+        </label>
+      </div>
+      <p className="small muted">
+        {scheduled
+          ? "Date and timezone are fixed because shifts have been added. Create a new event to reschedule."
+          : "Check the date and timezone before adding the first shift. They’ll be locked once it’s saved."}
+      </p>
+      <label>
+        Location
+        <input
+          name="location"
+          maxLength={200}
+          defaultValue={event?.location}
+          placeholder="Venue or meeting point"
+        />
+      </label>
+      <label>
+        Description
+        <textarea
+          name="description"
+          maxLength={2000}
+          defaultValue={event?.description}
+          rows={3}
+          placeholder="What should volunteers know before they arrive?"
+        />
+      </label>
+      <label>
+        Visibility
+        <select
+          name="visibility"
+          value={visibility}
+          onChange={(e) => {
+            setVisibility(e.target.value);
+            if (e.target.value !== "PUBLIC") setDiscoverable(false);
+            if (e.target.value === "HIDDEN") setOpen(false);
+          }}
+        >
+          <option value="HIDDEN">Hidden — organizers only</option>
+          <option value="PRIVATE">
+            Private — members and invited attendees
+          </option>
+          <option value="PUBLIC">Public — anyone with the link</option>
+        </select>
+      </label>
+      {event && (
+        <label className="check">
+          <input
+            type="checkbox"
+            name="open"
+            checked={open}
+            disabled={visibility === "HIDDEN"}
+            onChange={(e) => setOpen(e.target.checked)}
+          />
+          Open volunteer signup
+        </label>
+      )}
+      {!event ? (
+        <p className="small muted">
+          New events start with signup closed. Save the event, add jobs and
+          shifts, then open signup.
+        </p>
+      ) : (
+        visibility === "HIDDEN" && (
+          <p className="small muted">
+            Hidden events have signup closed. Choose Private or Public to open
+            signup.
+          </p>
+        )
+      )}
+      {publicDiscoveryEnabled && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="discoverable"
+              checked={discoverable}
+              disabled={visibility !== "PUBLIC"}
+              onChange={(e) => setDiscoverable(e.target.checked)}
+            />
+            List this public event in discovery
+          </label>
+          <details className="editor-coordinates">
+            <summary>Venue coordinates for nearby search</summary>
+            <p className="small muted">
+              Optional. Enter both coordinates for a venue you intend to
+              publish. Only listed public events appear in discovery.
+            </p>
+            <div className="form-grid">
+              <label>
+                Venue latitude
+                <input
+                  name="latitude"
+                  type="number"
+                  step="any"
+                  min={-90}
+                  max={90}
+                  defaultValue={event?.latitude ?? ""}
+                />
+              </label>
+              <label>
+                Venue longitude
+                <input
+                  name="longitude"
+                  type="number"
+                  step="any"
+                  min={-180}
+                  max={180}
+                  defaultValue={event?.longitude ?? ""}
+                />
+              </label>
+            </div>
+          </details>
+        </>
+      )}
+    </>
+  );
+}
+
+function JobFields({ job }: { job?: Job }) {
+  return (
+    <>
+      <label>
+        Job name
+        <input
+          name="name"
+          maxLength={120}
+          required
+          defaultValue={job?.name}
+          placeholder="e.g. Welcome table"
+        />
+      </label>
+      <label>
+        Job description
+        <textarea
+          name="description"
+          maxLength={1000}
+          defaultValue={job?.description}
+        />
+      </label>
+      <label>
+        Eligibility notes
+        <textarea
+          name="eligibility"
+          maxLength={1000}
+          defaultValue={job?.eligibility}
+        />
+      </label>
+    </>
+  );
+}
+
+function ShiftFields({
+  event,
+  job,
+  shift,
+}: {
+  event: Event;
+  job: Job;
+  shift?: Shift;
+}) {
+  const [start, end] = shiftDefaults(event, job, shift);
+  return (
+    <>
+      <div className="editor-times">
+        <label>
+          Start ({event.timezone})
+          <input
+            name="start"
+            type="datetime-local"
+            min={event.eventDate + "T00:00"}
+            max={event.eventDate + "T23:59"}
+            required
+            defaultValue={start}
+          />
+        </label>
+        <label>
+          End ({event.timezone})
+          <input name="end" type="datetime-local" required defaultValue={end} />
+        </label>
+        <label>
+          Capacity
+          <input
+            name="capacity"
+            type="number"
+            min={1}
+            max={1000}
+            required
+            defaultValue={shift?.capacity ?? 2}
+          />
+        </label>
+      </div>
+      {!event.jobs.some((j) => j.shifts.length) && (
+        <p className="small muted">
+          Saving the first shift locks the event date and timezone.
+        </p>
+      )}
+    </>
+  );
+}
+
+async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
+  const { Temporal } = await import("@js-temporal/polyfill");
+  function instant(field: string) {
+    try {
+      return Temporal.PlainDateTime.from(String(f.get(field)))
+        .toZonedDateTime(event.timezone, { disambiguation: "reject" })
+        .toInstant();
+    } catch {
+      throw new Error(
+        "Choose a different " +
+          field +
+          " time. This time is skipped or repeated when the clocks change.",
+      );
+    }
+  }
+  const start = instant("start"),
+    end = instant("end");
+  if (
+    end.epochMilliseconds <= start.epochMilliseconds ||
+    end.epochMilliseconds - start.epochMilliseconds > 86400000
+  )
+    throw new Error("Choose an end time after the start and within 24 hours.");
+  const duplicate = job.shifts.some(
+    (s) =>
+      s.id !== shift?.id &&
+      Date.parse(s.startsAt) === start.epochMilliseconds &&
+      Date.parse(s.endsAt) === end.epochMilliseconds,
+  );
+  if (
+    duplicate &&
+    !confirm(
+      "This job already has a shift at those times. You can edit its capacity instead. Save a separate shift anyway?",
+    )
+  )
+    return;
+  const result = await client.request(G.SaveShiftDocument, {
+    input: {
+      id: shift?.id,
+      revision: shift?.revision,
+      jobId: job.id,
+      startsAt: start.toString(),
+      endsAt: end.toString(),
+      capacity: Number(f.get("capacity")),
+    },
+  });
+  return result.saveShift.id;
+}
+
 export function EventEditor() {
   const { id } = useParams();
   const { organization, publicDiscoveryEnabled } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
   const load = useLoad(
     async () => (id ? client.request(G.EventDocument, { id }) : null),
     [id],
   );
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
   const event = load.data?.event;
-  const [visibility, setVisibility] = useState("HIDDEN");
-  const [discoverable, setDiscoverable] = useState(false);
+  const [editing, setEditing] = useState(id ? "" : "event");
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState<{ key: string; text: string }>();
+  const [busy, setBusy] = useState(false);
+  const editor = useRef<HTMLDivElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const dirty = () => editor.current?.dataset.unsaved === "true";
+  const blocker = useBlocker(dirty);
   useEffect(() => {
-    setVisibility(event?.visibility ?? "HIDDEN");
-    setDiscoverable(event?.discoverable ?? false);
-  }, [event?.id, event?.revision]);
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
-      const result = await client.request(G.SaveEventDocument, {
-        input: {
-          id: event?.id ?? null,
-          organizationId: event?.organizationId ?? organization.organizationId,
-          title: String(f.get("title")),
-          description: String(f.get("description")),
-          location: String(f.get("location")),
-          latitude: !publicDiscoveryEnabled
-            ? (event?.latitude ?? null)
-            : String(f.get("latitude")).trim()
-              ? Number(f.get("latitude"))
-              : null,
-          longitude: !publicDiscoveryEnabled
-            ? (event?.longitude ?? null)
-            : String(f.get("longitude")).trim()
-              ? Number(f.get("longitude"))
-              : null,
-          discoverable:
-            visibility === "PUBLIC" &&
-            (publicDiscoveryEnabled
-              ? f.get("discoverable") === "on"
-              : (event?.discoverable ?? false)),
-          eventDate: String(f.get("date")),
-          timezone: String(f.get("timezone")),
-          visibility: String(f.get("visibility")) as G.Visibility,
-          signupOpen: event ? f.get("open") === "on" : false,
-          revision: event?.revision ?? null,
-        },
-      });
-      setNotice("Event saved.");
-      if (!id) navigate("/events/" + result.saveEvent.id + "/edit");
-      else load.refresh();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
+    if (blocker.state === "blocked") {
+      if (confirm(discard)) blocker.proceed();
+      else blocker.reset();
     }
-  }
-  async function saveJob(e: FormEvent<HTMLFormElement>, jobId: string | null) {
-    e.preventDefault();
-    if (!event) return;
-    const f = new FormData(e.currentTarget);
-    setBusy(true);
-    setError("");
-    try {
-      await client.request(G.SaveJobDocument, {
-        input: {
-          id: jobId,
-          revision: event.jobs.find((job) => job.id === jobId)?.revision,
-          eventId: event.id,
-          name: String(f.get("name")),
-          description: String(f.get("description")),
-          eligibility: String(f.get("eligibility")),
-        },
-      });
-      setNotice("Job saved.");
-      load.refresh();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
+  }, [blocker]);
+  useBeforeUnload((e) => {
+    if (dirty()) {
+      e.preventDefault();
+      e.returnValue = true;
     }
-  }
-  async function saveShift(
-    e: FormEvent<HTMLFormElement>,
-    jobId: string,
-    shift: G.SlotFragment | null,
-  ) {
-    e.preventDefault();
-    if (!event) return;
-    const f = new FormData(e.currentTarget);
-    setBusy(true);
-    setError("");
-    try {
-      const { Temporal } = await import("@js-temporal/polyfill");
-      const toInstant = (field: string) =>
-        Temporal.PlainDateTime.from(String(f.get(field)))
-          .toZonedDateTime(event.timezone, { disambiguation: "reject" })
-          .toInstant()
-          .toString();
-      await client.request(G.SaveShiftDocument, {
-        input: {
-          id: shift?.id,
-          revision: shift?.revision,
-          jobId,
-          startsAt: toInstant("start"),
-          endsAt: toInstant("end"),
-          capacity: Number(f.get("capacity")),
-        },
-      });
-      setNotice("Shift saved.");
-      load.refresh();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  });
+  useEffect(() => {
+    if (load.loading || (dirty() && !error)) return;
+    const target =
+      feedback.current ??
+      editor.current?.querySelector<HTMLElement>("form legend");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  }, [editing, saved, error, load.loading]);
+
   if (load.loading) return <Loader />;
   if (load.error) return <LoadError error={load.error} retry={load.refresh} />;
   if (event ? !event.canManage : !organization.canOrganize)
     return <Alert>Organizer access is required.</Alert>;
-  const assigned = event?.jobs.some((j) => j.shifts.some((s) => s.filled > 0));
-  const scheduled = event?.jobs.some((job) => job.shifts.length > 0);
-  const zoneOk = !event || supportedZone(event.timezone);
-  function localInput(iso: string) {
-    const parts = new Intl.DateTimeFormat("sv-SE", {
-      timeZone: zoneOk ? event?.timezone : "UTC",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date(iso));
-    return parts.replace(" ", "T");
+
+  function change(key: string) {
+    if (busy || (dirty() && !confirm(discard))) return;
+    if (editor.current) delete editor.current.dataset.unsaved;
+    setSaved(undefined);
+    setError("");
+    setEditing(key);
   }
-  function shiftForm(jobId: string, shift: G.SlotFragment | null) {
+
+  function savedHere(key: string) {
+    return (
+      saved?.key === key && (
+        <p className="editor-saved" role="status" tabIndex={-1} ref={feedback}>
+          <Check size={17} aria-hidden />
+          {saved.text}
+        </p>
+      )
+    );
+  }
+
+  async function saveEvent(f: FormData) {
+    if (!String(f.get("title")).trim())
+      throw new Error("Enter an event title.");
+    const zone = String(f.get("timezone")).trim();
+    if (
+      zone !== event?.timezone &&
+      (!supportedZone(zone) || (zone !== "UTC" && !zone.includes("/")))
+    )
+      throw new Error("Choose a timezone such as America/Chicago or UTC.");
+    const visibility = String(f.get("visibility")) as G.Visibility;
+    if (!!f.get("latitude") !== !!f.get("longitude"))
+      throw new Error("Enter both venue coordinates or leave both blank.");
+    const result = await client.request(G.SaveEventDocument, {
+      input: {
+        id: event?.id ?? null,
+        organizationId: event?.organizationId ?? organization.organizationId,
+        title: String(f.get("title")),
+        description: String(f.get("description")),
+        location: String(f.get("location")),
+        latitude: !publicDiscoveryEnabled
+          ? (event?.latitude ?? null)
+          : f.get("latitude")
+            ? Number(f.get("latitude"))
+            : null,
+        longitude: !publicDiscoveryEnabled
+          ? (event?.longitude ?? null)
+          : f.get("longitude")
+            ? Number(f.get("longitude"))
+            : null,
+        discoverable:
+          visibility === "PUBLIC" &&
+          (publicDiscoveryEnabled
+            ? f.has("discoverable")
+            : (event?.discoverable ?? false)),
+        eventDate: String(f.get("date")),
+        timezone: zone,
+        visibility,
+        signupOpen: !!event && visibility !== "HIDDEN" && f.has("open"),
+        revision: event?.revision ?? null,
+      },
+    });
+    return result.saveEvent.id;
+  }
+
+  async function saveJob(f: FormData, job?: Job) {
+    if (!String(f.get("name")).trim()) throw new Error("Enter a job name.");
+    const result = await client.request(G.SaveJobDocument, {
+      input: {
+        id: job?.id,
+        revision: job?.revision,
+        eventId: id!,
+        name: String(f.get("name")),
+        description: String(f.get("description")),
+        eligibility: String(f.get("eligibility")),
+      },
+    });
+    return result.saveJob.id;
+  }
+
+  function form(
+    title: string,
+    action: string,
+    fields: ReactNode,
+    send: (f: FormData) => Promise<string | undefined>,
+    notice: string,
+  ) {
+    async function submit(e: FormEvent<HTMLFormElement>) {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget);
+      setError("");
+      setBusy(true);
+      try {
+        const key = await send(f);
+        if (!key) return;
+        if (editor.current) delete editor.current.dataset.unsaved;
+        setEditing("");
+        setSaved({ key, text: notice });
+        if (!id) navigate("/events/" + key + "/edit", { replace: true });
+        else load.refresh();
+      } catch (e) {
+        setError(message(e));
+      } finally {
+        setBusy(false);
+      }
+    }
     return (
       <form
-        className="shift-editor"
-        key={shift?.id ?? "new"}
-        onSubmit={(e) => saveShift(e, jobId, shift)}
+        className="editor-form"
+        key={editing}
+        onSubmit={submit}
+        onChange={() => {
+          if (editor.current) editor.current.dataset.unsaved = "true";
+          setError("");
+        }}
       >
-        <fieldset disabled={busy || assigned || !zoneOk}>
-          <legend>{shift ? "Edit shift" : "Add a shift"}</legend>
-          <div className="form-grid">
-            <label>
-              Start ({zoneOk ? event?.timezone : "UTC"})
-              <input
-                name="start"
-                type="datetime-local"
-                required
-                defaultValue={
-                  shift
-                    ? localInput(shift.startsAt)
-                    : event?.eventDate + "T09:00"
-                }
-              />
-            </label>
-            <label>
-              End ({zoneOk ? event?.timezone : "UTC"})
-              <input
-                name="end"
-                type="datetime-local"
-                required
-                defaultValue={
-                  shift ? localInput(shift.endsAt) : event?.eventDate + "T11:00"
-                }
-              />
-            </label>
-            <label>
-              Capacity
-              <input
-                name="capacity"
-                type="number"
-                min={1}
-                max={1000}
-                defaultValue={shift?.capacity ?? 2}
-                required
-              />
-            </label>
+        <fieldset disabled={busy}>
+          <legend tabIndex={-1}>{title}</legend>
+          {fields}
+          {error && (
+            <p className="alert" role="alert" tabIndex={-1} ref={feedback}>
+              {error}
+            </p>
+          )}
+          <div className="action-row">
+            <button type="submit" className="primary">
+              {busy ? "Saving…" : action}
+            </button>
+            {event && (
+              <button type="button" onClick={() => change("")}>
+                Cancel
+              </button>
+            )}
           </div>
-          <button>{shift ? "Save shift" : "Add shift"}</button>
         </fieldset>
       </form>
     );
   }
-  return (
-    <div
-      onChangeCapture={(e) => {
-        const input = e.target;
-        if (
-          input instanceof HTMLInputElement ||
-          input instanceof HTMLTextAreaElement ||
-          input instanceof HTMLSelectElement
-        ) {
-          if (input.form) input.form.dataset.dirty = "true";
-        }
-      }}
-      onSubmitCapture={(e) => {
-        const others = Array.from(
-          e.currentTarget.querySelectorAll("form[data-dirty]"),
-        ).some((form) => form !== e.target);
-        if (
-          others &&
-          !confirm(
-            "Saving this form will discard unsaved changes in other forms. Continue?",
+
+  const shifts = event?.jobs.flatMap((j) => j.shifts) ?? [];
+  const locked = shifts.some((s) => s.filled > 0);
+  const zoneOk = !event || supportedZone(event.timezone);
+  const time = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: zoneOk ? event?.timezone : "UTC",
+  });
+
+  function schedule(event: Event, job: Job) {
+    const adding = editing === "new-" + job.id;
+    return (
+      <section
+        key={job.id}
+        className="panel editor-job"
+        aria-labelledby={"job-" + job.id}
+      >
+        <div className="editor-line">
+          <h3 id={"job-" + job.id}>{job.name}</h3>
+          {!locked && (
+            <div className="editor-tools">
+              {editing !== job.id && (
+                <button
+                  type="button"
+                  aria-label={"Edit job " + job.name}
+                  onClick={() => change(job.id)}
+                >
+                  <Pencil size={15} aria-hidden /> Edit job
+                </button>
+              )}
+              {zoneOk && !adding && (
+                <button
+                  type="button"
+                  aria-label={"Add shift for " + job.name}
+                  onClick={() => change("new-" + job.id)}
+                >
+                  <Plus size={16} aria-hidden /> Add shift
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {savedHere(job.id)}
+        {editing === job.id ? (
+          form(
+            "Edit job",
+            "Save job",
+            <JobFields job={job} />,
+            (f) => saveJob(f, job),
+            "Job saved.",
           )
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }}
-    >
-      <Link className="back" to={event ? "/events/" + event.id : "/"}>
-        ← {event ? "View event" : "All events"}
+        ) : (
+          <>
+            {job.description && (
+              <p className="muted small">{job.description}</p>
+            )}
+            {job.eligibility && (
+              <p className="small">Eligibility · {job.eligibility}</p>
+            )}
+          </>
+        )}
+        {!job.shifts.length && !adding && (
+          <p className="muted small">No shifts yet.</p>
+        )}
+        {job.shifts.map((s) => {
+          const range = time.formatRange(
+            new Date(s.startsAt),
+            new Date(s.endsAt),
+          );
+          return (
+            <div key={s.id} className="editor-slot">
+              {editing === s.id ? (
+                form(
+                  "Edit shift · " + job.name,
+                  "Save shift",
+                  <ShiftFields event={event} job={job} shift={s} />,
+                  (f) => saveShift(f, event, job, s),
+                  "Shift saved.",
+                )
+              ) : (
+                <div className="editor-slot-summary">
+                  <strong>{range}</strong>
+                  <span>
+                    {s.filled} of {s.capacity} filled
+                  </span>
+                  {!locked && zoneOk && (
+                    <button
+                      type="button"
+                      aria-label={"Edit shift for " + job.name + " " + range}
+                      onClick={() => change(s.id)}
+                    >
+                      <Pencil size={15} aria-hidden /> Edit
+                    </button>
+                  )}
+                </div>
+              )}
+              {savedHere(s.id)}
+            </div>
+          );
+        })}
+        {adding &&
+          form(
+            "Add a shift · " + job.name,
+            "Add shift",
+            <ShiftFields event={event} job={job} />,
+            (f) => saveShift(f, event, job),
+            "Shift saved.",
+          )}
+      </section>
+    );
+  }
+
+  return (
+    <div className="event-editor" ref={editor}>
+      <Link
+        className="back"
+        state={location.state}
+        to={event ? "/events/" + event.id : (location.state?.from ?? "/")}
+      >
+        <ArrowLeft size={16} aria-hidden />{" "}
+        {event ? "View event" : "All events"}
       </Link>
       <div className="page-heading">
-        <div>
-          <h1>{event ? "Edit event" : "Create an event"}</h1>
-        </div>
+        <h1>{event ? "Edit event" : "Create an event"}</h1>
       </div>
-      {error && <Alert>{error}</Alert>}
-      {notice && (
-        <p className="success" role="status">
-          {notice}
-        </p>
-      )}
-      <form
-        className="panel event-form"
-        key={event?.revision ?? "new"}
-        onSubmit={save}
-      >
-        <h2>Event details</h2>
-        <fieldset disabled={busy}>
-          <label>
-            Event title
-            <input
-              name="title"
-              maxLength={120}
-              defaultValue={event?.title ?? ""}
-              required
-              placeholder="e.g. Friday night concessions"
-            />
-          </label>
-          <label>
-            Description
-            <textarea
-              name="description"
-              maxLength={2000}
-              defaultValue={event?.description ?? ""}
-              rows={3}
-            />
-          </label>
-          <div className="form-grid">
-            <label>
-              Date
-              <input
-                name="date"
-                type="date"
-                defaultValue={event?.eventDate ?? ""}
-                required
-                disabled={scheduled}
-              />
-              {scheduled && (
-                <input type="hidden" name="date" value={event?.eventDate} />
-              )}
-            </label>
-            <label>
-              Timezone
-              <input
-                name="timezone"
-                defaultValue={
-                  event?.timezone ??
-                  Intl.DateTimeFormat().resolvedOptions().timeZone
-                }
-                required
-                disabled={scheduled}
-              />
-              {scheduled && (
-                <input type="hidden" name="timezone" value={event?.timezone} />
-              )}
-            </label>
-          </div>
-          {scheduled && (
-            <p className="small muted">
-              Date and timezone are fixed once shifts are added. Create a new
-              event to reschedule.
+      <section className="panel editor-details">
+        {event && editing !== "event" ? (
+          <>
+            <div className="editor-line">
+              <h2>{event.title}</h2>
+              <button type="button" onClick={() => change("event")}>
+                <Pencil size={16} aria-hidden /> Edit details
+              </button>
+            </div>
+            <p className="editor-date">
+              <CalendarDays size={16} aria-hidden />
+              {dateLabel(event.eventDate)} · {event.timezone}
             </p>
-          )}
-          <label>
-            Location
-            <input
-              name="location"
-              maxLength={200}
-              defaultValue={event?.location ?? ""}
-            />
-          </label>
-          <div className="form-grid">
-            <label>
-              Visibility
-              <select
-                name="visibility"
-                value={visibility}
-                onChange={(e) => {
-                  setVisibility(e.target.value);
-                  if (e.target.value !== "PUBLIC") setDiscoverable(false);
-                }}
-              >
-                <option value="HIDDEN">Hidden — organizers only</option>
-                <option value="PRIVATE">Private — organization members</option>
-                <option value="PUBLIC">Public — anyone with the link</option>
-              </select>
-            </label>
-            {event && (
-              <label className="check">
-                <input
-                  name="open"
-                  type="checkbox"
-                  defaultChecked={event.signupOpen}
-                />{" "}
-                Open volunteer signup
-              </label>
-            )}
-          </div>
-          {publicDiscoveryEnabled && (
-            <>
-              <label className="check">
-                <input
-                  name="discoverable"
-                  type="checkbox"
-                  checked={discoverable}
-                  disabled={visibility !== "PUBLIC"}
-                  onChange={(e) => setDiscoverable(e.target.checked)}
-                />
-                List this public event in discovery
-              </label>
-              <p className="small muted">
-                Only public events can be listed. Private and hidden events
-                never appear in discovery.
-              </p>
-              <details>
-                <summary>Venue coordinates for nearby search</summary>
-                <p className="small muted">
-                  Optional. Enter both coordinates for a venue you intend to
-                  publish. Events without coordinates appear in date browsing
-                  only.
-                </p>
-                <div className="form-grid">
-                  <label>
-                    Venue latitude
-                    <input
-                      name="latitude"
-                      type="number"
-                      step="any"
-                      min={-90}
-                      max={90}
-                      defaultValue={event?.latitude ?? ""}
-                    />
-                  </label>
-                  <label>
-                    Venue longitude
-                    <input
-                      name="longitude"
-                      type="number"
-                      step="any"
-                      min={-180}
-                      max={180}
-                      defaultValue={event?.longitude ?? ""}
-                    />
-                  </label>
-                </div>
-              </details>
-            </>
-          )}
-          {!event && (
-            <p className="muted small">
-              New events start with signup closed. Save, add staffing, then open
-              signup when you’re ready.
+            {event.location && <p className="small muted">{event.location}</p>}
+            <p className="editor-visibility">
+              {event.visibility === "HIDDEN"
+                ? "Hidden"
+                : event.visibility === "PRIVATE"
+                  ? "Private"
+                  : event.discoverable && publicDiscoveryEnabled
+                    ? "Public · listed"
+                    : "Public · unlisted"}
+              {" · "}
+              {event.signupOpen ? "Signup open" : "Signup closed"}
             </p>
-          )}
-          <button className="primary">{busy ? "Saving…" : "Save event"}</button>
-        </fieldset>
-      </form>
+            {savedHere(event.id)}
+          </>
+        ) : (
+          form(
+            "Event details",
+            "Save event",
+            <DetailsFields event={event} />,
+            saveEvent,
+            "Event saved.",
+          )
+        )}
+      </section>
       {event && (
         <>
-          <div className="section-heading">
-            <h2>Jobs & shifts</h2>
-            <span className="muted small">
-              {zoneOk
-                ? "Times are entered in " + event.timezone
-                : "Timezone unavailable. Times shown in UTC. Shift editing is disabled."}
-            </span>
+          <div className="editor-line editor-schedule-heading">
+            <div>
+              <h2>Jobs &amp; shifts</h2>
+              <p className="small muted">
+                <Clock3 size={15} aria-hidden /> {shifts.length}{" "}
+                {shifts.length === 1 ? "shift" : "shifts"} ·{" "}
+                {zoneOk ? event.timezone : "UTC"}
+              </p>
+            </div>
+            {!locked && editing !== "new-job" && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => change("new-job")}
+              >
+                <Plus size={18} aria-hidden /> New job
+              </button>
+            )}
           </div>
-          {assigned && (
-            <p className="info">
-              Staffing structure and event timing are locked while confirmed
-              assignments exist. Remove assignments before changing them. You
-              can still update event details or close signup.
+          {locked && (
+            <p className="info editor-lock">
+              <LockKeyhole size={18} aria-hidden />
+              Confirmed assignments lock jobs and shifts. You can still edit
+              event details or close signup.
             </p>
           )}
-          {event.jobs.map((job) => (
-            <section className="panel" key={job.id}>
-              <form onSubmit={(e) => saveJob(e, job.id)}>
-                <fieldset disabled={busy || assigned}>
-                  <legend>Edit job</legend>
-                  <label>
-                    Job name
-                    <input
-                      name="name"
-                      maxLength={120}
-                      required
-                      defaultValue={job.name}
-                    />
-                  </label>
-                  <label>
-                    Job description
-                    <textarea
-                      name="description"
-                      maxLength={1000}
-                      defaultValue={job.description}
-                    />
-                  </label>
-                  <label>
-                    Eligibility notes
-                    <textarea
-                      name="eligibility"
-                      maxLength={1000}
-                      defaultValue={job.eligibility}
-                    />
-                  </label>
-                  <button>Save job</button>
-                </fieldset>
-              </form>
-              {job.shifts.map((s) => shiftForm(job.id, s))}
-              {shiftForm(job.id, null)}
+          {!zoneOk && (
+            <p className="info">
+              Timezone unavailable. Times are shown in UTC. Shift editing is
+              disabled.
+            </p>
+          )}
+          {editing === "new-job" && (
+            <section className="panel">
+              {form(
+                "Add a job",
+                "Add job",
+                <JobFields />,
+                (f) => saveJob(f),
+                "Job saved.",
+              )}
             </section>
-          ))}
-          <form className="panel" onSubmit={(e) => saveJob(e, null)}>
-            <fieldset disabled={busy || assigned}>
-              <legend>Add a job</legend>
-              <label>
-                Job name
-                <input
-                  name="name"
-                  maxLength={120}
-                  required
-                  placeholder="e.g. Concessions"
-                />
-              </label>
-              <label>
-                Job description
-                <textarea name="description" maxLength={1000} />
-              </label>
-              <label>
-                Eligibility notes
-                <textarea name="eligibility" maxLength={1000} />
-              </label>
-              <button className="primary">Add job</button>
-            </fieldset>
-          </form>
+          )}
+          {!event.jobs.length && editing !== "new-job" && (
+            <p className="small muted">
+              Add a job for each kind of work, then set its shift times and
+              capacity.
+            </p>
+          )}
+          {event.jobs.map((job) => schedule(event, job))}
         </>
       )}
     </div>

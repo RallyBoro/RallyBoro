@@ -2,12 +2,12 @@ fragment Slot on Shift {revision id jobId startsAt endsAt capacity filled remain
 fragment JobFields on Job {revision id eventId name description eligibility shifts {...Slot}}
 fragment EventFields on Event {reference id organizationId organizationName title description location eventDate timezone visibility signupOpen revision canManage canParticipate latitude longitude discoverable jobs {...JobFields}}
 fragment Booked on BookedSchedule {jobName startsAt endsAt timezone reconstructed}
-fragment RegistrationFields on Registration {id status reference event {id title} booked {...Booked}}
+fragment RegistrationFields on Registration {id status reference event {id title location organizationName} booked {...Booked}}
 query Viewer {viewer {id displayName memberships {reference organizationId organizationName canManage canOrganize}}}
-query Events($organizationId:ID!,$offset:Int!) {events(organizationId:$organizationId,first:12,offset:$offset){total items {...EventFields}}}
+query Events($organizationId:ID!,$offset:Int!,$past:Boolean!) {events(organizationId:$organizationId,past:$past,first:12,offset:$offset){total items {...EventFields}}}
 query Event($id:ID!) {event(id:$id) {...EventFields} signupGuidance(eventId:$id) {shiftId registrationId conflict}}
-query Registrations($offset:Int!) {myRegistrations(first:25,offset:$offset) {...RegistrationFields}}
-query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:50,offset:$offset) {id participantName reference booked {...Booked}}}
+query Registrations($offset:Int!,$past:Boolean!) {myRegistrations(first:26,past:$past,offset:$offset) {...RegistrationFields}}
+query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id participantName reference shift{id}}}
 query Members($organizationId:ID!) {members(organizationId:$organizationId,first:100,offset:0){id displayName role}}
 query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt revoked expired}}
 mutation SaveEvent($input:EventInput!) {saveEvent(input:$input) {...EventFields}}
@@ -52,8 +52,8 @@ query EventInvitations($eventId:ID!,$offset:Int!) {eventInvitations(eventId:$eve
 mutation RevokeEventInvitation($eventId:ID!,$id:ID!) {revokeEventInvitation(eventId:$eventId,id:$id)}
 query EventAttendees($eventId:ID!,$offset:Int!) {eventAttendees(eventId:$eventId,first:25,offset:$offset){id displayName reference guest}}
 mutation RemoveEventAttendee($eventId:ID!,$userId:ID!) {removeEventAttendee(eventId:$eventId,userId:$userId)}
-query InvitedEvents($offset:Int!) {invitedEvents(first:12,offset:$offset){total items{...EventFields}}}
-query AssignmentCandidates($eventId:ID!) {assignmentCandidates(eventId:$eventId,first:100,offset:0){id displayName reference guest}}
+query InvitedEvents($offset:Int!,$past:Boolean!) {invitedEvents(past:$past,first:12,offset:$offset){total items{...EventFields}}}
+query AssignmentCandidates($eventId:ID!,$offset:Int!) {assignmentCandidates(eventId:$eventId,first:51,offset:$offset){id displayName reference guest}}
 
 query GuestInvitation($token:String!) {guestInvitation(token:$token){...EventInvitationFields}}
 mutation BeginGuestParticipation($token:String!,$displayName:String!,$returnKey:String!) {beginGuestParticipation(token:$token,displayName:$displayName,returnKey:$returnKey)}
@@ -62,3 +62,5 @@ mutation GuestSignup($returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignu
 mutation GuestCancel($returnKey:String!,$id:ID!) {guestCancel(returnKey:$returnKey,id:$id){id status}}
 query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInvitationFields}}
 mutation CreateEventShareLink($eventId:ID!,$allowGuests:Boolean!,$expiresInDays:Int,$replaceId:ID) {createEventShareLink(eventId:$eventId,allowGuests:$allowGuests,expiresInDays:$expiresInDays,replaceId:$replaceId){token invitation{...EventInvitationFields}}}
+
+query NextRegistration {myRegistrations(first:1,past:false) {...RegistrationFields}}

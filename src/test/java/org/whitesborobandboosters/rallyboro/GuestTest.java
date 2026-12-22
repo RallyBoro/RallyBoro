@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -490,7 +491,7 @@ class GuestTest {
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.portal(Accounts.secret(), 25, 10001))
         .isInstanceOf(DomainException.class);
-    var limited = new Guests(data, invitations, staffing, 1);
+    var limited = new Guests(data, invitations, staffing, Optional.empty(), 1);
     assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))

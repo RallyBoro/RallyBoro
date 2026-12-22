@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -338,12 +339,12 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void accountLimits_repeatedInvalidRequestsAndDisabledAccounts_rejectBeforeWriting() {
-    var limited = new Accounts(data, new BCryptPasswordEncoder(4), true, 1, 10);
+    var limited = new Accounts(data, new BCryptPasswordEncoder(4), true, 1, 10, Optional.empty());
     assertThatThrownBy(() -> limited.register("bad name", "Name", PASSWORD, "same-address"))
         .hasMessageContaining("Username");
     assertThatThrownBy(() -> limited.register("valid_name", "Name", PASSWORD, "same-address"))
         .hasMessageContaining("Too many");
-    var disabled = new Accounts(data, new BCryptPasswordEncoder(4), false, 10, 10);
+    var disabled = new Accounts(data, new BCryptPasswordEncoder(4), false, 10, 10, Optional.empty());
     assertThatThrownBy(() -> disabled.register("valid_name", "Name", PASSWORD, "address"))
         .hasMessageContaining("disabled");
     assertThatThrownBy(() ->
@@ -969,7 +970,7 @@ class AccountsAndOrganizationsTest {
     accounts.register("full_utf8", "Example", "é".repeat(36), "test");
     assertThatThrownBy(() -> accounts.register("long_unicode", "Example", "é".repeat(37), "test"))
         .hasMessageContaining("too long");
-    var custom = new Accounts(data, new BCryptPasswordEncoder(4), true, 10, 12);
+    var custom = new Accounts(data, new BCryptPasswordEncoder(4), true, 10, 12, Optional.empty());
     assertThatThrownBy(() -> custom.register("custom_length", "Example", "a".repeat(11), "test"))
         .hasMessageContaining("12 characters");
   }

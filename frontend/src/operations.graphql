@@ -19,7 +19,12 @@ mutation Assign($shiftId:ID!,$userId:ID!,$requestId:ID!) {assignVolunteer(shiftI
 mutation Remove($id:ID!) {removeAssignment(id:$id) {id status}}
 mutation CreateToken($organizationId:ID!,$name:String!,$writeEnabled:Boolean!) {createAgentToken(organizationId:$organizationId,name:$name,writeEnabled:$writeEnabled){token details {id expiresAt}}}
 mutation Revoke($id:ID!) {revokeAgentToken(id:$id)}
-mutation RegisterAccount($username:String!,$displayName:String!,$password:String!) {registerAccount(username:$username,displayName:$displayName,password:$password){id recoveryKey}}
+mutation RegisterAccount($username:String!,$displayName:String!,$password:String!,$email:String,$verificationCode:String) {registerAccount(username:$username,displayName:$displayName,password:$password,email:$email,verificationCode:$verificationCode){id recoveryKey}}
+query RecoveryEmail {recoveryEmail}
+mutation RequestEmailVerification($email:String!) {requestEmailVerification(email:$email)}
+mutation ChangeRecoveryEmail($currentPassword:String!,$email:String!,$verificationCode:String!) {changeRecoveryEmail(currentPassword:$currentPassword,email:$email,verificationCode:$verificationCode)}
+mutation RequestPasswordReset($username:String!) {requestPasswordReset(username:$username)}
+mutation ResetPassword($token:String!,$newPassword:String!) {resetPassword(token:$token,newPassword:$newPassword)}
 mutation RecoverAccount($username:String!,$recoveryKey:String!,$newPassword:String!) {recoverAccount(username:$username,recoveryKey:$recoveryKey,newPassword:$newPassword)}
 mutation ChangePassword($currentPassword:String!,$newPassword:String!) {changePassword(currentPassword:$currentPassword,newPassword:$newPassword)}
 mutation CreateOrganization($name:String!) {createOrganization(name:$name){id name}}
@@ -42,7 +47,7 @@ mutation RotateRecoveryKey($currentPassword:String!) {rotateRecoveryKey(currentP
 query PublicEvents($input:PublicSearchInput!,$offset:Int!) {publicEvents(input:$input,first:12,offset:$offset){total items{id title description location eventDate timezone organizationName signupOpen distanceKm}}}
 query PublicEvent($id:ID!) {publicEvent(id:$id){id organizationId title description location eventDate timezone organizationName signupOpen jobs{...JobFields}}}
 
-query AppInfo {appInfo {publicDiscoveryEnabled minimumPasswordLength}}
+query AppInfo {appInfo {publicDiscoveryEnabled emailEnabled guestEmailEnabled minimumPasswordLength}}
 
 fragment EventInvitationFields on EventInvitation {id eventId title description location eventDate timezone organizationName signupOpen allowGuests reusable expiresAt status}
 mutation CreateEventInvitation($eventId:ID!,$allowGuests:Boolean!) {createEventInvitation(eventId:$eventId,allowGuests:$allowGuests){token invitation{...EventInvitationFields}}}
@@ -56,8 +61,11 @@ query InvitedEvents($offset:Int!,$past:Boolean!) {invitedEvents(past:$past,first
 query AssignmentCandidates($eventId:ID!,$offset:Int!) {assignmentCandidates(eventId:$eventId,first:51,offset:$offset){id displayName reference guest}}
 
 query GuestInvitation($token:String!) {guestInvitation(token:$token){...EventInvitationFields}}
-mutation BeginGuestParticipation($token:String!,$displayName:String!,$returnKey:String!) {beginGuestParticipation(token:$token,displayName:$displayName,returnKey:$returnKey)}
-query GuestPortal($returnKey:String!,$offset:Int!) {guestPortal(returnKey:$returnKey,first:25,offset:$offset){displayName reference event{id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} registrations{id status booked{...Booked}} signupGuidance{shiftId registrationId conflict}}}
+mutation BeginGuestParticipation($token:String!,$displayName:String!,$returnKey:String!,$email:String,$verificationCode:String) {beginGuestParticipation(token:$token,displayName:$displayName,returnKey:$returnKey,email:$email,verificationCode:$verificationCode)}
+mutation RequestGuestCode($email:String!,$invitation:String) {requestGuestCode(email:$email,invitation:$invitation)}
+mutation GuestChoices($email:String!,$verificationCode:String!) {guestChoices(email:$email,verificationCode:$verificationCode){title eventDate displayName reference ticket}}
+mutation ResumeGuest($ticket:String!,$returnKey:String!) {resumeGuest(ticket:$ticket,returnKey:$returnKey)}
+query GuestPortal($returnKey:String!,$offset:Int!) {guestPortal(returnKey:$returnKey,first:25,offset:$offset){emailVerified displayName reference event{id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} registrations{id status booked{...Booked}} signupGuidance{shiftId registrationId conflict}}}
 mutation GuestSignup($returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignup(returnKey:$returnKey,shiftId:$shiftId,requestId:$requestId){id status}}
 mutation GuestCancel($returnKey:String!,$id:ID!) {guestCancel(returnKey:$returnKey,id:$id){id status}}
 query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInvitationFields}}

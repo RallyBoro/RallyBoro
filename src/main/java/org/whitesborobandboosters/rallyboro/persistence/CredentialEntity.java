@@ -29,6 +29,17 @@ public class CredentialEntity {
   @Column(name = "updated_at")
   private Instant updatedAt = Instant.now();
 
+  @Column(name = "verified_email")
+  private byte[] verifiedEmail;
+
+  public byte[] getVerifiedEmail() {
+    return verifiedEmail;
+  }
+
+  public void setVerifiedEmail(byte[] verifiedEmail) {
+    this.verifiedEmail = verifiedEmail;
+  }
+
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "user_id", insertable = false, updatable = false)
   private UserEntity user;

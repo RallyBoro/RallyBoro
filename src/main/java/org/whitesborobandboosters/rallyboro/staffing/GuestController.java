@@ -1,6 +1,7 @@
 package org.whitesborobandboosters.rallyboro.staffing;
 
 import java.security.Principal;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.ContextValue;
@@ -42,6 +43,8 @@ public class GuestController {
       Principal principal,
       @Argument String token,
       @Argument String displayName,
+      @Argument String email,
+      @Argument String verificationCode,
       @Argument String returnKey,
       @ContextValue("clientAddress") String address) {
     if (principal != null && !(principal instanceof AnonymousAuthenticationToken))
@@ -49,7 +52,37 @@ public class GuestController {
           "FORBIDDEN",
           "Use your signed-in account to accept this invitation, or sign out to continue as a"
               + " guest.");
-    return guests.begin(token, displayName, returnKey, address);
+    return guests.begin(token, displayName, returnKey, email, verificationCode, address);
+  }
+
+  @MutationMapping
+  public boolean requestGuestCode(
+      Principal principal,
+      @Argument String email,
+      @Argument String invitation,
+      @ContextValue("clientAddress") String address) {
+    separateAgentCredentials(principal);
+    return guests.requestCode(email, invitation, address);
+  }
+
+  @MutationMapping
+  public List<Guests.GuestChoice> guestChoices(
+      Principal principal,
+      @Argument String email,
+      @Argument String verificationCode,
+      @ContextValue("clientAddress") String address) {
+    separateAgentCredentials(principal);
+    return guests.choices(email, verificationCode, address);
+  }
+
+  @MutationMapping
+  public boolean resumeGuest(
+      Principal principal,
+      @Argument String ticket,
+      @Argument String returnKey,
+      @ContextValue("clientAddress") String address) {
+    separateAgentCredentials(principal);
+    return guests.resume(ticket, returnKey, address);
   }
 
   @QueryMapping

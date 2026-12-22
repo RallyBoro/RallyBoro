@@ -16,6 +16,7 @@ An authenticated browser user can create a scoped seven-day agent token under Ac
 
 | Area | Operations |
 | --- | --- |
+| Verified email | `requestEmailVerification`, `recoveryEmail`, `changeRecoveryEmail`, `requestPasswordReset`, `resetPassword` |
 | Local accounts | `registerAccount`, `recoverAccount` (signed out), `changePassword`, `rotateRecoveryKey` (browser session) |
 | Organizations | `createOrganization`, `setMembershipPermissions`, `removeMember` (browser session) |
 | Invitations | `createInvitation`, `invitation`, `acceptInvitation`, `organizationInvitations`, `revokeInvitation` (browser session) |
@@ -30,6 +31,13 @@ An authenticated browser user can create a scoped seven-day agent token under Ac
 | Assignment candidates | `assignmentCandidates` (authorized event managers, including scoped agents) |
 | Organizer management | `members`, `coverage`, `assignVolunteer`, `removeAssignment` |
 | Agent credentials | `agentTokens`, `createAgentToken`, `revokeAgentToken` (browser session only) |
+
+Check `appInfo.emailEnabled` for local accounts and `appInfo.guestEmailEnabled` for guests. With SMTP disabled, existing registration and offline recovery operations work unchanged. Email-only operations require the corresponding feature.
+
+- Signed out, call `requestEmailVerification(email)`, then supply the same `email` and `verificationCode` to `registerAccount`. Verification is mandatory when enabled. Registration creates a separate identity even if another account uses that mailbox.
+- In a local browser session, query `recoveryEmail` for your own address. Call `requestEmailVerification(email)` for the new mailbox and `changeRecoveryEmail(currentPassword, email, verificationCode)`. The code is bound to the account's credential state. The previous address receives a change notice.
+- Signed out, call `requestPasswordReset(username)`. The result does not disclose whether a matching verified account exists. The UI removes the token from `/login#reset=...` and calls `resetPassword(token, newPassword)` to receive a replacement offline key. Password changes, key rotation and email changes invalidate earlier reset links. A successful password change or reset sends a security notice to the verified address.
+- Codes, reset links and guest selection tickets are single use. They expire after 15 minutes or a restart. Never log them or include them in query strings.
 
 Account creation returns a stable user ID and one-time recovery key; it does not create membership or sign the browser in. Password/recovery mutations use GraphQL variables over HTTPS with CSRF and must not be logged. Recovery/key replacement return a new one-time secret, never the stored hash. Password reset/change invalidate existing local-password sessions and revoke agent tokens. These operations are not an OAuth password grant.
 
@@ -100,7 +108,7 @@ All lists use bounded first 1–100/offset 0–10000. Event invitations have a 1
 
 [Decision 008](decisions/008-guest-return-links.md) adds account-free participation through individual invitations created with `createEventInvitation(eventId, allowGuests: true)`. The default is false. Guest-enabled links use `/guest-invite/:token`; only these allow anonymous `guestInvitation(token)` preview. Existing account-only links retain signed-in preview. A guest-enabled link may still be accepted through the existing account flow. `EventInvitation.allowGuests` identifies the mode.
 
-The UI creates a cryptographically random 32-byte, base64url-encoded return key (43 characters), shows `/guest#key=...`, and requires save acknowledgement before acceptance. API/agent clients must generate equally strong random keys. Call `beginGuestParticipation(token, displayName, returnKey)` while signed out. For single-use invitations it atomically consumes the invitation and creates a guest domain identity/participant, attendee access, and a hash-only return credential. The same invitation/key retry is idempotent, including simultaneous retries; another key cannot reuse a consumed invitation, and a key cannot be reused for another invitation. No login credentials, organization membership, or management grants are created. No automatic account linking by names/contacts occurs.
+With guest email disabled, the UI creates a cryptographically random 32-byte, base64url-encoded return key (43 characters), shows `/guest#key=...`, and requires save acknowledgement before acceptance. API/agent clients must generate equally strong random keys. Call `beginGuestParticipation(token, displayName, returnKey)` while signed out. For single-use invitations it atomically consumes the invitation and creates a guest domain identity/participant, attendee access, and a hash-only return credential. The same invitation/key retry is idempotent, including simultaneous retries; another key cannot reuse a consumed invitation, and a key cannot be reused for another invitation. No login credentials, organization membership, or management grants are created. No automatic account linking by names/contacts occurs.
 
 `guestPortal(returnKey, first, offset)` returns this guest's display name, event/availability, personal signup guidance, and event-filtered registrations. `GuestEvent` intentionally omits management capabilities, organization IDs, revision controls, and participant identities. `guestSignup(returnKey, shiftId, requestId)` and `guestCancel(returnKey, id)` enforce the key's event/identity boundaries before reusing staffing transactions. Requests for another event/guest are unavailable. Signup still checks entitlement, open/visible status, capacity, overlap, and UUID retry receipts. Reuse the same request ID after an uncertain signup response.
 
@@ -110,7 +118,9 @@ Guest keys are independent capabilities, not account/agent credentials. They do 
 
 Keys belong in URL fragments, never paths/query strings. The UI removes the fragment and uses memory plus optional tab-scoped session storage; explicit Forget clears it, and local storage is not used. No keys are returned by listing/audit responses or stored in plaintext. Do not log variables/storage or enable traces with real credentials. Invalid/lost keys have no name-based recovery; managers can cancel/reinvite, not retrieve keys or transfer identity based on display names. Guest starts default to 30 per address per minute (`rallyboro.guest-starts-per-minute`), in addition to request/query limits. Paging accepts first 1–100/offset 0–10000.
 
-No email/phone is collected and no email provider is configured. [Issue #27](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/27) requires email-based guest access/recovery once a provider is configured, including verification, encrypted/private contacts, delivery behavior, and transition of existing key-only guests before enabling that mode.
+When guest email is enabled, call `requestGuestCode(email, invitation: token)` and include `email` and `verificationCode` in `beginGuestParticipation` with a fresh random return key. The code only works for that invitation. Keep the same key for an uncertain retry. The resulting session lasts 24 hours. Existing private links retain their original behavior.
+
+To recover a guest, call `requestGuestCode(email)` without an invitation and pass the code to `guestChoices(email, verificationCode)`. Choose the matching guest and event, then call `resumeGuest(ticket, returnKey)` with a fresh random key. This replaces that guest's previous session. Guest access never creates an account session or merges identities. The database stores a keyed address tag for guest lookup and encrypted addresses for local accounts. See [deployment and key backup](running.md#optional-verified-email).
 
 ## Group signup links
 

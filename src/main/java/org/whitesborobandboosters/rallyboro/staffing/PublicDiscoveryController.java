@@ -22,7 +22,12 @@ public class PublicDiscoveryController {
   @QueryMapping
   public AppInfo appInfo() {
     return new AppInfo(
-        "RallyBoro", "staffing-pilot", discovery.enabled(), accounts.minimumPasswordLength());
+        "RallyBoro",
+        "staffing-pilot",
+        discovery.enabled(),
+        accounts.emailEnabled(),
+        accounts.guestEmailEnabled(),
+        accounts.minimumPasswordLength());
   }
 
   @QueryMapping

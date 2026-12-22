@@ -7,6 +7,7 @@ import {
   MapPin,
   RefreshCw,
 } from "lucide-react";
+import { EmailRequest, EmailCode } from "./RecoveryEmail";
 import { client, message } from "../api";
 import { VolunteerSchedule, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
@@ -52,17 +53,28 @@ function returnLink(key: string) {
 
 export function GuestInvitation({
   viewer,
+  emailEnabled,
 }: {
+  emailEnabled: boolean;
   viewer?: G.ViewerQuery["viewer"];
 }) {
   const { token = "" } = useParams();
-  return <Invitation key={token} token={token} viewer={viewer} />;
+  return (
+    <Invitation
+      emailEnabled={emailEnabled}
+      key={token}
+      token={token}
+      viewer={viewer}
+    />
+  );
 }
 
 function Invitation({
   token,
   viewer,
+  emailEnabled,
 }: {
+  emailEnabled: boolean;
   token: string;
   viewer?: G.ViewerQuery["viewer"];
 }) {
@@ -71,6 +83,7 @@ function Invitation({
     () => client.request(G.GuestInvitationDocument, { token }),
     [token],
   );
+  const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [saved, setSaved] = useState(false);
@@ -78,22 +91,32 @@ function Invitation({
   const [busy, setBusy] = useState(false);
   function prepare(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (emailEnabled) {
+      void accept(
+        String(new FormData(e.currentTarget).get("verificationCode")),
+      );
+      return;
+    }
     setKey(randomKey());
     setSaved(false);
     setError("");
   }
-  async function accept() {
-    if (!saved || !key) return;
+  const guestKey = useRef("");
+  async function accept(verificationCode: string | null = null) {
+    if (!emailEnabled && (!saved || !key)) return;
+    const returnKey = emailEnabled ? (guestKey.current ||= randomKey()) : key;
     setBusy(true);
     setError("");
-    remember(key);
     try {
       await client.request(G.BeginGuestParticipationDocument, {
         token,
         displayName: name,
-        returnKey: key,
+        returnKey,
+        email: emailEnabled ? email : null,
+        verificationCode,
       });
-      navigate(`/guest#key=${key}`, { replace: true });
+      remember(returnKey);
+      navigate(`/guest#key=${returnKey}`, { replace: true });
     } catch (error) {
       setError(message(error));
     } finally {
@@ -108,7 +131,11 @@ function Invitation({
           This guest invitation is unavailable. It may require an account, have
           expired, or already have been used.
         </Alert>
-        <Link to="/guest">Open guest access with your private return link</Link>
+        <Link to="/guest">
+          {emailEnabled
+            ? "Return to guest access"
+            : "Open guest access with your private return link"}
+        </Link>
       </>
     );
   const invitation = load.data.guestInvitation;
@@ -133,8 +160,10 @@ function Invitation({
         {invitation.reusable && !key && (
           <p>
             Already joined as a guest?{" "}
-            <Link to="/guest">Open your saved link</Link> to manage your shifts.
-            Joining again creates a separate guest.
+            <Link to="/guest">
+              {emailEnabled ? "Open guest access" : "Open your saved link"}
+            </Link>{" "}
+            to manage your shifts. Joining again creates a separate guest.
           </p>
         )}
         {viewer ? (
@@ -176,7 +205,7 @@ function Invitation({
             <button
               className="primary"
               disabled={!saved || busy}
-              onClick={accept}
+              onClick={() => accept()}
             >
               {busy ? "Accepting…" : "Accept guest invitation"}
             </button>
@@ -190,25 +219,46 @@ function Invitation({
           </>
         ) : (
           <>
-            <form onSubmit={prepare}>
-              <label>
-                Name shown to event managers
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  maxLength={80}
-                  autoComplete="name"
-                />
-              </label>
-              <p>
-                Continue without an account. No email or phone number is
-                collected. Accepting access does not reserve a shift.
-              </p>
-              <button className="primary" disabled={!name.trim()}>
-                Continue as guest
-              </button>
-            </form>
+            {emailEnabled && !email ? (
+              <EmailRequest guestInvitation={token} onSent={setEmail} />
+            ) : (
+              <form onSubmit={prepare}>
+                {emailEnabled && <EmailCode email={email} />}
+                <label>
+                  Name shown to event managers
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    maxLength={80}
+                    autoComplete="name"
+                  />
+                </label>
+                <p>
+                  {!emailEnabled &&
+                    "Continue without an account. No email or phone number is collected. "}
+                  Accepting access does not reserve a shift.
+                </p>
+                {error && <Alert>{error}</Alert>}
+                <button className="primary" disabled={busy || !name.trim()}>
+                  {emailEnabled
+                    ? "Verify and join as guest"
+                    : "Continue as guest"}
+                </button>
+                {emailEnabled && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setEmail("");
+                      setError("");
+                    }}
+                  >
+                    Change email or resend code
+                  </button>
+                )}
+              </form>
+            )}
             <p>
               <Link to={`/event-invite/${token}`}>
                 Sign in or create an account instead
@@ -221,7 +271,104 @@ function Invitation({
   );
 }
 
-export function GuestAccess() {
+function GuestReturn({ onOpen }: { onOpen: (key: string) => void }) {
+  const [email, setEmail] = useState("");
+  const [choices, setChoices] =
+    useState<G.GuestChoicesMutation["guestChoices"]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function find(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const verificationCode = String(
+      new FormData(e.currentTarget).get("verificationCode"),
+    );
+    setBusy(true);
+    setError("");
+    try {
+      setChoices(
+        (
+          await client.request(G.GuestChoicesDocument, {
+            email,
+            verificationCode,
+          })
+        ).guestChoices,
+      );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function open(ticket: string) {
+    setBusy(true);
+    setError("");
+    const returnKey = randomKey();
+    try {
+      await client.request(G.ResumeGuestDocument, { ticket, returnKey });
+      onOpen(returnKey);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel">
+      <h2>Find my guest shifts</h2>
+      {!email ? (
+        <EmailRequest guestInvitation={null} onSent={setEmail} />
+      ) : (
+        <>
+          {choices ? (
+            choices.length ? (
+              <>
+                <p>
+                  Choose an event to open it here and end its previous guest
+                  session.
+                </p>
+                {choices.map((c) => (
+                  <button
+                    key={c.ticket}
+                    disabled={busy}
+                    onClick={() => open(c.ticket)}
+                  >
+                    {c.title} · {dateLabel(c.eventDate)} · {c.displayName} ·{" "}
+                    {c.reference}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <p>
+                No guest events found. Use your original invitation or private
+                return link.
+              </p>
+            )
+          ) : (
+            <form onSubmit={find}>
+              <EmailCode email={email} />
+              <button className="primary" disabled={busy}>
+                Find events
+              </button>
+            </form>
+          )}
+          {error && <Alert>{error}</Alert>}
+          <button
+            disabled={busy}
+            onClick={() => {
+              setEmail("");
+              setChoices(undefined);
+              setError("");
+            }}
+          >
+            Change email or resend code
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function GuestAccess({ emailEnabled }: { emailEnabled: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [stored, setStored] = useState(remembered);
@@ -237,13 +384,22 @@ export function GuestAccess() {
 
   // A different private link must never reuse the previous guest’s data or pending requests.
   const key = fragment ?? stored;
-  return <GuestPortal key={key} returnKey={key} changeKey={changeKey} />;
+  return (
+    <GuestPortal
+      emailEnabled={emailEnabled}
+      key={key}
+      returnKey={key}
+      changeKey={changeKey}
+    />
+  );
 }
 
 function GuestPortal({
+  emailEnabled,
   returnKey,
   changeKey,
 }: {
+  emailEnabled: boolean;
   returnKey: string;
   changeKey: (key: string) => void;
 }) {
@@ -367,7 +523,9 @@ function GuestPortal({
           <h1>Guest access</h1>
           {forget}
         </div>
+        {emailEnabled && <GuestReturn onOpen={changeKey} />}
         <section className="panel">
+          {emailEnabled && <h2>Have an older private link?</h2>}
           {(error || load.error) && (
             <Alert>
               {error ||
@@ -458,8 +616,10 @@ function GuestPortal({
         </details>
       </div>
       <p className="small muted">
-        Save your private link for another device. Choose Forget guest access on
-        a shared device.
+        {portal.emailVerified
+          ? "This session lasts up to 24 hours. Use Guest access and verify your email to return."
+          : "Save your private link for another device."}{" "}
+        Choose Forget guest access on a shared device.
       </p>
       <h2 id="guest-registrations" tabIndex={-1}>
         My registrations

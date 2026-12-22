@@ -2,10 +2,13 @@ import { useState, type FormEvent } from "react";
 import { client, csrf, message } from "../api";
 import { CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
+import { RecoveryEmail } from "./RecoveryEmail";
 export function Account({
+  emailEnabled,
   minimum,
   onChanged,
 }: {
+  emailEnabled: boolean;
   minimum: number;
   onChanged: () => void;
 }) {
@@ -57,6 +60,7 @@ export function Account({
       <div className="page-heading">
         <h1>Account</h1>
       </div>
+      {emailEnabled && <RecoveryEmail />}
       {error && <Alert>{error}</Alert>}
       <form className="panel" onSubmit={change}>
         <h2>Change password</h2>

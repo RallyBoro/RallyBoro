@@ -68,7 +68,12 @@ public final class Models {
   }
 
   public record AppInfo(
-      String name, String stage, boolean publicDiscoveryEnabled, int minimumPasswordLength) {}
+      String name,
+      String stage,
+      boolean publicDiscoveryEnabled,
+      boolean emailEnabled,
+      boolean guestEmailEnabled,
+      int minimumPasswordLength) {}
 
   public record Viewer(UUID id, String displayName, List<Membership> memberships) {}
 

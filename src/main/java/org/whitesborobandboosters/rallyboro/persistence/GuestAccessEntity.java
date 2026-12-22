@@ -23,6 +23,30 @@ public class GuestAccessEntity {
   @Column(name = "created_at")
   private Instant createdAt = Instant.now();
 
+  @Column(name = "email_tag", length = 64)
+  private String emailTag;
+
+  @Column(name = "expires_at")
+  private Instant expiresAt;
+
+  public void verifyEmail(String tag) {
+    emailTag = tag;
+    renew(tokenHash);
+  }
+
+  public void renew(String hash) {
+    tokenHash = hash;
+    expiresAt = Instant.now().plusSeconds(86400);
+  }
+
+  public boolean isEmailVerified() {
+    return emailTag != null;
+  }
+
+  public boolean isExpired() {
+    return expiresAt != null && !expiresAt.isAfter(Instant.now());
+  }
+
   protected GuestAccessEntity() {}
 
   public GuestAccessEntity(UUID userId, UUID eventId, String tokenHash) {

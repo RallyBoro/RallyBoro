@@ -1,0 +1,155 @@
+import { randomUUID } from "node:crypto";
+import { prepareEvent } from "./guest-event";
+import {
+  expect,
+  test,
+  type Page,
+  type APIRequestContext,
+} from "@playwright/test";
+
+const port = process.env.RALLYBORO_TEST_INBOX;
+if (port && /^\d+$/.test(port)) {
+  function mailbox(page: Page, request: APIRequestContext) {
+    const used = new Set<string>();
+    const inbox = "http://127.0.0.1:" + port + "/api/v1";
+    async function read(recipient: string, subject: string) {
+      let id = "";
+      await expect
+        .poll(
+          async () => {
+            const list = await (await request.get(inbox + "/messages")).json();
+            id = list.messages.find(
+              (m: { ID: string; To: { Address: string }[]; Subject: string }) =>
+                !used.has(m.ID) &&
+                m.To[0].Address === recipient &&
+                m.Subject === subject,
+            )?.ID;
+            return !!id;
+          },
+          { timeout: 10000 },
+        )
+        .toBe(true);
+      used.add(id);
+      return String(
+        (await (await request.get(inbox + "/message/" + id)).json()).Text,
+      );
+    }
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    async function code(address: string) {
+      await page.getByLabel("Email address", { exact: true }).fill(address);
+      await click("Send verification code");
+      const body = await read(address, "Verify your RallyBoro email");
+      await page
+        .getByLabel("Verification code", { exact: true })
+        .fill(body.match(/[A-F0-9]{16}/)![0]);
+    }
+
+    return { click, read, code };
+  }
+  test("resumeGuest_EmailEnabled_RequiresVerificationAndRestoresBooking", async ({
+    browser,
+    page,
+    request,
+  }, info) => {
+    const organizer = await browser.newPage({
+      baseURL: "http://127.0.0.1:18080",
+    });
+    const title = "Email guest " + info.project.name;
+    await prepareEvent(organizer, title);
+    await organizer.getByLabel("Allow signup without an account").check();
+    await organizer
+      .getByRole("button", { name: "Create event invitation", exact: true })
+      .click();
+    const link = await organizer
+      .getByLabel("Event invitation link")
+      .inputValue();
+    await organizer.close();
+    const { click, code } = mailbox(page, request);
+    const email = "participant-" + randomUUID() + "@example.test";
+    await page.goto(link);
+    await code(email);
+    await page
+      .getByLabel("Name shown to event managers")
+      .fill("Guest attendee");
+    await click("Verify and join as guest");
+    await page
+      .getByRole("button", { name: /Sign up/ })
+      .first()
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Cancel registration" }),
+    ).toBeVisible();
+    await click("Forget guest access");
+    await code(email);
+    await click("Find events");
+    await page.getByRole("button", { name: new RegExp(title) }).click();
+    await expect(
+      page.getByRole("button", { name: "Cancel registration" }),
+    ).toBeVisible();
+  });
+  test("recoverAccount_VerifiedEmail_ResetsOnceAndKeepsOfflineFallback", async ({
+    page,
+    request,
+  }) => {
+    const { click, read, code } = mailbox(page, request);
+    const username = "email_" + randomUUID().slice(0, 12);
+    const password = randomUUID();
+    const email = username + "@example.test";
+    async function saved() {
+      await page.getByLabel("I saved my recovery key").check();
+      await click("Continue to sign in");
+    }
+    async function login(value: string) {
+      await page.getByLabel("Username", { exact: true }).fill(username);
+      await page.getByLabel("Password", { exact: true }).fill(value);
+      await click("Sign in");
+      await expect(page.locator(".account-menu summary")).toBeVisible();
+    }
+    await page.goto("/login");
+    await click("Create account");
+    await code(email);
+    await page.getByLabel("Display name").fill("Volunteer");
+    await page.getByLabel("Username", { exact: true }).fill(username);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await click("Create account");
+    await saved();
+    await login(password);
+    await page.goto("/account");
+    await expect(page.getByText(email, { exact: true })).toBeVisible();
+    await click("Change email");
+    const next = "updated-" + email;
+    await code(next);
+    await page.getByLabel("Current password to verify email").fill(password);
+    await click("Verify and save email");
+    await expect(
+      page.getByRole("status").filter({ hasText: next }),
+    ).toBeVisible();
+    await page.locator(".account-menu summary").click();
+    await click("Sign out");
+    await click("Forgot password?");
+    await page.getByLabel("Username", { exact: true }).fill(username);
+    await click("Send reset link");
+    await expect(
+      page.getByText(/If that username has a verified email/),
+    ).toBeVisible();
+    const link = (await read(next, "Reset your RallyBoro password")).match(
+      /http:\/\/127\.0\.0\.1:18080\/login#reset=[\w-]+/,
+    )![0];
+    await page.goto(link);
+    const replacement = randomUUID();
+    await page.getByLabel("New password", { exact: true }).fill(replacement);
+    expect(new URL(page.url()).hash).toBe("");
+    await click("Reset password");
+    await saved();
+    await page.goto("/");
+    await page.goto(link);
+    await page.getByLabel("New password", { exact: true }).fill(randomUUID());
+    await click("Reset password");
+    await expect(
+      page.getByText(/reset link is invalid or expired/),
+    ).toBeVisible();
+    await click("Back to sign in");
+    await login(replacement);
+  });
+}

@@ -1,0 +1,23 @@
+# Optional overlay for authenticated SMTP over STARTTLS.
+services:
+  app:
+    environment:
+      SPRING_MAIL_HOST: ${RALLYBORO_SMTP_HOST:?Set the SMTP hostname}
+      SPRING_MAIL_PORT: ${RALLYBORO_SMTP_PORT:-587}
+      RALLYBORO_SMTP_AUTH: "true"
+      RALLYBORO_EMAIL_FROM: ${RALLYBORO_EMAIL_FROM:?Set the verified sender address}
+      RALLYBORO_EMAIL_ORIGIN: ${RALLYBORO_EMAIL_ORIGIN:?Set the public HTTPS origin}
+    secrets:
+      - source: smtp_username
+        target: spring.mail.username
+      - source: smtp_password
+        target: spring.mail.password
+      - source: email_key
+        target: rallyboro.email.key
+secrets:
+  smtp_username:
+    file: ${RALLYBORO_SMTP_USERNAME_FILE:?Set the absolute SMTP username file path}
+  smtp_password:
+    file: ${RALLYBORO_SMTP_PASSWORD_FILE:?Set the absolute SMTP password file path}
+  email_key:
+    file: ${RALLYBORO_EMAIL_KEY_FILE:?Set the absolute email encryption key file path}

@@ -57,6 +57,15 @@ const Organization = lazy(async () => ({
 export function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [reset, setReset] = useState<string | null>(null);
+  useEffect(() => {
+    if (location.pathname !== "/login") return;
+    const token = new URLSearchParams(location.hash.slice(1)).get("reset");
+    if (token) {
+      setReset(token);
+      navigate("/login", { replace: true });
+    }
+  }, [location.pathname, location.hash, navigate]);
   const [logoutError, setLogoutError] = useState("");
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -133,6 +142,7 @@ export function App() {
     location.pathname === "/guest" ||
     location.pathname.startsWith("/guest-invite/");
   const viewer = session.data?.viewer;
+  const guestEmail = session.data?.appInfo.guestEmailEnabled ?? false;
   if (
     guest ||
     location.pathname === "/discover" ||
@@ -164,9 +174,14 @@ export function App() {
             <Routes>
               <Route
                 path="/guest-invite/:token"
-                element={<GuestInvitation viewer={viewer} />}
+                element={
+                  <GuestInvitation emailEnabled={guestEmail} viewer={viewer} />
+                }
               />
-              <Route path="/guest" element={<GuestAccess />} />
+              <Route
+                path="/guest"
+                element={<GuestAccess emailEnabled={guestEmail} />}
+              />
               <Route
                 path="/public/events/:id"
                 element={
@@ -193,6 +208,27 @@ export function App() {
         </main>
       </>
     );
+  if (reset && viewer)
+    return (
+      <main className="login">
+        <section className="panel">
+          <h1>Reset password</h1>
+          <p>Sign out to continue with this reset link.</p>
+          {logoutError && <p role="alert">{logoutError}</p>}
+          <button className="primary" onClick={logout}>
+            Sign out and continue
+          </button>
+          <button
+            onClick={() => {
+              setReset(null);
+              navigate("/");
+            }}
+          >
+            Cancel
+          </button>
+        </section>
+      </main>
+    );
   if (session.error || !session.data || !viewer)
     return (
       <>
@@ -202,6 +238,10 @@ export function App() {
           </Link>
         )}
         <Login
+          emailEnabled={session.data?.appInfo.emailEnabled ?? false}
+          guestEmail={guestEmail}
+          resetToken={reset}
+          clearReset={() => setReset(null)}
           minimum={session.data?.appInfo.minimumPasswordLength}
           onLogin={() => bump((v) => v + 1)}
           sessionError={session.error}
@@ -385,6 +425,7 @@ export function App() {
               path="/account"
               element={
                 <Account
+                  emailEnabled={session.data.appInfo.emailEnabled}
                   minimum={session.data.appInfo.minimumPasswordLength}
                   onChanged={() => bump((v) => v + 1)}
                 />

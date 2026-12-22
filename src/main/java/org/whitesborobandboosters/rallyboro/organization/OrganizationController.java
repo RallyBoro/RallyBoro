@@ -42,10 +42,57 @@ public class OrganizationController {
       Principal principal,
       @Argument String username,
       @Argument String displayName,
+      @Argument String email,
+      @Argument String verificationCode,
       @Argument String password,
       @ContextValue("clientAddress") String address) {
     signedOut(principal);
-    return accounts.register(username, displayName, password, address);
+    return accounts.register(username, displayName, password, email, verificationCode, address);
+  }
+
+  @MutationMapping
+  public boolean requestEmailVerification(
+      Principal principal, @Argument String email, @ContextValue("clientAddress") String address) {
+    var actor =
+        principal == null || principal instanceof AnonymousAuthenticationToken
+            ? null
+            : access.actor(principal);
+    return accounts.requestVerification(actor, email, address);
+  }
+
+  @QueryMapping
+  public String recoveryEmail(Principal principal) {
+    return accounts.recoveryEmail(access.actor(principal));
+  }
+
+  @MutationMapping
+  public boolean changeRecoveryEmail(
+      Principal principal,
+      @Argument String currentPassword,
+      @Argument String email,
+      @Argument String verificationCode,
+      @ContextValue("clientAddress") String address) {
+    return accounts.changeEmail(
+        access.actor(principal), currentPassword, email, verificationCode, address);
+  }
+
+  @MutationMapping
+  public boolean requestPasswordReset(
+      Principal principal,
+      @Argument String username,
+      @ContextValue("clientAddress") String address) {
+    signedOut(principal);
+    return accounts.requestReset(username, address);
+  }
+
+  @MutationMapping
+  public String resetPassword(
+      Principal principal,
+      @Argument String token,
+      @Argument String newPassword,
+      @ContextValue("clientAddress") String address) {
+    signedOut(principal);
+    return accounts.reset(token, newPassword, address);
   }
 
   @MutationMapping

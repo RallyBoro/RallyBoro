@@ -1,0 +1,270 @@
+package org.rallyboro;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.rallyboro.organization.Organizations;
+import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.security.Access.Actor;
+import org.rallyboro.security.Accounts;
+import org.rallyboro.security.AgentTokens;
+import org.rallyboro.staffing.DomainException;
+import org.rallyboro.staffing.EventInvitations;
+import org.rallyboro.staffing.Guests;
+import org.rallyboro.staffing.Models.EventInput;
+import org.rallyboro.staffing.StaffingService;
+
+@SpringBootTest(
+    properties = {
+      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///email",
+      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
+      "spring.datasource.username=test",
+      "spring.datasource.password=test",
+      "spring.mail.host=invalid.example.test",
+      "rallyboro.email.from=sender@example.test",
+      "rallyboro.email.origin=https://alpha.example.test:10000",
+      "rallyboro.email.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "rallyboro.account-attempts-per-minute=100"
+    })
+class AccountEmailTest {
+  static class Inbox extends JavaMailSenderImpl {
+    final LinkedBlockingQueue<SimpleMailMessage> messages = new LinkedBlockingQueue<>();
+
+    @Override
+    public void send(SimpleMailMessage message) {
+      messages.add(message);
+    }
+
+    String read(String recipient) throws Exception {
+      SimpleMailMessage message = messages.poll(5, TimeUnit.SECONDS);
+      assertThat(message).isNotNull();
+      assertThat(message.getTo()).containsExactly(recipient);
+      return message.getText();
+    }
+  }
+
+  @TestConfiguration
+  static class TestMail {
+    @Bean
+    Inbox inbox() {
+      return new Inbox();
+    }
+  }
+
+  @Autowired Inbox inbox;
+  @Autowired Accounts accounts;
+  @Autowired JdbcTemplate db;
+  @Autowired AgentTokens tokens;
+  @Autowired Organizations organizations;
+  private static final String PASSWORD = "synthetic-volunteer-password";
+  private static final String NEW = "new-volunteer-password";
+
+  private String code(Actor actor, String email) throws Exception {
+    accounts.requestVerification(actor, email, "local");
+    return inbox.read(email).split("code is ")[1].split("\\s")[0];
+  }
+
+  private String reset(String username, String email) throws Exception {
+    accounts.requestReset(username, "local");
+    String body = inbox.read(email);
+    assertThat(body).contains("https://alpha.example.test:10000/login#reset=");
+    return body.split("#reset=")[1].split("\\s")[0];
+  }
+
+  @Test
+  void registerAccount_MissingMismatchedOrReplayedProof_RequiresEmailOwnership() throws Exception {
+    String email = "owner@example.test";
+    assertThatThrownBy(() -> accounts.register("untested", "New", PASSWORD, "local"))
+        .isInstanceOf(DomainException.class);
+    String proof = code(null, email);
+    assertThatThrownBy(
+            () ->
+                accounts.register(
+                    "untested", "New", PASSWORD, "other@example.test", proof, "local"))
+        .isInstanceOf(DomainException.class);
+    assertThat(
+            db.queryForObject(
+                "select count(*) from local_credential where username='untested'", Integer.class))
+        .isZero();
+    var created = accounts.register("verified", "New", PASSWORD, email, proof, "local");
+    assertThatThrownBy(() -> accounts.register("another", "New", PASSWORD, email, proof, "local"))
+        .isInstanceOf(DomainException.class);
+    byte[] raw =
+        db.queryForObject(
+            "select verified_email from local_credential where user_id=?",
+            byte[].class,
+            created.id());
+    assertThat(new String(raw, StandardCharsets.ISO_8859_1)).doesNotContain(email);
+    assertThat(accounts.recoveryEmail(new Actor(created.id(), null, false, true))).isEqualTo(email);
+    assertThatThrownBy(
+            () -> accounts.recoveryEmail(new Actor(created.id(), UUID.randomUUID(), true, true)))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void resetPassword_ValidEmailLink_RevokesOldAccessAndRejectsReplay() throws Exception {
+    String email = "reset@example.test";
+    var user =
+        accounts.register("resettable", "Reset", PASSWORD, email, code(null, email), "local");
+    var actor = new Actor(user.id(), null, false, true);
+    UUID org = organizations.create(actor, "Private organization").id();
+    String agent = tokens.create(actor, org, "Old session", true).token();
+    assertThat(accounts.requestReset("missing_user", "local")).isTrue();
+    String link = reset("resettable", email);
+    assertThatThrownBy(() -> accounts.reset(link, "short", "local"))
+        .isInstanceOf(DomainException.class);
+    String replacement = accounts.reset(link, NEW, "local");
+    assertThat(inbox.read(email)).contains("password was changed");
+    assertThat(replacement).isNotEqualTo(user.recoveryKey());
+    assertThat(tokens.authenticate(agent)).isNull();
+    assertThat(
+            db.queryForObject(
+                "select auth_version from app_user where id=?", Integer.class, user.id()))
+        .isEqualTo(1);
+    assertThatThrownBy(() -> accounts.reset(link, PASSWORD, "local"))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> accounts.recover("resettable", user.recoveryKey(), PASSWORD, "local"))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void changeRecoveryEmail_PasswordAndNewProofRequired_InvalidatesOldResetLink() throws Exception {
+    String first = "first@example.test", next = "next@example.test";
+    var user =
+        accounts.register("changing", "Volunteer", PASSWORD, first, code(null, first), "local");
+    var actor = new Actor(user.id(), null, false, true);
+    String link = reset("changing", first);
+    String verification = code(actor, next);
+    assertThatThrownBy(() -> accounts.changeEmail(actor, "wrong", next, verification, "local"))
+        .isInstanceOf(DomainException.class);
+    assertThat(accounts.recoveryEmail(actor)).isEqualTo(first);
+    accounts.changeEmail(actor, PASSWORD, next, verification, "local");
+    assertThat(inbox.read(first)).contains("recovery address was changed");
+    assertThat(accounts.recoveryEmail(actor)).isEqualTo(next);
+    assertThatThrownBy(() -> accounts.reset(link, NEW, "local"))
+        .isInstanceOf(DomainException.class);
+    String second = reset("changing", next);
+    accounts.changePassword(actor, PASSWORD, NEW, "local");
+    assertThat(inbox.read(next)).contains("password was changed");
+    assertThatThrownBy(() -> accounts.reset(second, PASSWORD, "local"))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void changeRecoveryEmail_ExistingAccountWithoutEmail_EnrollsWithoutReplacingOfflineKey()
+      throws Exception {
+    String email = "existing@example.test";
+    var created =
+        accounts.register("legacy", "Existing", PASSWORD, email, code(null, email), "local");
+    db.update("update local_credential set verified_email=null where user_id=?", created.id());
+    var actor = new Actor(created.id(), null, false, true);
+    assertThat(accounts.recoveryEmail(actor)).isNull();
+    assertThat(accounts.requestReset("legacy", "local")).isTrue();
+    accounts.changeEmail(actor, PASSWORD, email, code(actor, email), "local");
+    assertThat(accounts.recoveryEmail(actor)).isEqualTo(email);
+    String link = reset("legacy", email);
+    accounts.recover("legacy", created.recoveryKey(), NEW, "local");
+    assertThat(inbox.read(email)).contains("password was changed");
+    assertThatThrownBy(() -> accounts.reset(link, PASSWORD, "local"))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void requestEmailVerification_InvalidOrRepeatedRecipient_BlocksAbuse() throws Exception {
+    assertThatThrownBy(
+            () ->
+                accounts.requestVerification(
+                    null, "x@example.test\r\nBcc: other@example.test", "local"))
+        .isInstanceOf(DomainException.class);
+    // Allow for one fixed-minute boundary during the test.
+    int sent = 0;
+    for (int i = 0; i < 5; i++) {
+      try {
+        code(null, i % 2 == 0 ? "abuse@example.test" : "ABUSE@example.test");
+        sent++;
+      } catch (DomainException blocked) {
+        assertThat(blocked).hasMessageContaining("wait a minute");
+        break;
+      }
+    }
+    assertThat(sent).isBetween(2, 4);
+  }
+
+  @Autowired TransactionTemplate transactions;
+  @Autowired PersistenceRepositories data;
+  @Autowired Guests guests;
+  @Autowired StaffingService staffing;
+  @Autowired EventInvitations invitations;
+
+  @Test
+  void resumeGuest_VerifiedMailbox_RequiresScopedProofAndReplacesSession() throws Exception {
+    String contact = "host@example.test", email = "guest@example.test";
+    var user =
+        accounts.register("guesthost", "Host", PASSWORD, contact, code(null, contact), "local");
+    var actor = new Actor(user.id(), null, false, true);
+    UUID org = organizations.create(actor, "Host organization").id();
+    var event =
+        staffing.saveEvent(
+            actor,
+            new EventInput(
+                null,
+                org,
+                "Guest event",
+                "Description",
+                "Park",
+                LocalDate.now().plusDays(5).toString(),
+                "UTC",
+                "PRIVATE",
+                false,
+                null));
+    // A pre-activation private link must still work but never appear in mailbox results.
+    var offline = new Guests(data, invitations, staffing, Optional.empty(), 30);
+    String original = invitations.create(actor, event.id(), true).token();
+    String legacyKey = Accounts.secret();
+    transactions.executeWithoutResult(
+        status -> offline.begin(original, "Visitor", legacyKey, "local"));
+    assertThat(guests.portal(legacyKey, 10, 0).emailVerified()).isFalse();
+
+    String invitation = invitations.create(actor, event.id(), true).token();
+    String key = Accounts.secret();
+    assertThatThrownBy(() -> guests.begin(invitation, "Visitor", key, "local"))
+        .isInstanceOf(DomainException.class);
+    guests.requestCode(email, invitation, "local");
+    String join = inbox.read(email).split("code is ")[1].split("\\s")[0];
+    assertThatThrownBy(() -> guests.choices(email, join, "local"))
+        .isInstanceOf(DomainException.class);
+    assertThat(guests.begin(invitation, "Visitor", key, email, join, "local")).isTrue();
+    assertThat(guests.begin(invitation, "Visitor", key, email, join, "local")).isTrue();
+    assertThat(guests.portal(key, 10, 0).emailVerified()).isTrue();
+    guests.requestCode(email, null, "local");
+    String proof = inbox.read(email).split("code is ")[1].split("\\s")[0];
+    var choices = guests.choices(email, proof, "local");
+    assertThat(choices).hasSize(1);
+    assertThatThrownBy(() -> guests.choices(email, proof, "local"))
+        .isInstanceOf(DomainException.class);
+    String ticket = choices.getFirst().ticket(), next = Accounts.secret();
+    assertThat(guests.resume(ticket, next, "local")).isTrue();
+    assertThatThrownBy(() -> guests.resume(ticket, key, "local"))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.portal(key, 10, 0)).isInstanceOf(DomainException.class);
+    assertThat(guests.portal(next, 10, 0).displayName()).isEqualTo("Visitor");
+    db.update(
+        "update guest_access set expires_at=now() where event_id=? and email_tag is not null",
+        event.id());
+    assertThatThrownBy(() -> guests.portal(next, 10, 0)).isInstanceOf(DomainException.class);
+  }
+}

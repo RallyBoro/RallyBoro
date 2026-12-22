@@ -1,0 +1,1069 @@
+package org.rallyboro;
+
+import static org.assertj.core.api.Assertions.*;
+
+import jakarta.persistence.EntityManagerFactory;
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.hibernate.SessionFactory;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
+import org.springframework.graphql.ExecutionGraphQlService;
+import org.springframework.graphql.test.tester.ExecutionGraphQlServiceTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.rallyboro.persistence.EventRepository;
+import org.rallyboro.persistence.StaffingSpecifications;
+import org.rallyboro.security.Access;
+import org.rallyboro.security.Access.Actor;
+import org.rallyboro.staffing.DomainException;
+import org.rallyboro.staffing.Models.EventInput;
+import org.rallyboro.staffing.Models.JobInput;
+import org.rallyboro.staffing.Models.PublicSearchInput;
+import org.rallyboro.staffing.Models.ShiftInput;
+import org.rallyboro.staffing.PublicDiscovery;
+import org.rallyboro.staffing.StaffingService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///staffing",
+      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
+      "spring.datasource.username=test",
+      "spring.datasource.password=test",
+      "rallyboro.pilot-login=true",
+      "rallyboro.public-discovery=true"
+    })
+class StaffingTest {
+  @Autowired Environment environment;
+  @Autowired JdbcTemplate db;
+  @Autowired StaffingService service;
+  @Autowired EventRepository events;
+  @Autowired PublicDiscovery discovery;
+  @Autowired ExecutionGraphQlService execution;
+  private static final UUID ORG = UUID.fromString("00000000-0000-0000-0000-000000000001");
+  private static final UUID ORG2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+  private static final UUID OWNER = Access.identity("local:organizer"),
+      VOL = Access.identity("local:volunteer"),
+      OTHER = Access.identity("local:other");
+  private static final String PASSWORD = "synthetic-test-password";
+  private final ObjectMapper json = new ObjectMapper();
+
+  @DynamicPropertySource
+  static void accounts(DynamicPropertyRegistry registry) throws Exception {
+    Path file = Files.createTempFile("rallyboro-test-accounts-", ".properties");
+    file.toFile().deleteOnExit();
+    String hash = new BCryptPasswordEncoder(4).encode(PASSWORD);
+    Files.writeString(
+        file,
+        "organizer.name=Organizer Test\norganizer.role=ORGANIZER\norganizer.password-hash="
+            + hash
+            + "\nvolunteer.name=Volunteer Test\nvolunteer.password-hash="
+            + hash
+            + "\nother.name=Other Test\nother.password-hash="
+            + hash
+            + "\n");
+    registry.add("rallyboro.accounts-file", file::toString);
+  }
+
+  @BeforeEach
+  void clear() {
+    db.update("DELETE FROM mutation_receipt");
+    db.update("DELETE FROM registration");
+    db.update("DELETE FROM event_attendee");
+    db.update("DELETE FROM shift");
+    db.update("DELETE FROM job");
+    db.update("DELETE FROM event");
+    db.update("DELETE FROM agent_token");
+    db.update(
+        "INSERT INTO organization(id,name) VALUES (?,'Second organization') ON CONFLICT DO NOTHING",
+        ORG2);
+  }
+
+  private String url(String path) {
+    return "http://localhost:" + environment.getProperty("local.server.port") + path;
+  }
+
+  private record Browser(HttpClient client, String csrf) {}
+
+  private Browser login(String username) throws Exception {
+    HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+    String token =
+        json.readTree(
+                client
+                    .send(
+                        HttpRequest.newBuilder(URI.create(url("/auth/csrf"))).GET().build(),
+                        HttpResponse.BodyHandlers.ofString())
+                    .body())
+            .get("token")
+            .asText();
+    var result =
+        client.send(
+            HttpRequest.newBuilder(URI.create(url("/auth/login")))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("X-CSRF-TOKEN", token)
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        "username=" + username + "&password=" + PASSWORD))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(result.statusCode()).isEqualTo(204);
+    String next =
+        json.readTree(
+                client
+                    .send(
+                        HttpRequest.newBuilder(URI.create(url("/auth/csrf"))).GET().build(),
+                        HttpResponse.BodyHandlers.ofString())
+                    .body())
+            .get("token")
+            .asText();
+    return new Browser(client, next);
+  }
+
+  private JsonNode gql(Browser browser, String query, Map<String, Object> variables)
+      throws Exception {
+    var response =
+        browser
+            .client()
+            .send(
+                HttpRequest.newBuilder(URI.create(url("/graphql")))
+                    .header("Content-Type", "application/json")
+                    .header("X-CSRF-TOKEN", browser.csrf())
+                    .POST(
+                        HttpRequest.BodyPublishers.ofString(
+                            json.writeValueAsString(
+                                Map.of("query", query, "variables", variables))))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(200);
+    return json.readTree(response.body());
+  }
+
+  private Actor actor(UUID user) {
+    return new Actor(user, null, false, true);
+  }
+
+  private UUID fixture(int capacity, int hour) {
+    String date = LocalDate.now().plusDays(10).toString();
+    var event =
+        service.saveEvent(
+            actor(OWNER),
+            new EventInput(
+                null,
+                ORG,
+                "Community supper",
+                "Synthetic event",
+                "Community hall",
+                date,
+                "UTC",
+                "PRIVATE",
+                false,
+                null));
+    var job = service.saveJob(actor(OWNER), new JobInput(null, event.id(), "Welcome team", "", ""));
+    UUID shift =
+        service
+            .saveShift(
+                actor(OWNER),
+                new ShiftInput(
+                    null,
+                    job.id(),
+                    date + String.format("T%02d:00:00Z", hour),
+                    date + String.format("T%02d:00:00Z", hour + 1),
+                    capacity))
+            .id();
+    service.saveEvent(
+        actor(OWNER),
+        new EventInput(
+            event.id(),
+            ORG,
+            event.title(),
+            event.description(),
+            event.location(),
+            date,
+            "UTC",
+            "PRIVATE",
+            true,
+            event.revision()));
+    return shift;
+  }
+
+  private String signup(UUID shift, UUID request) {
+    return "mutation {signup(shiftId:\"" + shift + "\",requestId:\"" + request + "\"){id status}}";
+  }
+
+  private UUID eventForShift(UUID shift) {
+    return db.queryForObject(
+        "SELECT j.event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
+        UUID.class,
+        shift);
+  }
+
+  private String guidance(UUID event) {
+    return "{signupGuidance(eventId:\"" + event + "\"){shiftId registrationId conflict}}";
+  }
+
+  @Test
+  void eventPeriod_OvernightAndUnscheduledEvents_UsesLastEndOrLocalMidnight() {
+    var owner = actor(OWNER);
+    for (String zone : List.of("America/Chicago", "Asia/Tokyo", "UTC")) {
+      var event =
+          service.saveEvent(
+              owner,
+              new EventInput(null, ORG, zone, "", "", "2030-01-01", zone, "PRIVATE", false, null));
+      if (zone.equals("UTC")) {
+        var job = service.saveJob(owner, new JobInput(null, event.id(), "Usher", "", ""));
+        service.saveShift(
+            owner,
+            new ShiftInput(null, job.id(), "2030-01-01T10:00:00Z", "2030-01-01T12:00:00Z", 1));
+        service.saveShift(
+            owner,
+            new ShiftInput(null, job.id(), "2030-01-01T23:00:00Z", "2030-01-02T03:00:00Z", 1));
+      }
+    }
+    var beforeEnd = Instant.parse("2030-01-02T02:30:00Z");
+    assertThat(events.findAll(StaffingSpecifications.eventPeriod(false, beforeEnd)))
+        .extracting(e -> e.getTimezone())
+        .containsExactlyInAnyOrder("America/Chicago", "UTC");
+    assertThat(events.findAll(StaffingSpecifications.eventPeriod(true, beforeEnd)))
+        .extracting(e -> e.getTimezone())
+        .containsExactly("Asia/Tokyo");
+    var atEnd = Instant.parse("2030-01-02T03:00:00Z");
+    assertThat(events.findAll(StaffingSpecifications.eventPeriod(false, atEnd)))
+        .extracting(e -> e.getTimezone())
+        .containsExactly("America/Chicago");
+  }
+
+  @Test
+  void events_MixedDatesAndAccess_FiltersBeforeCountingAndPaging() throws Exception {
+    UUID upcoming = eventForShift(fixture(2, 9)), hidden = eventForShift(fixture(2, 10));
+    db.update("UPDATE event SET visibility='HIDDEN', signup_open=false WHERE id=?", hidden);
+    db.update(
+        "INSERT INTO event(id,organization_id,title,event_date,timezone,visibility)"
+            + " SELECT gen_random_uuid(), ?, 'Older event', DATE '2020-01-01' - day, 'UTC', 'PRIVATE'"
+            + " FROM generate_series(1,12) day",
+        ORG);
+    db.update("INSERT INTO event_attendee(event_id,user_id) SELECT id, ? FROM event", VOL);
+    var result =
+        gql(
+            login("volunteer"),
+            """
+            query($org:ID!) {
+              upcoming:events(organizationId:$org, first:1, past:false){total items{id}}
+              previous:events(organizationId:$org, first:1, offset:1, past:true){total items{eventDate}}
+              all:events(organizationId:$org){total}
+              invited:invitedEvents(first:1, past:false){total items{id}}
+              invitedPast:invitedEvents(first:1, past:true){total}
+            }
+            """,
+            Map.of("org", ORG));
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/upcoming/total").asInt()).isOne();
+    assertThat(result.at("/data/upcoming/items/0/id").asText()).isEqualTo(upcoming.toString());
+    assertThat(result.at("/data/previous/total").asInt()).isEqualTo(12);
+    assertThat(result.at("/data/previous/items/0/eventDate").asText()).isEqualTo("2019-12-30");
+    assertThat(result.at("/data/all/total").asInt()).isEqualTo(13);
+    assertThat(result.at("/data/invited/total").asInt()).isOne();
+    assertThat(result.at("/data/invited/items/0/id").asText()).isEqualTo(upcoming.toString());
+    assertThat(result.at("/data/invitedPast/total").asInt()).isEqualTo(12);
+    assertThat(service.invitedEvents(new Actor(VOL, ORG2, true, false), 25, 0, false).total())
+        .isZero();
+  }
+
+  @Test
+  void myRegistrations_MixedBookings_PagesActiveChronologicallyAndKeepsHistorySeparate()
+      throws Exception {
+    var volunteer = actor(VOL);
+    var early = service.signup(volunteer, fixture(2, 9), VOL, UUID.randomUUID(), false);
+    var late = service.signup(volunteer, fixture(2, 11), VOL, UUID.randomUUID(), false);
+    var cancelled = service.signup(volunteer, fixture(2, 10), VOL, UUID.randomUUID(), false);
+    service.cancel(volunteer, cancelled.id(), false);
+    var ended = service.signup(volunteer, fixture(2, 12), VOL, UUID.randomUUID(), false);
+    db.update(
+        "UPDATE registration SET booked_start=now()-interval '2 hours',"
+            + " booked_end=now()-interval '1 hour' WHERE id=?",
+        ended.id());
+    var result =
+        gql(
+            login("volunteer"),
+            """
+            {
+              next:myRegistrations(first:1,past:false){id}
+              more:myRegistrations(offset:1,past:false){id}
+              history:myRegistrations(past:true){id}
+              all:myRegistrations{id}
+            }
+            """,
+            Map.of());
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/next/0/id").asText()).isEqualTo(early.id().toString());
+    assertThat(result.at("/data/more").size()).isOne();
+    assertThat(result.at("/data/more/0/id").asText()).isEqualTo(late.id().toString());
+    assertThat(result.at("/data/history").size()).isEqualTo(2);
+    assertThat(result.at("/data/history/0/id").asText()).isEqualTo(cancelled.id().toString());
+    assertThat(result.at("/data/history/1/id").asText()).isEqualTo(ended.id().toString());
+    assertThat(result.at("/data/all").size()).isEqualTo(4);
+    assertThat(result.at("/data/all/0/id").asText()).isEqualTo(ended.id().toString());
+    assertThat(service.myRegistrations(actor(OTHER), 25, 0, true)).isEmpty();
+    assertThat(service.myRegistrations(new Actor(VOL, ORG2, true, false), 25, 0, false)).isEmpty();
+  }
+
+  @Test
+  void signupGuidance_confirmedBookings_returnsOnlyCallerConflictsAndAllowsBackToBack()
+      throws Exception {
+    UUID booked = fixture(2, 10), overlapping = fixture(2, 10), adjacent = fixture(2, 11);
+    Browser volunteer = login("volunteer"), other = login("other");
+    var result = gql(volunteer, signup(booked, UUID.randomUUID()), Map.of());
+    String registration = result.at("/data/signup/id").asText();
+    assertThat(
+            gql(volunteer, guidance(eventForShift(booked)), Map.of())
+                .at("/data/signupGuidance/0/registrationId")
+                .asText())
+        .isEqualTo(registration);
+    assertThat(
+            gql(volunteer, guidance(eventForShift(overlapping)), Map.of())
+                .at("/data/signupGuidance/0/conflict")
+                .asBoolean())
+        .isTrue();
+    var ownOnly = gql(other, guidance(eventForShift(booked)), Map.of());
+    assertThat(ownOnly.at("/data/signupGuidance/0/registrationId").isNull()).isTrue();
+    assertThat(ownOnly.at("/data/signupGuidance/0/conflict").asBoolean()).isFalse();
+    assertThat(
+            gql(volunteer, guidance(eventForShift(adjacent)), Map.of())
+                .at("/data/signupGuidance/0/conflict")
+                .asBoolean())
+        .isFalse();
+    assertThat(gql(volunteer, signup(overlapping, UUID.randomUUID()), Map.of()).toString())
+        .contains("OVERLAP", "You already have a shift at this time");
+    gql(volunteer, "mutation {cancelRegistration(id:\"" + registration + "\"){id}}", Map.of());
+    assertThat(
+            gql(volunteer, guidance(eventForShift(overlapping)), Map.of())
+                .at("/data/signupGuidance/0/conflict")
+                .asBoolean())
+        .isFalse();
+    assertThat(
+            gql(volunteer, guidance(eventForShift(booked)), Map.of())
+                .at("/data/signupGuidance/0/registrationId")
+                .isNull())
+        .isTrue();
+  }
+
+  @Test
+  void signupGuidance_unavailableEvent_enforcesVisibilityAndOrganizationScope() throws Exception {
+    UUID event = eventForShift(fixture(2, 10));
+    Browser volunteer = login("volunteer");
+    db.update("UPDATE event SET visibility='HIDDEN' WHERE id=?", event);
+    assertThat(gql(volunteer, guidance(event), Map.of()).toString())
+        .contains("FORBIDDEN")
+        .doesNotContain("shiftId");
+    assertThat(gql(volunteer, guidance(UUID.randomUUID()), Map.of()).toString())
+        .contains("NOT_FOUND");
+    assertThatThrownBy(() -> service.signupGuidance(new Actor(OWNER, ORG2, true, false), event))
+        .isInstanceOf(DomainException.class);
+    db.update("UPDATE event SET visibility='PRIVATE',organization_id=? WHERE id=?", ORG2, event);
+    assertThat(gql(volunteer, guidance(event), Map.of()).toString()).contains("FORBIDDEN");
+  }
+
+  @Test
+  void signup_competingGraphqlRequests_confirmsOnlyOneLastPlace() throws Exception {
+    UUID shift = fixture(1, 10);
+    Browser a = login("volunteer"), b = login("other");
+    CyclicBarrier barrier = new CyclicBarrier(2);
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var first =
+          executor.submit(() -> {
+            barrier.await();
+            return gql(a, signup(shift, UUID.randomUUID()), Map.of());
+          });
+      var second =
+          executor.submit(() -> {
+            barrier.await();
+            return gql(b, signup(shift, UUID.randomUUID()), Map.of());
+          });
+      List<JsonNode> results =
+          List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+      assertThat(results.stream().filter(r -> !r.has("errors")).count()).isEqualTo(1);
+      assertThat(results.stream().filter(r -> r.has("errors")).findFirst().orElseThrow().toString())
+          .contains("FULL");
+    }
+    assertThat(
+            db.queryForObject(
+                "SELECT count(*) FROM registration WHERE status='CONFIRMED'", Integer.class))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void signup_retriedRequest_returnsSameAssignmentAndDoesNotResurrectCancellation()
+      throws Exception {
+    UUID shift = fixture(2, 10), request = UUID.randomUUID();
+    Browser browser = login("volunteer");
+    var first = gql(browser, signup(shift, request), Map.of());
+    var second = gql(browser, signup(shift, request), Map.of());
+    assertThat(second).isEqualTo(first);
+    String id = first.at("/data/signup/id").asText();
+    var cancelled =
+        gql(browser, "mutation {cancelRegistration(id:\"" + id + "\"){status}}", Map.of());
+    assertThat(cancelled.toString()).contains("CANCELLED");
+    assertThat(gql(browser, signup(shift, request), Map.of()).at("/data/signup/status").asText())
+        .isEqualTo("CANCELLED");
+  }
+
+  @Test
+  void signup_concurrentOverlappingEvents_preventsDoubleCommitment() throws Exception {
+    UUID a = fixture(2, 10), b = fixture(2, 10);
+    Browser one = login("volunteer"), two = login("volunteer");
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var f = executor.submit(() -> gql(one, signup(a, UUID.randomUUID()), Map.of()));
+      var g = executor.submit(() -> gql(two, signup(b, UUID.randomUUID()), Map.of()));
+      var results = List.of(f.get(20, TimeUnit.SECONDS), g.get(20, TimeUnit.SECONDS));
+      assertThat(results.stream().filter(r -> !r.has("errors")).count()).isEqualTo(1);
+      assertThat(results.toString()).contains("OVERLAP");
+    }
+  }
+
+  @Test
+  void access_crossOrganizationAndCoverage_doNotExposeRecords() throws Exception {
+    UUID shift = fixture(2, 10);
+    Browser volunteer = login("volunteer");
+    UUID event =
+        service.myRegistrations(actor(VOL), 10, 0).stream()
+            .findFirst()
+            .map(r -> r.event().id())
+            .orElseGet(() ->
+                db.queryForObject(
+                    "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
+                    UUID.class,
+                    shift));
+    assertThat(
+            gql(
+                    volunteer,
+                    "{coverage(eventId:\"" + event + "\"){participantName event{title}}}",
+                    Map.of())
+                .toString())
+        .contains("FORBIDDEN")
+        .doesNotContain("Organizer Test");
+    assertThat(
+            gql(
+                    volunteer,
+                    "{events(organizationId:\""
+                        + ORG2
+                        + "\"){items{title jobs{shifts{capacity}}}}}",
+                    Map.of())
+                .toString())
+        .contains("FORBIDDEN");
+    var result = gql(volunteer, "{viewer { id email }}", Map.of());
+    assertThat(result.toString()).contains("errors");
+  }
+
+  @Test
+  void edits_existingAssignmentsAndStaleRevision_rejectUnsafeChanges() {
+    UUID shift = fixture(2, 10);
+    service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
+    UUID event =
+        db.queryForObject(
+            "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
+            UUID.class,
+            shift);
+    var e = service.event(actor(OWNER), event);
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    e.id(), ORG, e.title(), "", "", e.eventDate(), "UTC", "PRIVATE", true, -1)))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("Reload");
+    assertThatThrownBy(
+            () -> service.saveJob(actor(OWNER), new JobInput(null, event, "New role", "", "")))
+        .hasMessageContaining("Remove confirmed");
+    assertThatThrownBy(() ->
+            service.cancel(
+                actor(OTHER), service.myRegistrations(actor(VOL), 10, 0).getFirst().id(), false))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void transport_missingCsrfAndMalformedGraphql_rejectsSafely() throws Exception {
+    Browser browser = login("volunteer");
+    var response =
+        browser
+            .client()
+            .send(
+                HttpRequest.newBuilder(URI.create(url("/graphql")))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"query\":\"{viewer{id}}\"}"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(403);
+    assertThat(gql(browser, "{ definitelyNotAField }", Map.of()).toString())
+        .contains("errors")
+        .doesNotContain("jdbc:", "password-hash");
+    assertThat(
+            gql(browser, "{events(organizationId:\"" + ORG + "\",first:1000){total}}", Map.of())
+                .toString())
+        .contains("INVALID_INPUT");
+  }
+
+  @Test
+  void organizer_assignmentRemovalAndClosedSignup_enforceSameRules() throws Exception {
+    UUID shift = fixture(1, 10);
+    Browser organizer = login("organizer");
+    var result =
+        gql(
+            organizer,
+            "mutation{assignVolunteer(shiftId:\""
+                + shift
+                + "\",userId:\""
+                + VOL
+                + "\",requestId:\""
+                + UUID.randomUUID()
+                + "\"){id status}}",
+            Map.of());
+    String id = result.at("/data/assignVolunteer/id").asText();
+    assertThat(result.toString()).doesNotContain("errors");
+    assertThat(
+            gql(organizer, "mutation{removeAssignment(id:\"" + id + "\"){status}}", Map.of())
+                .toString())
+        .contains("CANCELLED");
+    db.update("UPDATE event SET signup_open=false");
+    assertThat(gql(login("other"), signup(shift, UUID.randomUUID()), Map.of()).toString())
+        .contains("CLOSED");
+  }
+
+  @Test
+  void agent_readOnlyTokenAndRevocation_limitPermissions() throws Exception {
+    UUID shift = fixture(2, 10);
+    Browser browser = login("volunteer");
+    var grant =
+        gql(
+            browser,
+            "mutation{createAgentToken(organizationId:\""
+                + ORG
+                + "\",name:\"Test agent\",writeEnabled:false){token details{id}}}",
+            Map.of());
+    String token = grant.at("/data/createAgentToken/token").asText(),
+        id = grant.at("/data/createAgentToken/details/id").asText();
+    assertThat(token).startsWith("rb_");
+    var client = HttpClient.newHttpClient();
+    var response =
+        client.send(
+            HttpRequest.newBuilder(URI.create(url("/graphql")))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        json.writeValueAsString(Map.of("query", signup(shift, UUID.randomUUID())))))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.body()).contains("FORBIDDEN");
+    gql(browser, "mutation{revokeAgentToken(id:\"" + id + "\")}", Map.of());
+    var revoked =
+        client.send(
+            HttpRequest.newBuilder(URI.create(url("/graphql")))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"query\":\"{viewer{id}}\"}"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(revoked.statusCode()).isEqualTo(401);
+    assertThat(
+            db.queryForObject(
+                "SELECT token_hash FROM agent_token WHERE id=?", String.class, UUID.fromString(id)))
+        .isNotEqualTo(token);
+  }
+
+  @Test
+  void schema_statusOperation_satisfiesCheckedInContract() {
+    ExecutionGraphQlServiceTester.create(execution)
+        .document("{appInfo{name stage}}")
+        .execute()
+        .path("appInfo.stage")
+        .entity(String.class)
+        .isEqualTo("staffing-pilot");
+  }
+
+  @Test
+  void signup_backToBackShiftsAndCapacityRelease_remainUsable() throws Exception {
+    UUID first = fixture(1, 10), second = fixture(1, 11);
+    Browser volunteer = login("volunteer"), other = login("other");
+    var a = gql(volunteer, signup(first, UUID.randomUUID()), Map.of());
+    assertThat(gql(volunteer, signup(second, UUID.randomUUID()), Map.of()).toString())
+        .doesNotContain("errors");
+    String id = a.at("/data/signup/id").asText();
+    gql(volunteer, "mutation{cancelRegistration(id:\"" + id + "\"){status}}", Map.of());
+    assertThat(gql(other, signup(first, UUID.randomUUID()), Map.of()).toString())
+        .doesNotContain("errors");
+  }
+
+  @Test
+  void requests_complexityBatchAndAnonymousAccess_areBounded() throws Exception {
+    Browser browser = login("volunteer");
+    String aliases =
+        "{ "
+            + IntStream.range(0, 1100)
+                .mapToObj(i -> "a" + i + ":appInfo{name}")
+                .collect(Collectors.joining(" "))
+            + " }";
+    assertThat(gql(browser, aliases, Map.of()).toString()).contains("errors");
+    HttpClient anonymousClient = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+    String token =
+        json.readTree(
+                anonymousClient
+                    .send(
+                        HttpRequest.newBuilder(URI.create(url("/auth/csrf"))).GET().build(),
+                        HttpResponse.BodyHandlers.ofString())
+                    .body())
+            .path("token")
+            .asText();
+    assertThat(
+            gql(new Browser(anonymousClient, token), "{viewer{id displayName}}", Map.of())
+                .toString())
+        .contains("UNAUTHENTICATED")
+        .doesNotContain("Synthetic organizer");
+    var batch =
+        browser
+            .client()
+            .send(
+                HttpRequest.newBuilder(URI.create(url("/graphql")))
+                    .header("Content-Type", "application/json")
+                    .header("X-CSRF-TOKEN", browser.csrf())
+                    .POST(HttpRequest.BodyPublishers.ofString("[{\"query\":\"{appInfo{name}}\"}]"))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(batch.statusCode()).isEqualTo(400);
+  }
+
+  @Test
+  void cancellation_delayedRetry_doesNotCancelLaterBooking() throws Exception {
+    UUID shift = fixture(1, 10);
+    Browser browser = login("volunteer");
+    var first = gql(browser, signup(shift, UUID.randomUUID()), Map.of());
+    String old = first.at("/data/signup/id").asText();
+    String cancel = "mutation{cancelRegistration(id:\"" + old + "\"){status}}";
+    gql(browser, cancel, Map.of());
+    var next = gql(browser, signup(shift, UUID.randomUUID()), Map.of());
+    String current = next.at("/data/signup/id").asText();
+    assertThat(current).isNotEqualTo(old);
+    gql(browser, cancel, Map.of());
+    assertThat(
+            db.queryForObject(
+                "SELECT status FROM registration WHERE id=?",
+                String.class,
+                UUID.fromString(current)))
+        .isEqualTo("CONFIRMED");
+  }
+
+  @Test
+  void event_rescheduleWithExistingShifts_rejectsDateMismatch() {
+    UUID shift = fixture(2, 10);
+    UUID id =
+        db.queryForObject(
+            "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
+            UUID.class,
+            shift);
+    var e = service.event(actor(OWNER), id);
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    e.id(),
+                    ORG,
+                    e.title(),
+                    e.description(),
+                    e.location(),
+                    LocalDate.parse(e.eventDate()).plusDays(1).toString(),
+                    e.timezone(),
+                    e.visibility(),
+                    e.signupOpen(),
+                    e.revision())))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("fixed after shifts");
+  }
+
+  private Browser anonymous() throws Exception {
+    HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+    String token =
+        json.readTree(
+                client
+                    .send(
+                        HttpRequest.newBuilder(URI.create(url("/auth/csrf"))).GET().build(),
+                        HttpResponse.BodyHandlers.ofString())
+                    .body())
+            .get("token")
+            .asText();
+    return new Browser(client, token);
+  }
+
+  private UUID listed(String title, double latitude, double longitude, int days) {
+    UUID event = eventForShift(fixture(2, 9));
+    db.update(
+        "UPDATE event SET title=?, visibility='PUBLIC', discoverable=true, latitude=?, longitude=?,"
+            + " event_date=? WHERE id=?",
+        title,
+        latitude,
+        longitude,
+        LocalDate.now().plusDays(days),
+        event);
+    return event;
+  }
+
+  private PublicSearchInput search(Double latitude, Double longitude, Double radius) {
+    return new PublicSearchInput(
+        LocalDate.now().toString(),
+        LocalDate.now().plusDays(90).toString(),
+        latitude,
+        longitude,
+        radius);
+  }
+
+  @Test
+  void publicEvents_AnonymousBrowsing_ExcludesPrivateHiddenUnlistedAndOutOfWindow()
+      throws Exception {
+    UUID privateEvent = eventForShift(fixture(2, 9));
+    UUID hidden = eventForShift(fixture(2, 9));
+    db.update("UPDATE event SET visibility='HIDDEN',signup_open=false WHERE id=?", hidden);
+    UUID unlisted = eventForShift(fixture(2, 9));
+    db.update("UPDATE event SET visibility='PUBLIC' WHERE id=?", unlisted);
+    UUID first = listed("Public first", 33, -96, 1);
+    listed("Public second", 34, -96, 2);
+    UUID noCoordinates = listed("Public without coordinates", 33, -96, 3);
+    db.update("UPDATE event SET latitude=null,longitude=null WHERE id=?", noCoordinates);
+    listed("Outside requested dates", 33, -96, 91);
+    var browser = anonymous();
+    String query =
+        "query($input:PublicSearchInput!,$offset:Int!){publicEvents(input:$input,first:1,offset:$offset){total"
+            + " items{id title distanceKm}}}";
+    Map<String, Object> input =
+        Map.of(
+            "fromDate",
+            LocalDate.now().toString(),
+            "throughDate",
+            LocalDate.now().plusDays(90).toString());
+    var result = gql(browser, query, Map.of("input", input, "offset", 0));
+    assertThat(result.has("errors")).isFalse();
+    assertThat(result.at("/data/publicEvents/total").asInt()).isEqualTo(3);
+    assertThat(result.at("/data/publicEvents/items/0/id").asText()).isEqualTo(first.toString());
+    assertThat(result.at("/data/publicEvents/items/0/distanceKm").isNull()).isTrue();
+    assertThat(
+            gql(browser, query, Map.of("input", input, "offset", 2))
+                .at("/data/publicEvents/items/0/id")
+                .asText())
+        .isEqualTo(noCoordinates.toString());
+    String detail =
+        "query($id:ID!){publicEvent(id:$id){id title jobs{name shifts{capacity filled"
+            + " remaining}}}}";
+    assertThat(gql(browser, detail, Map.of("id", unlisted.toString())).has("errors")).isFalse();
+    for (UUID id : List.of(privateEvent, hidden, UUID.randomUUID())) {
+      var unavailable = gql(browser, detail, Map.of("id", id.toString()));
+      assertThat(unavailable.at("/errors/0/extensions/code").asText()).isEqualTo("NOT_FOUND");
+      assertThat(unavailable.at("/errors/0/message").asText())
+          .isEqualTo("This event is unavailable.");
+      assertThat(unavailable.get("data").isNull()).isTrue();
+    }
+    assertThat(gql(browser, "{viewer{id}}", Map.of()).has("errors")).isTrue();
+  }
+
+  @Test
+  void publicEvents_DistanceFilterAndPaging_CountsOnlyMatchesAndOrdersNearestFirst() {
+    UUID farther = listed("Farther earlier", 0, 1, 1);
+    UUID closest = listed("Closest later", 0, 0, 3);
+    listed("Outside radius", 0, 1.01, 2);
+    UUID noCoordinates = listed("Unlocated", 0, 0, 1);
+    db.update("UPDATE event SET latitude=null,longitude=null WHERE id=?", noCoordinates);
+    var result = discovery.search(search(0d, 0d, 111.2), 1, 0);
+    assertThat(result.total()).isEqualTo(2);
+    assertThat(result.items()).extracting(e -> e.id()).containsExactly(closest);
+    assertThat(result.items().getFirst().distanceKm()).isCloseTo(0, within(0.001));
+    var next = discovery.search(search(0d, 0d, 111.2), 1, 1);
+    assertThat(next.total()).isEqualTo(2);
+    assertThat(next.items()).extracting(e -> e.id()).containsExactly(farther);
+    assertThat(next.items().getFirst().distanceKm()).isCloseTo(111.195, within(0.01));
+    assertThat(discovery.search(search(0d, 0d, 111.19), 12, 0).total()).isEqualTo(1);
+  }
+
+  @Test
+  void publicEvents_DatelinePolesAndDateBoundaries_ReturnsGeographicMatches() {
+    UUID across = listed("Across dateline", 0, -179.9, 0);
+    UUID pole = listed("North pole", 90, 180, 90);
+    listed("Day before", 0, 179.9, -1);
+    listed("Day after", 0, 179.9, 91);
+    assertThat(discovery.search(search(0d, 179.9, 23d), 12, 0).items())
+        .extracting(e -> e.id())
+        .containsExactly(across);
+    assertThat(discovery.search(search(90d, 0d, 0.1), 12, 0).items())
+        .extracting(e -> e.id())
+        .containsExactly(pole);
+  }
+
+  @Test
+  void publicEvents_InvalidLocationDatesOrPaging_RejectsUnboundedOrMalformedSearches() {
+    for (PublicSearchInput input :
+        List.of(
+            search(91d, 0d, 1d),
+            search(0d, 181d, 1d),
+            search(0d, null, 1d),
+            search(null, null, 1d),
+            search(0d, 0d, null),
+            search(0d, 0d, 501d),
+            search(0d, 0d, 0d),
+            search(Double.NaN, 0d, 1d),
+            new PublicSearchInput("2026-01-02", "2026-01-01", null, null, null),
+            new PublicSearchInput("2026-01-01", "2027-01-02", null, null, null))) {
+      assertThatThrownBy(() -> discovery.search(input, 12, 0))
+          .isInstanceOfAny(DomainException.class, IllegalArgumentException.class);
+    }
+    assertThatThrownBy(() -> discovery.search(search(null, null, null), 51, 0))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> discovery.search(search(null, null, null), 12, 10001))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void saveEvent_DiscoveryPublication_RequiresPublicVisibilityAndValidCoordinatePair() {
+    UUID id = eventForShift(fixture(2, 9));
+    var e = service.event(actor(OWNER), id);
+    assertThat(e.discoverable()).isFalse();
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    id,
+                    ORG,
+                    e.title(),
+                    e.description(),
+                    e.location(),
+                    e.eventDate(),
+                    e.timezone(),
+                    "PRIVATE",
+                    true,
+                    e.revision(),
+                    33d,
+                    -96d,
+                    true)))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("Only public");
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    id,
+                    ORG,
+                    e.title(),
+                    e.description(),
+                    e.location(),
+                    e.eventDate(),
+                    e.timezone(),
+                    "PUBLIC",
+                    true,
+                    e.revision(),
+                    33d,
+                    null,
+                    true)))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("both latitude");
+    var updated =
+        service.saveEvent(
+            actor(OWNER),
+            new EventInput(
+                id,
+                ORG,
+                e.title(),
+                e.description(),
+                e.location(),
+                e.eventDate(),
+                e.timezone(),
+                "PUBLIC",
+                true,
+                e.revision(),
+                33d,
+                -96d,
+                true));
+    assertThat(updated.discoverable()).isTrue();
+    assertThat(updated.latitude()).isEqualTo(33d);
+    assertThat(discovery.search(search(33d, -96d, 1d), 12, 0).total()).isEqualTo(1);
+    service.saveEvent(
+        actor(OWNER),
+        new EventInput(
+            id,
+            ORG,
+            e.title(),
+            e.description(),
+            e.location(),
+            e.eventDate(),
+            e.timezone(),
+            "PRIVATE",
+            true,
+            updated.revision(),
+            33d,
+            -96d,
+            false));
+    assertThat(discovery.search(search(null, null, null), 12, 0).total()).isZero();
+    assertThatThrownBy(() -> discovery.event(id))
+        .isInstanceOf(DomainException.class)
+        .hasMessage("This event is unavailable.");
+  }
+
+  @Test
+  void publicEvent_Browsing_DoesNotAuthorizeAnonymousSignupOrParticipantQueries() throws Exception {
+    UUID event = listed("Public listing", 33, -96, 10);
+    UUID shift =
+        db.queryForObject(
+            "SELECT s.id FROM shift s JOIN job j ON j.id=s.job_id WHERE j.event_id=?",
+            UUID.class,
+            event);
+    var browser = anonymous();
+    assertThat(
+            gql(browser, signup(shift, UUID.randomUUID()), Map.of())
+                .at("/errors/0/extensions/code")
+                .asText())
+        .isEqualTo("UNAUTHENTICATED");
+    assertThat(
+            gql(browser, "{coverage(eventId:\"" + event + "\"){participantName}}", Map.of())
+                .at("/errors/0/extensions/code")
+                .asText())
+        .isEqualTo("UNAUTHENTICATED");
+    assertThat(
+            gql(browser, "{publicEvent(id:\"" + event + "\"){participantName}}", Map.of())
+                .has("errors"))
+        .isTrue();
+  }
+
+  @Autowired EntityManagerFactory entityManagerFactory;
+
+  @Test
+  void coverage_FiftyBookings_ReadsOneScheduleWithBoundedQueries() {
+    UUID shift = fixture(60, 9), event = eventForShift(shift);
+    db.update(
+        "insert into shift(id,job_id,starts_at,ends_at,capacity) select"
+            + " gen_random_uuid(),job_id,starts_at,ends_at,capacity from shift cross join"
+            + " generate_series(1,19) where id=?",
+        shift);
+    for (int i = 0; i < 50; i++) {
+      UUID user = UUID.randomUUID();
+      db.update("insert into app_user(id,display_name) values (?,?)", user, "Synthetic " + i);
+      db.update("insert into participant values (?,?)", user, user);
+      db.update(
+          "insert into"
+              + " registration(id,participant_id,shift_id,status,booked_job,booked_start,booked_end,booked_zone)"
+              + " select gen_random_uuid(),?,id,'CONFIRMED','Welcome team',starts_at,ends_at,'UTC'"
+              + " from shift where id=?",
+          user,
+          shift);
+    }
+    var stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    boolean enabled = stats.isStatisticsEnabled();
+    stats.setStatisticsEnabled(true);
+    try {
+      for (int size : List.of(1, 10, 50)) {
+        stats.clear();
+        var rows = service.coverage(actor(OWNER), event, size, 0);
+        assertThat(rows)
+            .hasSize(size)
+            .allSatisfy(row -> assertThat(row.shift().filled()).isEqualTo(50));
+        System.out.printf(
+            "Coverage page %d: %d statements%n", size, stats.getPrepareStatementCount());
+        assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(20);
+      }
+    } finally {
+      stats.setStatisticsEnabled(enabled);
+    }
+  }
+
+  @Test
+  void saveShift_AfterCancellation_PreservesScheduleAndRejectsStaleEdits() {
+    var owner = actor(OWNER);
+    var volunteer = actor(VOL);
+    UUID shift = fixture(2, 9), event = eventForShift(shift);
+    var row = service.signup(volunteer, shift, VOL, UUID.randomUUID(), false);
+    service.cancel(volunteer, row.id(), false);
+    var job = row.event().jobs().getFirst();
+    var changedJob = new JobInput(job.id(), event, "Updated team", "", "", job.revision());
+    assertThat(service.saveJob(owner, changedJob).revision()).isOne();
+    assertThatThrownBy(() -> service.saveJob(owner, changedJob))
+        .hasMessageContaining("Job changed");
+    String date = row.event().eventDate();
+    var changed =
+        new ShiftInput(
+            shift, job.id(), date + "T17:00:00Z", date + "T18:00:00Z", 3, row.shift().revision());
+    assertThat(service.saveShift(owner, changed).revision()).isOne();
+    assertThatThrownBy(() -> service.saveShift(owner, changed))
+        .hasMessageContaining("Shift changed");
+    var next = service.signup(volunteer, shift, VOL, UUID.randomUUID(), false);
+    assertThat(next.booked().jobName()).isEqualTo("Updated team");
+    assertThat(next.booked().startsAt()).isEqualTo(date + "T17:00:00Z");
+    var history = service.myRegistrations(volunteer, 10, 0);
+    assertThat(history).hasSize(2);
+    assertThat(history)
+        .filteredOn(r -> r.id().equals(row.id()))
+        .singleElement()
+        .satisfies(old -> {
+          assertThat(old.booked()).isEqualTo(row.booked());
+          assertThat(old.booked().jobName()).isEqualTo("Welcome team");
+          assertThat(old.booked().reconstructed()).isFalse();
+        });
+  }
+
+  @Test
+  void saveEvent_JavaOffsetZone_RejectsUnsupportedDisplayZone() {
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(
+                    null,
+                    ORG,
+                    "Test",
+                    "",
+                    "",
+                    LocalDate.now().toString(),
+                    "UTC+05:30",
+                    "PRIVATE",
+                    false,
+                    null)))
+        .hasMessageContaining("IANA");
+  }
+
+  @Test
+  void saveEvent_LegacyTimezone_AllowsClosingWithoutRescheduling() {
+    var owner = actor(OWNER);
+    var id = eventForShift(fixture(2, 9));
+    db.update("UPDATE event SET timezone='UTC+05:30' WHERE id=?", id);
+    var before = service.event(owner, id);
+    var after =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                id,
+                ORG,
+                before.title(),
+                "",
+                "",
+                before.eventDate(),
+                before.timezone(),
+                "PRIVATE",
+                false,
+                before.revision()));
+    assertThat(after.signupOpen()).isFalse();
+    assertThat(after.timezone()).isEqualTo(before.timezone());
+  }
+}

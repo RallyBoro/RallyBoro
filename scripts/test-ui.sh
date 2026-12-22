@@ -5,7 +5,7 @@ if curl -sS --connect-timeout 1 --max-time 2 http://127.0.0.1:18080/actuator/hea
     exit 1
 fi
 ./mvnw -B -ntp test-compile dependency:build-classpath -Dmdep.outputFile=target/test-classpath -DincludeScope=test
-java -cp "target/test-classes:target/classes:$(cat target/test-classpath)" io.github.rallyboro.PilotUiServer > target/ui-server.log 2>&1 &
+java -cp "target/test-classes:target/classes:$(cat target/test-classpath)" org.rallyboro.PilotUiServer > target/ui-server.log 2>&1 &
 server_pid=$!
 cleanup() {
     kill "$server_pid" 2>/dev/null || true

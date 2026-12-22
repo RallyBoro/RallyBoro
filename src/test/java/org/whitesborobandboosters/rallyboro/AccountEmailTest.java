@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -15,7 +16,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.whitesborobandboosters.rallyboro.organization.Organizations;
+import org.whitesborobandboosters.rallyboro.persistence.PersistenceRepositories;
 import org.whitesborobandboosters.rallyboro.security.Access.Actor;
 import org.whitesborobandboosters.rallyboro.security.Accounts;
 import org.whitesborobandboosters.rallyboro.security.AgentTokens;
@@ -201,6 +204,8 @@ class AccountEmailTest {
     assertThat(sent).isBetween(2, 4);
   }
 
+  @Autowired TransactionTemplate transactions;
+  @Autowired PersistenceRepositories data;
   @Autowired Guests guests;
   @Autowired StaffingService staffing;
   @Autowired EventInvitations invitations;
@@ -226,6 +231,14 @@ class AccountEmailTest {
                 "PRIVATE",
                 false,
                 null));
+    // A pre-activation private link must still work but never appear in mailbox results.
+    var offline = new Guests(data, invitations, staffing, Optional.empty(), 30);
+    String original = invitations.create(actor, event.id(), true).token();
+    String legacyKey = Accounts.secret();
+    transactions.executeWithoutResult(
+        status -> offline.begin(original, "Visitor", legacyKey, "local"));
+    assertThat(guests.portal(legacyKey, 10, 0).emailVerified()).isFalse();
+
     String invitation = invitations.create(actor, event.id(), true).token();
     String key = Accounts.secret();
     assertThatThrownBy(() -> guests.begin(invitation, "Visitor", key, "local"))
@@ -249,7 +262,9 @@ class AccountEmailTest {
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.portal(key, 10, 0)).isInstanceOf(DomainException.class);
     assertThat(guests.portal(next, 10, 0).displayName()).isEqualTo("Visitor");
-    db.update("update guest_access set expires_at=now() where event_id=?", event.id());
+    db.update(
+        "update guest_access set expires_at=now() where event_id=? and email_tag is not null",
+        event.id());
     assertThatThrownBy(() -> guests.portal(next, 10, 0)).isInstanceOf(DomainException.class);
   }
 }

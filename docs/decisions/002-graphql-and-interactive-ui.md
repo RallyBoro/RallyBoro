@@ -28,7 +28,7 @@ Set and test page-size, query depth/complexity, execution, and batch limits. Dec
 
 ## Frontend selection and behavior
 
-Select an interactive framework and client in [issue #17](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/17). Evaluate React and Vue with strict TypeScript against maintainability and organizer/volunteer workflows. React is selected by decision 003; this note records the original candidate evaluation boundary. Generate operation-specific types from the checked-in schema and client operations, validate operations during builds, and retain server-side validation.
+Select an interactive framework and client in [issue #17](https://github.com/RallyBoro/RallyBoro/issues/17). Evaluate React and Vue with strict TypeScript against maintainability and organizer/volunteer workflows. React is selected by decision 003; this note records the original candidate evaluation boundary. Generate operation-specific types from the checked-in schema and client operations, validate operations during builds, and retain server-side validation.
 
 The product interface should support client-side navigation, inline validation, visible pending/loading/error/empty states, clear mutation results, and refreshed capacity/status after changes. Preserve keyboard accessibility, deep links, and narrow/wide layouts. Optimistic updates must never present a place as confirmed before authoritative acceptance. Refreshing data does not require subscriptions or offline replication.
 
@@ -36,7 +36,7 @@ Prefer same-origin application/API delivery and a simple container deployment. S
 
 ## Delivery and verification
 
-[Issue #18](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/18) establishes the GraphQL transport, schema, conventions, limits, and a small non-sensitive query. Coordinate it with authentication issue #10. Add domain fields and interactive screens incrementally in #11–#14. Initiative 1 remains a valid operational milestone; GraphQL belongs before the first staffing slice, not after a complete form-based pilot.
+[Issue #18](https://github.com/RallyBoro/RallyBoro/issues/18) establishes the GraphQL transport, schema, conventions, limits, and a small non-sensitive query. Coordinate it with authentication issue #10. Add domain fields and interactive screens incrementally in #11–#14. Initiative 1 remains a valid operational milestone; GraphQL belongs before the first staffing slice, not after a complete form-based pilot.
 
 Use Spring GraphQL test support and PostgreSQL Testcontainers for schema/resolver, authorization, and transactional behavior. Add schema/operation checks, client type checking, and browser interaction tests alongside each screen. Verify loading/failure states, nested-field privacy, cross-organization access, mutation retries, and concurrent last-slot outcomes through GraphQL as well as the UI.
 

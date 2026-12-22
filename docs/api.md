@@ -4,7 +4,7 @@ title: Application API conventions
 
 # Application API
 
-The staffing API is schema-first GraphQL at **POST `/graphql`**, shared by browser clients and agents. The authoritative SDL is [schema.graphqls](https://github.com/WhitesboroBandBoosters/RallyBoro/blob/main/src/main/resources/graphql/schema.graphqls); named typed frontend operations are in [operations.graphql](https://github.com/WhitesboroBandBoosters/RallyBoro/blob/main/frontend/src/operations.graphql). Maven regenerates operation types and validates frontend operations on every build.
+The staffing API is schema-first GraphQL at **POST `/graphql`**, shared by browser clients and agents. The authoritative SDL is [schema.graphqls](https://github.com/RallyBoro/RallyBoro/blob/main/src/main/resources/graphql/schema.graphqls); named typed frontend operations are in [operations.graphql](https://github.com/RallyBoro/RallyBoro/blob/main/frontend/src/operations.graphql). Maven regenerates operation types and validates frontend operations on every build.
 
 ## Authentication
 

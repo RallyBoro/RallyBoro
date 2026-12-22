@@ -130,7 +130,7 @@ The current pilot's random credentials remain in `/home/jeremy/.config/rallyboro
 
 ### Optional OIDC
 
-Google OIDC remains wired for externally enrolled identities, but no provider is required for local accounts. Supply standard Spring client ID/secret/redirect configuration externally; in this deployment the Google callback is `https://whites.buru-pride.ts.net:8443/login/oauth2/code/google`. Enroll the exact `issuer|subject` using `username.oidc-identity` in an external pilot import file. Mappings live separately from `app_user`. An OIDC identity alone grants no membership, and names/email matches never link accounts automatically. Self-service linking of local accounts to additional providers is future work, not implemented by this compatibility import. Actual provider setup/verification remains [issue #19](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/19).
+Google OIDC remains wired for externally enrolled identities, but no provider is required for local accounts. Supply standard Spring client ID/secret/redirect configuration externally; in this deployment the Google callback is `https://whites.buru-pride.ts.net:8443/login/oauth2/code/google`. Enroll the exact `issuer|subject` using `username.oidc-identity` in an external pilot import file. Mappings live separately from `app_user`. An OIDC identity alone grants no membership, and names/email matches never link accounts automatically. Self-service linking of local accounts to additional providers is future work, not implemented by this compatibility import. Actual provider setup/verification remains [issue #19](https://github.com/RallyBoro/RallyBoro/issues/19).
 
 ## Frontend and browser verification
 

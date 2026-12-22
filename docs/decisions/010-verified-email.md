@@ -16,4 +16,4 @@ V10 adds nullable fields. Account email is encrypted with AES-GCM, bound to the 
 
 Short-lived codes, links and selection tickets are stored by digest in bounded, process-local caches. Verification codes are scoped by purpose and address. A credential change invalidates outstanding reset links when checked under the credential lock. A guest ticket is checked against the previous session under the guest lock. Mail is queued after commit. A restart drops pending work and users can request another message. These tradeoffs assume a single application instance.
 
-See [API operations](../api.md) and [guest recovery issue #27](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/27).
+See [API operations](../api.md) and [guest recovery issue #27](https://github.com/RallyBoro/RallyBoro/issues/27).

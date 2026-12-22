@@ -24,7 +24,7 @@ The Maven build installs pinned Node tooling locally, uses `npm ci`, validates G
 
 ## Planning space
 
-Read the [published planning site](https://whitesborobandboosters.github.io/RallyBoro/) for the roadmap and design documents. Use the linked GitHub issues for discussion, dependencies, and progress. Each published page links to its Markdown source for editing and history. Changes on `main` automatically republish the site.
+Read the [published planning site](https://rallyboro.github.io/RallyBoro/) for the roadmap and design documents. Use the linked GitHub issues for discussion, dependencies, and progress. Each published page links to its Markdown source for editing and history. Changes on `main` automatically republish the site.
 
 GitHub Pages builds the Markdown with Jekyll from the root of `main`, using `_config.yml` and `_layouts/planning.html`. Edit the existing roadmap/design files directly; YAML front matter makes each document a published page. Conversation archives and local artifacts are excluded from publishing.
 

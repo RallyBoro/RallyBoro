@@ -1,6 +1,6 @@
 # Guest signup and private return links
 
-December 7, 2026. The user selected a private return link/key for the first guest flow. When an email provider is configured, guest access/recovery must switch to an email-based flow. Email-transition work is tracked in [#27](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/27). No provider is currently selected/configured; email delivery, verified/encrypted addresses, and migration of existing guest credentials must be implemented before that mode is enabled. This slice collects no phone/email and adds no provider configuration.
+December 7, 2026. The user selected a private return link/key for the first guest flow. When an email provider is configured, guest access/recovery must switch to an email-based flow. Email-transition work is tracked in [#27](https://github.com/RallyBoro/RallyBoro/issues/27). No provider is currently selected/configured; email delivery, verified/encrypted addresses, and migration of existing guest credentials must be implemented before that mode is enabled. This slice collects no phone/email and adds no provider configuration.
 
 ## Delivery boundary
 

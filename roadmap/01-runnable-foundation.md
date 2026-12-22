@@ -33,14 +33,14 @@ No event-management feature is required yet. Keep this phase short and proceed t
 
 ## Implementation issues
 
-Track current progress in [initiative #1](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/1).
+Track current progress in [initiative #1](https://github.com/RallyBoro/RallyBoro/issues/1).
 
-- [#3: docs: decide prototype persistence, frontend, identity, and hosting](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/3)
-- [#4: feat: add runnable Spring Boot application and responsive shell](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/4)
-- [#5: feat: add persistent storage and versioned migrations](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/5)
-- [#6: build: package and deploy the prototype through Tailscale](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/6)
-- [#7: ci: verify application builds and document recovery](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/7)
-- [#8: docs: verify runnable foundation and establish API conventions](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/8)
+- [#3: docs: decide prototype persistence, frontend, identity, and hosting](https://github.com/RallyBoro/RallyBoro/issues/3)
+- [#4: feat: add runnable Spring Boot application and responsive shell](https://github.com/RallyBoro/RallyBoro/issues/4)
+- [#5: feat: add persistent storage and versioned migrations](https://github.com/RallyBoro/RallyBoro/issues/5)
+- [#6: build: package and deploy the prototype through Tailscale](https://github.com/RallyBoro/RallyBoro/issues/6)
+- [#7: ci: verify application builds and document recovery](https://github.com/RallyBoro/RallyBoro/issues/7)
+- [#8: docs: verify runnable foundation and establish API conventions](https://github.com/RallyBoro/RallyBoro/issues/8)
 
 ## Implementation evidence
 

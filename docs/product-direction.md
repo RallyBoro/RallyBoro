@@ -4,7 +4,7 @@ title: "Product direction and working thoughts"
 
 # Product direction and working thoughts
 
-Named RallyBoro on 2026-11-20, to be hosted in the WhitesboroBandBoosters GitHub organization. EventManager is the earlier working name retained in historical notes.
+The project was named RallyBoro on 2026-11-20 and is hosted in the RallyBoro GitHub organization. EventManager is the earlier working name retained in historical notes.
 
 Recorded 2026-11-07 from the user's stream-of-consciousness notes. These capture intent for further design; they are not a finalized MVP specification or authorization to implement every feature.
 
@@ -82,6 +82,6 @@ The earlier React/TypeScript PWA and Cloudflare proposal is historical technical
 
 ## December 7 guest and contribution follow-ups
 
-Guest participation now uses explicitly guest-enabled invitations and saved private return links when no email provider is configured; see [decision 008](decisions/008-guest-return-links.md). The user requires an email-based guest flow once a provider is configured; [#27](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/27) tracks that work without selecting a provider or general notification channel. Identity is not inferred from names or unverified contact matches.
+Guest participation now uses explicitly guest-enabled invitations and saved private return links when no email provider is configured; see [decision 008](decisions/008-guest-return-links.md). The user requires an email-based guest flow once a provider is configured; [#27](https://github.com/RallyBoro/RallyBoro/issues/27) tracks that work without selecting a provider or general notification channel. Identity is not inferred from names or unverified contact matches.
 
-The user also requested an event module for people to sign up to provide supplies or donations. [#26](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/26) records request/quantity commitments, changes/cancellations, organizer fulfillment views, access/privacy, and open in-kind versus monetary scope. It is backlog work, not part of guest signup and not a payment-processor selection.
+The user also requested an event module for people to sign up to provide supplies or donations. [#26](https://github.com/RallyBoro/RallyBoro/issues/26) records request/quantity commitments, changes/cancellations, organizer fulfillment views, access/privacy, and open in-kind versus monetary scope. It is backlog work, not part of guest signup and not a payment-processor selection.

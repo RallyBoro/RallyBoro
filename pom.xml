@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>org.whitesborobandboosters</groupId>
+    <groupId>io.github.rallyboro</groupId>
     <artifactId>rallyboro</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>RallyBoro</name>

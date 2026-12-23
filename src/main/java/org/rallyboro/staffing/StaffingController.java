@@ -35,8 +35,11 @@ public class StaffingController {
       @Argument UUID organizationId,
       @Argument int first,
       @Argument int offset,
-      @Argument Boolean past) {
-    return service.events(access.actor(principal), organizationId, first, offset, past);
+      @Argument Boolean past,
+      @Argument boolean groupSeries,
+      @Argument UUID seriesId) {
+    return service.events(
+        access.actor(principal), organizationId, first, offset, past, groupSeries, seriesId);
   }
 
   @QueryMapping
@@ -79,6 +82,15 @@ public class StaffingController {
   @MutationMapping
   public EventData saveEvent(Principal principal, @Argument EventInput input) {
     return service.saveEvent(access.actor(principal), input);
+  }
+
+  @MutationMapping
+  public List<EventData> addEventDates(
+      Principal principal,
+      @Argument UUID sourceId,
+      @Argument int revision,
+      @Argument List<String> dates) {
+    return service.addEventDates(access.actor(principal), sourceId, revision, dates);
   }
 
   @MutationMapping

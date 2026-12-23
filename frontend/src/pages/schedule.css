@@ -275,3 +275,7 @@
     width: 100%;
   }
 }
+.schedule-actions .series-panel { order: 10; }
+.series-panel form { display: grid; gap: 1rem; }
+.series-panel .action-row { align-items: end; }
+.series-panel input { max-width: 100%; }

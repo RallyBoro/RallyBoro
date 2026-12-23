@@ -21,6 +21,17 @@ public class EventEntity {
   @Column(name = "organization_id")
   private UUID organizationId;
 
+  @Column(name = "series_id")
+  private UUID seriesId;
+
+  public UUID getSeriesId() {
+    return seriesId;
+  }
+
+  public void setSeriesId(UUID id) {
+    seriesId = id;
+  }
+
   @Column(name = "title", length = 120)
   private String title;
 

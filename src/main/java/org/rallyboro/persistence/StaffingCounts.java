@@ -1,10 +1,13 @@
 package org.rallyboro.persistence;
 
 import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -13,6 +16,42 @@ public class StaffingCounts {
 
   public StaffingCounts(EntityManager entities) {
     this.entities = entities;
+  }
+
+  public record SeriesRow(UUID id, LocalDate date, int dates) {}
+
+  public record SeriesPage(List<SeriesRow> rows, int total) {}
+
+  // Apply exactly the same entitlement and period filters before grouping and counting.
+  public SeriesPage seriesPage(Specification<EventEntity> visible, Pageable page, boolean past) {
+    var cb = entities.getCriteriaBuilder();
+    var count = cb.createQuery(Long.class);
+    var all = count.from(EventEntity.class);
+    count
+        .select(cb.countDistinct(all.get(EventEntity_.seriesId)))
+        .where(visible.toPredicate(all, count, cb));
+    int total = Math.toIntExact(entities.createQuery(count).getSingleResult());
+    var query = cb.createTupleQuery();
+    var event = query.from(EventEntity.class);
+    var series = event.get(EventEntity_.seriesId);
+    var date = event.get(EventEntity_.eventDate);
+    var first = past ? cb.greatest(date) : cb.least(date);
+    var dates = cb.count(event);
+    query
+        .select(cb.tuple(series, first, dates))
+        .where(visible.toPredicate(event, query, cb))
+        .groupBy(series)
+        .orderBy(past ? cb.desc(first) : cb.asc(first), cb.asc(series));
+    return new SeriesPage(
+        entities
+            .createQuery(query)
+            .setFirstResult(Math.toIntExact(page.getOffset()))
+            .setMaxResults(page.getPageSize())
+            .getResultList()
+            .stream()
+            .map(r -> new SeriesRow(r.get(series), r.get(first), Math.toIntExact(r.get(dates))))
+            .toList(),
+        total);
   }
 
   public Map<UUID, Integer> eventGrants(UUID organization, List<UUID> users) {

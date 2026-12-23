@@ -78,25 +78,13 @@ The earlier $1-private/free-public proposal belongs to a potential hosted offeri
 
 ## Event templates, series, and individual events
 
-Added 2026-11-08. These concepts must remain distinct:
+Every dated event belongs to one series. A single Winter Concert and a season of Football Game Concessions appear side by side. Within an organization or the invited list, only dates visible to the viewer in the selected period count. A single date opens the schedule directly. Multiple dates open a date picker. Public search remains date-based.
 
-- **Event template:** a reusable blueprint for initial event content and staffing structure. It is not itself a dated signup opportunity.
-- **Event series:** a grouping of related individual events. Organizers must be able to add further events to an existing series. Automatic recurrence generation is not yet a requirement.
-- **Individual event / occurrence:** one dated event within a series, with its own shifts, capacities, registrations, and settings. Each starts from the initial template or first event. Organizers can adjust it independently, including adding/removing shifts or changing staffing needs.
+Organization organizers can open any schedule and choose **Add dates**. The series takes its name from that event when first extended. Each new date copies the selected event's current details, jobs, capacities and local shift times, including overnight offsets. Each copy starts hidden and unlisted with signup closed. Publishing, staffing, invitations, access grants and signups are independent per date. Changes never propagate to other dates.
 
-New events in a series are **hidden by default and do not allow signups**. Visibility and signup availability are separate concerns; creating an occurrence must not implicitly publish it or open registration. Exact publication controls and the meaning of hidden for direct-link access remain to be designed.
+An organizer can add 1–12 dates at once, with one event per local date in a series. A duplicate date, ambiguous or missing local time at a clock change, or invalid duration rejects the whole batch. Organizers can use another date as their source for the next batch.
 
-Keep the previously established snapshot principle: editing a template must not silently change an existing event. An occurrence's adjustments must not silently alter sibling occurrences. The baseline/version used when adding later occurrences, and any explicit way to promote an occurrence's improvements back to that baseline, remain open. Do not assume edits to the first event retroactively propagate.
-
-Remaining series questions:
-
-- Does the series capture a fixed snapshot of its initial template/first event, or may organizers explicitly update the baseline for future additions?
-- How are new event dates and shift times supplied? Is manual addition sufficient initially, and how should timezone/daylight-saving changes be handled?
-- Who can add occurrences, make them visible, and open signups? Should any controls apply to multiple occurrences at once?
-- Does hidden mean unlisted but link-accessible, or inaccessible to volunteers until publication? How does it relate to private-event access, independent of payment?
-- Is signup for each occurrence independent, or should a future volunteer be able to claim several occurrences at once?
-- If a deployment enables credits, what event action consumes them and does the rule apply per occurrence or per series?
-- May multiple occurrences be visible/open simultaneously, including overlapping dates?
+Standalone reusable templates, automatic recurrence, bulk signup and optional credit rules remain future work.
 
 ## Architectural seams to preserve
 

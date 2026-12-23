@@ -27,7 +27,7 @@ Under **Account → API keys & integrations**, create a named key. Use `Authoriz
 | Scoped event access | `eventManagers`, `setEventManager`, `organizationAudit` (organization manager browser session) |
 | Public discovery | `publicEvents`, `publicEvent`, `appInfo` (no account required) |
 | Own identity | `viewer` (own identity and memberships) |
-| Events | `events`, `event`, `saveEvent` |
+| Events | `events`, `event`, `saveEvent`, `addEventDates` |
 | Staffing structure | `saveJob`, `saveShift` |
 | Participation | `signupGuidance`, `signup`, `myRegistrations`, `cancelRegistration`, `invitedEvents` |
 | Guest participation | `guestInvitation`, `beginGuestParticipation`, `guestPortal`, `guestSignup`, `guestCancel` (event-scoped guest capabilities; no account login) |
@@ -62,6 +62,12 @@ Events and list operations use `first` and `offset` (maximum first 100, offset 1
 `signupGuidance(eventId: ID!)` returns each shift's ID, the caller's current confirmed registration ID (if any), and a time-conflict flag based on the caller's confirmed bookings across events. It applies the same visibility and token organization boundaries as `event`; it exposes no other participant's identity or registration details. The result is bounded by the event's staffing limits and does not depend on a page of registration history. Cancelled bookings do not cause conflicts, and adjacent shifts are allowed. Guidance is a snapshot: refresh to see changes made elsewhere, and always handle authoritative signup rejection if availability or commitments change.
 
 Write inputs have bounded strings and validated date/time, visibility, revision, and capacity fields. The UI uses event-zone local times; API shift inputs are ISO instants. Signup/assignment require a fresh UUID `requestId` for a new intent; retry the same ID after an uncertain response. Reusing it for another action fails. Cancellation/removal are idempotent. Metadata edits need the current event `revision`; a stale edit must reload before retrying. Creation is not automatically retried. Business checks are transactional, not guaranteed by GraphQL's field execution order.
+
+## Event series
+
+Every `saveEvent` creation starts a new series. Read `Event.seriesId` on each dated event. With `groupSeries: true`, `events` and `invitedEvents` count and page series after access and period filtering. Match each representative in `items` to `series { id title dates }` by ID. Open the event directly for one visible date. For multiple dates, repeat the query with `seriesId` and grouping off to list the individual schedules. The default remains one result per event.
+
+`addEventDates(sourceId, revision, dates)` requires organization organizer access via a browser or writable organization key. Check `Event.canAddDates`. Pass 1–12 distinct ISO dates and the source event revision. Each new date copies the selected schedule and capacities at local wall times with fresh IDs, hidden visibility and closed signup. A conflicting date or invalid clock transition rejects the batch. No bookings, sharing links or event grants are copied.
 
 ## Errors and limits
 

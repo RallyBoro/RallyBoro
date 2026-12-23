@@ -143,9 +143,15 @@ class AccountsAndOrganizationsTest {
   }
 
   private Person person() throws Exception {
+    var person = registeredPerson();
+    return new Person(
+        person.username(), person.id(), person.recoveryKey(), login(person.username(), PASSWORD));
+  }
+
+  private Person registeredPerson() {
     String name = "user_" + UUID.randomUUID().toString().replace("-", "");
     var created = accounts.register(name, "Synthetic member", PASSWORD, "direct-tests");
-    return new Person(name, created.id(), created.recoveryKey(), login(name, PASSWORD));
+    return new Person(name, created.id(), created.recoveryKey(), null);
   }
 
   private UUID organization(Person person) {
@@ -977,7 +983,7 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void createAgentToken_SessionResolvedBeforePasswordReset_RejectsStaleIssuance() throws Exception {
-    var person = person();
+    var person = registeredPerson();
     var org = organization(person);
     var prior = new Actor(person.id(), null, false, true, 0);
     var token = tokens.create(prior, org, "Before recovery", true);
@@ -993,7 +999,7 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void createAgentToken_ConcurrentFinalSlot_EnforcesQuotaAcrossOrganizations() throws Exception {
-    var person = person();
+    var person = registeredPerson();
     var org = organization(person);
     var other = organization(person);
     for (int i = 0; i < 9; i++) tokens.create(person.actor(), org, "Test", false);
@@ -1007,7 +1013,7 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void list_OlderActiveTokenWithRevokedHistory_RemainsVisibleAndRevocable() throws Exception {
-    var person = person();
+    var person = registeredPerson();
     var org = organization(person);
     var active = tokens.create(person.actor(), org, "Same name", false);
     db.update(
@@ -1028,8 +1034,8 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void createAgentToken_ConcurrentRemovalAndRejoin_DoesNotReactivateToken() throws Exception {
-    var owner = person();
-    var member = person();
+    var owner = registeredPerson();
+    var member = registeredPerson();
     var org = organization(owner);
     organizations.accept(
         member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
@@ -1045,8 +1051,8 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void members_OrganizationManagementImplied_ShowsIndependentGrants() throws Exception {
-    var owner = person();
-    var member = person();
+    var owner = registeredPerson();
+    var member = registeredPerson();
     var org = organization(owner);
     var id = event(owner, org, "Example");
     organizations.accept(
@@ -1069,7 +1075,7 @@ class AccountsAndOrganizationsTest {
 
   @Test
   void createPersonalToken_OrganizerOwner_OnlyVolunteerOperationsAllowed() throws Exception {
-    var owner = person();
+    var owner = registeredPerson();
     var read = tokens.create(owner.actor(), null, "Planner", false, 30);
     assertThat(read.details().organizationId()).isNull();
     assertThatThrownBy(() -> tokens.create(owner.actor(), null, "Too long", false, 365))
@@ -1096,5 +1102,100 @@ class AccountsAndOrganizationsTest {
     staffing.cancel(actor, booking.id(), false);
     tokens.revoke(owner.actor(), write.details().id());
     assertThat(tokens.authenticate(write.token())).isNull();
+  }
+
+  @Test
+  void addEventDates_OrganizerKey_CopiesStructureAndGroupsOnlyVisibleDates() throws Exception {
+    var owner = registeredPerson();
+    var invited = registeredPerson();
+    var org = organization(owner);
+    var id = privateEvent(owner, org, "Concessions", 4);
+    var original = staffing.event(owner.actor(), id);
+    var date = LocalDate.parse(original.eventDate());
+    var days = List.of(date.plusDays(7).toString(), date.plusDays(14).toString());
+    var organizer = tokens.authenticate(tokens.create(owner.actor(), org, "Planner", true).token());
+    var personal =
+        tokens.authenticate(tokens.create(owner.actor(), null, "Volunteer", true).token());
+    assertThatThrownBy(() -> staffing.addEventDates(personal, id, original.revision(), days))
+        .isInstanceOf(DomainException.class);
+    staffing.signup(owner.actor(), firstShift(owner, id), owner.id(), UUID.randomUUID(), false);
+    eventInvitations.accept(invited.actor(), eventInvitations.create(owner.actor(), id).token());
+    var copies = staffing.addEventDates(organizer, id, original.revision(), days);
+    assertThat(copies)
+        .hasSize(2)
+        .allSatisfy(
+            copy -> {
+              assertThat(copy.seriesId()).isEqualTo(original.seriesId());
+              assertThat(copy.visibility()).isEqualTo("HIDDEN");
+              assertThat(copy.signupOpen()).isFalse();
+              assertThat(copy.discoverable()).isFalse();
+              var shift = copy.jobs().getFirst().shifts().getFirst();
+              assertThat(shift.startsAt()).isEqualTo(copy.eventDate() + "T09:00:00Z");
+              assertThat(shift.capacity()).isEqualTo(4);
+              assertThat(shift.filled()).isZero();
+            });
+    event(owner, org, "Winter Concert");
+    var groups = staffing.events(organizer, org, 1, 0, false, true, null);
+    assertThat(groups.total()).isEqualTo(2);
+    assertThat(groups.items()).hasSize(1);
+    assertThat(
+            staffing
+                .events(organizer, org, 12, 0, false, true, original.seriesId())
+                .series()
+                .getFirst()
+                .dates())
+        .isEqualTo(3);
+    assertThat(staffing.events(personal, org, 12, 0, false, true, null).series().getFirst().dates())
+        .isOne();
+    assertThat(
+            staffing
+                .invitedEvents(invited.actor(), 12, 0, false, true, null)
+                .series()
+                .getFirst()
+                .dates())
+        .isOne();
+    assertThatThrownBy(() -> staffing.addEventDates(organizer, id, original.revision(), days))
+        .isInstanceOf(DomainException.class);
+    assertThat(staffing.events(organizer, org, 12, 0, false, false, original.seriesId()).total())
+        .isEqualTo(3);
+  }
+
+  @Test
+  void addEventDates_DaylightSavingChange_KeepsWallTimesAndRejectsClockGaps() throws Exception {
+    var owner = registeredPerson();
+    var org = organization(owner);
+    var event =
+        staffing.saveEvent(
+            owner.actor(),
+            new EventInput(
+                null,
+                org,
+                "Market",
+                "",
+                "",
+                "2030-03-03",
+                "America/Chicago",
+                "HIDDEN",
+                false,
+                null));
+    var job = staffing.saveJob(owner.actor(), new JobInput(null, event.id(), "Setup", "", ""));
+    staffing.saveShift(
+        owner.actor(),
+        new ShiftInput(null, job.id(), "2030-03-03T08:30:00Z", "2030-03-03T09:30:00Z", 1));
+    assertThatThrownBy(
+            () ->
+                staffing.addEventDates(
+                    owner.actor(),
+                    event.id(),
+                    event.revision(),
+                    List.of("2030-03-04", "2030-03-10")))
+        .isInstanceOf(DomainException.class);
+    assertThat(staffing.events(owner.actor(), org, 12, 0).total()).isOne();
+    var copy =
+        staffing
+            .addEventDates(owner.actor(), event.id(), event.revision(), List.of("2030-03-17"))
+            .getFirst();
+    assertThat(copy.jobs().getFirst().shifts().getFirst().startsAt())
+        .isEqualTo("2030-03-17T07:30:00Z");
   }
 }

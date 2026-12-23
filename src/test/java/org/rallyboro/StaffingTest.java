@@ -96,6 +96,7 @@ class StaffingTest {
     db.update("DELETE FROM shift");
     db.update("DELETE FROM job");
     db.update("DELETE FROM event");
+    db.update("DELETE FROM event_series");
     db.update("DELETE FROM agent_token");
     db.update(
         "INSERT INTO organization(id,name) VALUES (?,'Second organization') ON CONFLICT DO NOTHING",
@@ -260,9 +261,11 @@ class StaffingTest {
     UUID upcoming = eventForShift(fixture(2, 9)), hidden = eventForShift(fixture(2, 10));
     db.update("UPDATE event SET visibility='HIDDEN', signup_open=false WHERE id=?", hidden);
     db.update(
-        "INSERT INTO event(id,organization_id,title,event_date,timezone,visibility)"
-            + " SELECT gen_random_uuid(), ?, 'Older event', DATE '2020-01-01' - day, 'UTC', 'PRIVATE'"
-            + " FROM generate_series(1,12) day",
+        "WITH series AS (INSERT INTO event_series(id,organization_id) SELECT gen_random_uuid(), ?"
+            + " FROM generate_series(1,12) RETURNING id,organization_id) INSERT INTO"
+            + " event(series_id,id,organization_id,title,event_date,timezone,visibility) SELECT"
+            + " id,gen_random_uuid(),organization_id,'Older event', DATE '2020-01-01' -"
+            + " row_number() over()::int, 'UTC','PRIVATE' FROM series",
         ORG);
     db.update("INSERT INTO event_attendee(event_id,user_id) SELECT id, ? FROM event", VOL);
     var result =
@@ -381,7 +384,13 @@ class StaffingTest {
         .contains("NOT_FOUND");
     assertThatThrownBy(() -> service.signupGuidance(new Actor(OWNER, ORG2, true, false), event))
         .isInstanceOf(DomainException.class);
-    db.update("UPDATE event SET visibility='PRIVATE',organization_id=? WHERE id=?", ORG2, event);
+    UUID series = UUID.randomUUID();
+    db.update("INSERT INTO event_series(id,organization_id) VALUES (?,?)", series, ORG2);
+    db.update(
+        "UPDATE event SET visibility='PRIVATE',organization_id=?,series_id=? WHERE id=?",
+        ORG2,
+        series,
+        event);
     assertThat(gql(volunteer, guidance(event), Map.of()).toString()).contains("FORBIDDEN");
   }
 

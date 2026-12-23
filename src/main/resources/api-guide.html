@@ -31,7 +31,8 @@ Authorization: Bearer &lt;key&gt;
 }</pre>
 <h2>Choose the right scope</h2>
 <p><strong>Personal</strong> keys cover your volunteer activity across organizations. Write access lets you book and cancel your own shifts.</p>
-<p><strong>Organization</strong> keys work in one organization within your current permissions. With write access, organizers can create events and individual event managers can edit assigned events. Templates and series are not available.</p>
+<p><strong>Organization</strong> keys work in one organization within your current permissions. With write access, organizers can create events and individual event managers can edit assigned events. Organizers can also use <code>addEventDates</code> to copy a schedule to up to 12 new dates. These start hidden with signup closed. Standalone templates are not available.</p>
+<p>Use <code>groupSeries: true</code> with <code>events</code> or <code>invitedEvents</code> to page by series. Use <code>seriesId</code> without grouping to list individual dates. Only visible dates count.</p>
 <p>Browser sessions manage keys, invitations and accounts. Use <code>first</code> and <code>offset</code> on paged lists. The schema includes defaults, input types and allowed enum values.</p>
 <h2 id="queries">Queries</h2>
 {{queries}}

@@ -9,16 +9,16 @@ type Query {
   publicEvents(input: PublicSearchInput!, first: Int! = 12, offset: Int! = 0): PublicEventPage!
   "Public link detail, including unlisted public events. Never contains participant identities."
   publicEvent(id: ID!): PublicEvent!
-  "Set past to false for upcoming and ongoing events or true for ended events. Omit for all."
-  events(organizationId: ID!, first: Int! = 25, offset: Int! = 0, past: Boolean): EventPage!
+  "Set past to false for upcoming and ongoing events or true for ended events. Omit for all. Use groupSeries to page by series and seriesId to list its visible dates."
+  events(organizationId: ID!, first: Int! = 25, offset: Int! = 0, past: Boolean, groupSeries: Boolean! = false, seriesId: ID): EventPage!
   "Read a permitted event and its current schedule. Check canManage and canParticipate before acting."
   event(id: ID!): Event!
   "Guest access only. Do not send an API key."
   guestInvitation(token: String!): EventInvitation!
   "Guest access only. Do not send an API key."
   guestPortal(returnKey: String!, first: Int! = 25, offset: Int! = 0): GuestPortal!
-  "Uses the same past filter as events, restricted to accepted event invitations."
-  invitedEvents(first: Int! = 12, offset: Int! = 0, past: Boolean): EventPage!
+  "Uses the same date and series filters as events, restricted to accepted event invitations."
+  invitedEvents(first: Int! = 12, offset: Int! = 0, past: Boolean, groupSeries: Boolean! = false, seriesId: ID): EventPage!
   "Browser session only. API keys cannot perform this operation."
   eventInvitation(token: String!): EventInvitation!
   "Browser session only. API keys cannot perform this operation."
@@ -103,6 +103,8 @@ type Mutation {
   removeEventAttendee(eventId: ID!, userId: ID!): Boolean!
   "Organization write key or browser. Omit id to create as an organizer. Edits require management rights and the current revision."
   saveEvent(input: EventInput!): Event!
+  "Organizers with write permission only. Copy a source schedule to up to 12 distinct dates (YYYY-MM-DD) as closed drafts."
+  addEventDates(sourceId: ID!, revision: Int!, dates: [String!]!): [Event!]!
   "Event managers with write access. Supply the current revision when editing."
   saveJob(input: JobInput!): Job!
   "Event managers with write access. Supply UTC instants and the current revision when editing."
@@ -128,8 +130,11 @@ type Membership { reference: String!, organizationId: ID!, organizationName: Str
 enum Role { ORGANIZER VOLUNTEER }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
 enum RegistrationStatus { CONFIRMED CANCELLED }
-type EventPage { items: [Event!]!, total: Int! }
+type SeriesSummary { id: ID!, title: String!, dates: Int! }
+"With groupSeries, each item represents its next or latest visible date. Counts include only authorized dates in the selected period."
+type EventPage { items: [Event!]!, total: Int!, series: [SeriesSummary!]! }
 type Event {
+  seriesId: ID!, canAddDates: Boolean!,
   reference: String!,
   id: ID!, organizationId: ID!, organizationName: String!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
   visibility: Visibility!, signupOpen: Boolean!, revision: Int!, canManage: Boolean!, canParticipate: Boolean!, latitude: Float, longitude: Float, discoverable: Boolean!, jobs: [Job!]!

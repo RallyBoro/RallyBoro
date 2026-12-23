@@ -17,7 +17,7 @@ import {
 } from "../ui";
 import * as G from "../generated";
 
-export function useListing(size: number) {
+export function useListing(size: number, seriesId?: string | null) {
   const [query, setQuery] = useSearchParams();
   const past = query.get("view") === "past";
   const page = Number(query.get("page"));
@@ -27,6 +27,7 @@ export function useListing(size: number) {
       : 0;
   function change(history: boolean, start = 0) {
     const params = new URLSearchParams();
+    if (seriesId) params.set("series", seriesId);
     if (history) params.set("view", "past");
     if (start) params.set("page", String(start / size + 1));
     setQuery(params);
@@ -65,43 +66,54 @@ function NextShift({ now }: { now: number }) {
 }
 
 export function EventList({ invited = false }: { invited?: boolean }) {
-  const { past, offset, change } = useListing(12);
+  const [query] = useSearchParams();
+  const seriesId = query.get("series");
+  const { past, offset, change } = useListing(12, seriesId);
+  const options = { offset, past, seriesId, group: !seriesId };
   const organization = useContext(Session)?.organization;
   const now = useNow();
   const location = useLocation();
   const load = useLoad(
     async () =>
       invited
-        ? (await client.request(G.InvitedEventsDocument, { offset, past }))
-            .invitedEvents
+        ? (await client.request(G.InvitedEventsDocument, options)).invitedEvents
         : (
             await client.request(G.EventsDocument, {
               organizationId: organization!.organizationId,
-              offset,
-              past,
+              ...options,
             })
           ).events,
-    [organization?.organizationId, offset, past, invited],
+    [organization?.organizationId, offset, past, invited, seriesId],
   );
   const organizer = !invited && organization?.canOrganize;
   return (
     <>
+      {seriesId && (
+        <Link
+          className="back"
+          to={location.pathname + (past ? "?view=past" : "")}
+        >
+          ← All {invited ? "invited events" : "events"}
+        </Link>
+      )}
       <div className="page-heading">
         <h1>
-          {invited
-            ? "Invited events"
-            : organizer
-              ? "Your events"
-              : "Find your next shift"}
+          {seriesId
+            ? "Series dates"
+            : invited
+              ? "Invited events"
+              : organizer
+                ? "Your events"
+                : "Find your next shift"}
         </h1>
-        {organizer && (
+        {organizer && !seriesId && (
           <Link className="button primary" to="/events/new">
             <Plus size={18} />
             Create event
           </Link>
         )}
       </div>
-      {!past && !offset && <NextShift now={now} />}
+      {!seriesId && !past && !offset && <NextShift now={now} />}
       <div className="list-tools">
         <div className="tabs" role="group" aria-label="Show events">
           <button aria-pressed={!past} onClick={() => change(false)}>
@@ -112,7 +124,9 @@ export function EventList({ invited = false }: { invited?: boolean }) {
           </button>
         </div>
         {load.data && (
-          <span className="small muted">{count(load.data.total, "event")}</span>
+          <span className="small muted">
+            {count(load.data.total, seriesId ? "date" : "event")}
+          </span>
         )}
       </div>
       {load.loading ? (
@@ -134,7 +148,9 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                         : "No upcoming events"
                 }
               >
-                {past ? (
+                {seriesId ? (
+                  "Try the other date range or return to all events."
+                ) : past ? (
                   <button onClick={() => change(false)}>
                     View upcoming events
                   </button>
@@ -149,6 +165,16 @@ export function EventList({ invited = false }: { invited?: boolean }) {
             ) : (
               <div className="event-list">
                 {load.data.items.map((event) => {
+                  const group = load.data?.series?.find(
+                    (s) => s.id === event.seriesId,
+                  );
+                  const multiple = group && group.dates > 1;
+                  const title = multiple ? group.title : event.title;
+                  const seriesUrl =
+                    location.pathname +
+                    "?series=" +
+                    event.seriesId +
+                    (past ? "&view=past" : "");
                   const { open, openings, active, shifts } = availability(
                     event,
                     now,
@@ -176,20 +202,32 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                       </time>
                       <div className="event-summary">
                         <div className="event-kicker">
-                          <span>{dateLabel(event.eventDate)}</span>
+                          {multiple && (
+                            <span className="badge">{group.dates} dates</span>
+                          )}
+                          <span>
+                            {multiple ? (past ? "Last · " : "Next · ") : ""}
+                            {dateLabel(event.eventDate)}
+                          </span>
                           <Badge event={event} now={now} />
                         </div>
                         <h2>
                           <Link
-                            to={"/events/" + event.id}
+                            to={multiple ? seriesUrl : "/events/" + event.id}
                             state={{
                               from: location.pathname + location.search,
                             }}
-                            aria-label={"View event · " + event.title}
+                            aria-label={
+                              (multiple ? "View dates · " : "View event · ") +
+                              title
+                            }
                           >
-                            {event.title}
+                            {title}
                           </Link>
                         </h2>
+                        {multiple && title !== event.title && (
+                          <p>{event.title}</p>
+                        )}
                         {invited && <p>{event.organizationName}</p>}
                         <p>
                           <MapPin />
@@ -209,7 +247,9 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                         )}
                       </div>
                       <div className="event-capacity">
-                        {event.canManage && capacity > 0 ? (
+                        {multiple ? (
+                          <strong>View dates</strong>
+                        ) : event.canManage && capacity > 0 ? (
                           <>
                             <strong>
                               {filled} of {capacity} filled

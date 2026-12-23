@@ -212,3 +212,7 @@ Existing bookings are populated from the schedule at migration time and labeled 
 ## API keys
 
 V11 preserves existing organization keys. Signed-in users can create up to ten active keys across all scopes under **Account → API keys & integrations**. Keys default to seven days. Set `RALLYBORO_API_KEY_MAX_DAYS` between 7 and 365 (default 90) to limit which of 7, 30, 90 and 365 days can be selected for new keys. Lowering the maximum does not revoke existing keys.
+
+## Personal calendar subscriptions
+
+Serve the calendar path over HTTPS. Exclude `/calendar/*` paths from proxy, access and analytics logs because they contain private bearer credentials. Never cache those responses. The application stores only a token hash and returns HTTP 404 for unknown or revoked links. External calendar providers need network access to the deployment to subscribe. A one-time .ics download also works on a private network.

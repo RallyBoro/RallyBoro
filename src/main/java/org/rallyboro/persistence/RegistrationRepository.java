@@ -8,6 +8,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 
 public interface RegistrationRepository extends LockedRepository<RegistrationEntity, UUID> {
+  @EntityGraph(attributePaths = "shift.job.event")
+  List<RegistrationEntity>
+      findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
+          UUID user, String status, Instant now);
+
   boolean existsByParticipantUserIdAndShiftJobEventId(UUID user, UUID event);
 
   boolean existsByShiftJobEventIdAndStatus(UUID event, String status);

@@ -156,3 +156,11 @@ Use the same account or guest preview and acceptance operations described above.
 ## Deployment discovery
 
 On the application origin, start with `/.well-known/api-catalog` (RFC 9727) or follow the HTML `service-doc` and `service-desc` links to `/api/docs` and `/api/schema.graphql`. The HTML reference lists the running GraphQL operations. Download `/llms.txt` for a credential-free setup guide and supply your deployment origin separately. Query `appInfo` for deployment flags. Discovery grants no access to private data.
+
+## Personal calendars
+
+Under **My registrations → Calendar export & subscription**, download a one-time iCalendar file or subscribe for automatic refreshes. Each confirmed, unended shift has its own stable UID. Files include the booked job and UTC times, current event title and venue. No participant names, contact data, links or credentials are included.
+
+- Browser sessions can query `personalCalendar` for all upcoming bookings or pass `registrationId` for one. `guestCalendar(returnKey, registrationId)` is limited to a guest's own booking for that event. Both return iCalendar text. API keys cannot access either.
+- A browser session can call `subscribeCalendar` to obtain a secret once. The feed URL is `/calendar/{secret}.ics` on this deployment. Use `calendarSubscriptionId` to get the current non-secret ID. Pass this ID as `replaceId` when replacing a link, or as `id` to `revokeCalendar`. Only one link per account is active. Password changes and resets invalidate it.
+- The URL alone grants read access, including private event details. The calendar provider must be able to reach the HTTPS endpoint. Clients control refresh times, and revocation cannot erase previously saved entries.

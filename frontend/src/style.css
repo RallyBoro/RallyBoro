@@ -458,6 +458,19 @@ summary {
 .shift-row > div {
   min-width: 0;
 }
+.calendar-tools summary {
+  color: var(--brand);
+  font-weight: 700;
+}
+.calendar-tools[open] {
+  max-width: 52rem;
+}
+.calendar-tools h2 {
+  margin-top: 1.5rem;
+}
+.calendar-tools .action-row {
+  margin-top: 1rem;
+}
 .registration-card h2 {
   margin: 0.65rem 0 0.25rem;
 }

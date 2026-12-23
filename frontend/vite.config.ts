@@ -7,6 +7,7 @@ export default defineConfig({
       "/api/": "http://localhost:8080",
       "/.well-known/api-catalog": "http://localhost:8080",
       "/llms.txt": "http://localhost:8080",
+      "/calendar/": "http://localhost:8080",
       "/graphql": "http://localhost:8080",
       "/auth": "http://localhost:8080",
       "/oauth2": "http://localhost:8080",

@@ -75,6 +75,7 @@ public class SecurityConfig {
                 "/graphql",
                 "/actuator/health/**",
                 "/api/v1/status",
+                "/calendar/*.ics",
                 "/api/docs",
                 "/api/docs.css",
                 "/api/schema.graphql",

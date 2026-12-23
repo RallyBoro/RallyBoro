@@ -1,3 +1,4 @@
+import { CalendarDownload } from "./Calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -646,13 +647,16 @@ function GuestPortal({
                 <p>{range}</p>
               </div>
             </div>
-            <button
-              disabled={!!busy || load.refreshing}
-              aria-describedby={"booking-" + id}
-              onClick={() => cancel(id, job, range)}
-            >
-              {busy === id ? "Cancelling…" : "Cancel registration"}
-            </button>
+            <div className="action-row">
+              <CalendarDownload id={id} guestKey={returnKey} />
+              <button
+                disabled={!!busy || load.refreshing}
+                aria-describedby={"booking-" + id}
+                onClick={() => cancel(id, job, range)}
+              >
+                {busy === id ? "Cancelling…" : "Cancel registration"}
+              </button>
+            </div>
           </article>
         );
       })}

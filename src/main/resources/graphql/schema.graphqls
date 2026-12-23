@@ -1,6 +1,9 @@
 type Query {
+  "Public deployment features, API key lifetimes in days and password policy."
   appInfo: AppInfo!
+  "Browser session only. API keys cannot perform this operation."
   recoveryEmail: String
+  "Signed-in identity and memberships within the credential scope."
   viewer: Viewer!
   "Listed PUBLIC events in this deployment. Dates are inclusive; near searches sort by distance."
   publicEvents(input: PublicSearchInput!, first: Int! = 12, offset: Int! = 0): PublicEventPage!
@@ -8,63 +11,115 @@ type Query {
   publicEvent(id: ID!): PublicEvent!
   "Set past to false for upcoming and ongoing events or true for ended events. Omit for all."
   events(organizationId: ID!, first: Int! = 25, offset: Int! = 0, past: Boolean): EventPage!
+  "Read a permitted event and its current schedule. Check canManage and canParticipate before acting."
   event(id: ID!): Event!
+  "Guest access only. Do not send an API key."
   guestInvitation(token: String!): EventInvitation!
+  "Guest access only. Do not send an API key."
   guestPortal(returnKey: String!, first: Int! = 25, offset: Int! = 0): GuestPortal!
   "Uses the same past filter as events, restricted to accepted event invitations."
   invitedEvents(first: Int! = 12, offset: Int! = 0, past: Boolean): EventPage!
+  "Browser session only. API keys cannot perform this operation."
   eventInvitation(token: String!): EventInvitation!
+  "Browser session only. API keys cannot perform this operation."
   eventShareLink(eventId: ID!): EventInvitation
+  "Browser session only. API keys cannot perform this operation."
   eventInvitations(eventId: ID!, first: Int! = 25, offset: Int! = 0): [EventInvitation!]!
+  "Browser session only. API keys cannot perform this operation."
   eventAttendees(eventId: ID!, first: Int! = 25, offset: Int! = 0): [AssignmentCandidate!]!
+  "Event managers only. Eligible people for one event."
   assignmentCandidates(eventId: ID!, first: Int! = 100, offset: Int! = 0): [AssignmentCandidate!]!
+  "Check your registration and scheduling conflicts per shift. Recheck availability at signup."
   signupGuidance(eventId: ID!): [SignupGuidance!]!
   "Set past to false for active bookings in schedule order or true for cancelled and ended bookings. Omit for all in creation order, newest first."
   myRegistrations(first: Int! = 50, offset: Int! = 0, past: Boolean): [Registration!]!
+  "Event managers only. Read staffing and participant details for this event."
   coverage(eventId: ID!, first: Int! = 100, offset: Int! = 0): [Registration!]!
+  "Organization or event managers only. Requires an organization key or session."
   members(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Member!]!
+  "Browser session only. API keys cannot perform this operation."
   invitation(token: String!): Invitation!
+  "Browser session only. API keys cannot perform this operation."
   organizationInvitations(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Invitation!]!
+  "Browser session only. API keys cannot perform this operation."
   eventManagers(eventId: ID!, first: Int! = 50, offset: Int! = 0): [Member!]!
+  "Browser session only. API keys cannot perform this operation."
   organizationAudit(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [AccessAudit!]!
+  "Browser session only. Active API keys plus a page of expired or revoked keys. No secrets."
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  "Signed out only. Requires CSRF protection."
   registerAccount(username: String!, displayName: String!, password: String!, email: String, verificationCode: String): AccountCreated!
+  "Browser registration or account settings. Requires CSRF protection."
   requestEmailVerification(email: String!): Boolean!
+  "Browser session only. API keys cannot perform this operation."
   changeRecoveryEmail(currentPassword: String!, email: String!, verificationCode: String!): Boolean!
+  "Signed out only. Requires CSRF protection."
   requestPasswordReset(username: String!): Boolean!
+  "Signed out only. Requires CSRF protection."
   resetPassword(token: String!, newPassword: String!): String!
+  "Signed out only. Requires CSRF protection."
   recoverAccount(username: String!, recoveryKey: String!, newPassword: String!): String!
+  "Browser session only. API keys cannot perform this operation."
   rotateRecoveryKey(currentPassword: String!): String!
+  "Browser session only. API keys cannot perform this operation."
   changePassword(currentPassword: String!, newPassword: String!): Boolean!
+  "Browser session only. API keys cannot perform this operation."
   createOrganization(name: String!): Organization!
+  "Browser session only. API keys cannot perform this operation."
   createInvitation(organizationId: ID!, canManage: Boolean! = false, canOrganize: Boolean! = false, eventId: ID): InvitationGrant!
+  "Browser session only. API keys cannot perform this operation."
   acceptInvitation(token: String!): Organization!
+  "Browser session only. API keys cannot perform this operation."
   revokeInvitation(organizationId: ID!, id: ID!): Boolean!
+  "Browser session only. API keys cannot perform this operation."
   setMembershipPermissions(organizationId: ID!, userId: ID!, canManage: Boolean!, canOrganize: Boolean!): Boolean!
+  "Browser session only. API keys cannot perform this operation."
   removeMember(organizationId: ID!, userId: ID!): Boolean!
+  "Browser session only. API keys cannot perform this operation."
   setEventManager(eventId: ID!, userId: ID!, enabled: Boolean!): Boolean!
+  "Guest access only. Do not send an API key."
   beginGuestParticipation(token: String!, displayName: String!, returnKey: String!, email: String, verificationCode: String): Boolean!
+  "Guest access only. Do not send an API key."
   requestGuestCode(email: String!, invitation: String): Boolean!
+  "Guest access only. Do not send an API key."
   guestChoices(email: String!, verificationCode: String!): [GuestChoice!]!
+  "Guest access only. Do not send an API key."
   resumeGuest(ticket: String!, returnKey: String!): Boolean!
+  "Guest access only. Do not send an API key."
   guestSignup(returnKey: String!, shiftId: ID!, requestId: ID!): GuestRegistration!
+  "Guest access only. Do not send an API key."
   guestCancel(returnKey: String!, id: ID!): GuestRegistration!
+  "Browser session only. API keys cannot perform this operation."
   createEventShareLink(eventId: ID!, allowGuests: Boolean! = false, expiresInDays: Int, replaceId: ID): EventInvitationGrant!
+  "Browser session only. API keys cannot perform this operation."
   createEventInvitation(eventId: ID!, allowGuests: Boolean! = false): EventInvitationGrant!
+  "Browser session only. API keys cannot perform this operation."
   acceptEventInvitation(token: String!): Event!
+  "Browser session only. API keys cannot perform this operation."
   revokeEventInvitation(eventId: ID!, id: ID!): Boolean!
+  "Browser session only. API keys cannot perform this operation."
   removeEventAttendee(eventId: ID!, userId: ID!): Boolean!
+  "Organization write key or browser. Omit id to create as an organizer. Edits require management rights and the current revision."
   saveEvent(input: EventInput!): Event!
+  "Event managers with write access. Supply the current revision when editing."
   saveJob(input: JobInput!): Job!
+  "Event managers with write access. Supply UTC instants and the current revision when editing."
   saveShift(input: ShiftInput!): Shift!
+  "Book your own shift with write access. Generate a UUID per action and reuse it for retries."
   signup(shiftId: ID!, requestId: ID!): Registration!
+  "Cancel your own active registration with write access."
   cancelRegistration(id: ID!): Registration!
+  "Event managers with write access. Reuse the same request UUID for retries."
   assignVolunteer(shiftId: ID!, userId: ID!, requestId: ID!): Registration!
+  "Event managers with write access. Remove a confirmed assignment."
   removeAssignment(id: ID!): Registration!
+  "Browser session only. Limit a key to a current organization membership. Save the secret once."
   createAgentToken(organizationId: ID!, name: String!, writeEnabled: Boolean!, expiresInDays: Int! = 7): TokenGrant!
+  "Browser session only. Volunteer access across your organizations and invitations. Save the secret once."
   createPersonalToken(name: String!, writeEnabled: Boolean! = false, expiresInDays: Int! = 7): TokenGrant!
+  "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
 type AppInfo { apiKeyLifetimes: [Int!]!, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }

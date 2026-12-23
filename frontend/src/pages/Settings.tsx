@@ -98,7 +98,20 @@ export function Settings({
         <p>
           <code>{endpoint}</code>
         </p>
-        <CopyButton label="Copy endpoint" value={endpoint} />
+        <div className="action-row">
+          <CopyButton label="Copy endpoint" value={endpoint} />
+          <a
+            className="button"
+            href="/api/docs"
+            target="_blank"
+            rel="noreferrer"
+          >
+            API guide
+          </a>
+          <a className="button" href="/llms.txt" download="rallyboro-agent.txt">
+            Download agent setup
+          </a>
+        </div>
       </section>
       <form className="panel" onSubmit={create}>
         <h2>New API key</h2>

@@ -99,10 +99,14 @@ public final class Models {
 
   public record AssignmentCandidate(UUID id, String displayName, String reference, boolean guest) {}
 
-  public record EventPage(List<EventData> items, int total) {}
+  public record SeriesSummary(UUID id, String title, int dates) {}
+
+  public record EventPage(List<EventData> items, int total, List<SeriesSummary> series) {}
 
   public record EventData(
       UUID id,
+      UUID seriesId,
+      boolean canAddDates,
       UUID organizationId,
       String organizationName,
       String title,

@@ -6,12 +6,16 @@ import static org.rallyboro.staffing.Models.*;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.rallyboro.persistence.EventEntity;
+import org.rallyboro.persistence.EventEntity_;
+import org.rallyboro.persistence.EventSeriesEntity;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
 import org.rallyboro.persistence.OffsetPage;
@@ -117,10 +121,21 @@ public class StaffingService {
   }
 
   public EventPage events(Actor actor, UUID org, int first, int offset, Boolean past) {
+    return events(actor, org, first, offset, past, false, null);
+  }
+
+  public EventPage events(
+      Actor actor,
+      UUID org,
+      int first,
+      int offset,
+      Boolean past,
+      boolean groupSeries,
+      UUID seriesId) {
     if (!access.member(actor, org)) Access.denied();
     var filter =
         visibleEvents(org, actor.personalKey() ? null : actor.id(), access.organizer(actor, org));
-    return eventPage(actor, filter, first, offset, past);
+    return eventPage(actor, filter, first, offset, past, groupSeries, seriesId);
   }
 
   public EventPage invitedEvents(Actor actor, int first, int offset) {
@@ -128,20 +143,60 @@ public class StaffingService {
   }
 
   public EventPage invitedEvents(Actor actor, int first, int offset, Boolean past) {
+    return invitedEvents(actor, first, offset, past, false, null);
+  }
+
+  public EventPage invitedEvents(
+      Actor actor, int first, int offset, Boolean past, boolean groupSeries, UUID seriesId) {
     var filter = invitedEventFilter(actor.id(), actor.organizationId());
-    return eventPage(actor, filter, first, offset, past);
+    return eventPage(actor, filter, first, offset, past, groupSeries, seriesId);
   }
 
   private EventPage eventPage(
-      Actor actor, Specification<EventEntity> filter, int first, int offset, Boolean past) {
+      Actor actor,
+      Specification<EventEntity> filter,
+      int first,
+      int offset,
+      Boolean past,
+      boolean groupSeries,
+      UUID seriesId) {
+    if (seriesId != null)
+      filter = filter.and((e, q, cb) -> cb.equal(e.get(EventEntity_.seriesId), seriesId));
     if (past != null) filter = filter.and(eventPeriod(past, Instant.now()));
+    if (groupSeries) {
+      var groups =
+          data.counts()
+              .seriesPage(filter, page(first, offset, Sort.unsorted()), Boolean.TRUE.equals(past));
+      var items = new ArrayList<EventData>();
+      var series = new ArrayList<SeriesSummary>();
+      for (var group : groups.rows()) {
+        var match =
+            filter.and(
+                (e, q, cb) ->
+                    cb.and(
+                        cb.equal(e.get(EventEntity_.seriesId), group.id()),
+                        cb.equal(e.get(EventEntity_.eventDate), group.date())));
+        var event = data.events().findOne(match);
+        if (event.isEmpty()) continue;
+        var row = event.get();
+        items.add(reader.eventData(actor, row));
+        String label =
+            group.dates() == 1
+                ? row.getTitle()
+                : data.series().findById(group.id()).orElseThrow().getTitle();
+        series.add(
+            new SeriesSummary(group.id(), label == null ? row.getTitle() : label, group.dates()));
+      }
+      return new EventPage(items, groups.total(), series);
+    }
     var date =
         Boolean.TRUE.equals(past) ? Sort.Order.desc("eventDate") : Sort.Order.asc("eventDate");
     var result =
         data.events().findAll(filter, page(first, offset, Sort.by(date, Sort.Order.asc("id"))));
     return new EventPage(
         result.stream().map(e -> reader.eventData(actor, e)).toList(),
-        Math.toIntExact(result.getTotalElements()));
+        Math.toIntExact(result.getTotalElements()),
+        List.of());
   }
 
   public List<AssignmentCandidate> assignmentCandidates(
@@ -243,6 +298,8 @@ public class StaffingService {
       require(!input.signupOpen(), "INVALID_INPUT", "New events start with signup closed.");
       event = new EventEntity(UUID.randomUUID());
       event.setOrganizationId(input.organizationId());
+      var series = data.series().persist(new EventSeriesEntity(input.organizationId()));
+      event.setSeriesId(series.getId());
     } else {
       event = editable(actor, input.id());
       require(
@@ -253,6 +310,9 @@ public class StaffingService {
           input.revision() != null && input.revision() == event.getRevision(),
           "CONFLICT",
           "This event changed. Reload before saving.");
+      if (!event.getEventDate().equals(date)
+          && data.events().existsBySeriesIdAndEventDate(event.getSeriesId(), date))
+        throw new DomainException("CONFLICT", "This series already has an event on that date.");
       if (!event.getEventDate().equals(date) || !event.getTimezone().equals(input.timezone())) {
         noAssignments(event.getId());
         require(
@@ -284,6 +344,86 @@ public class StaffingService {
     event.setSignupOpen(input.signupOpen());
     if (input.id() == null) data.events().persist(event);
     return reader.eventData(actor, event);
+  }
+
+  @Transactional
+  public List<EventData> addEventDates(
+      Actor actor, UUID sourceId, int revision, List<String> dates) {
+    access.write(actor);
+    require(!dates.isEmpty() && dates.size() <= 12, "INVALID_INPUT", "Choose 1–12 dates.");
+    var requested = dates.stream().map(LocalDate::parse).sorted().toList();
+    require(
+        Set.copyOf(requested).size() == dates.size(), "INVALID_INPUT", "Select each date once.");
+    var initial = eventRow(sourceId);
+    var org = initial.getOrganizationId();
+    access.requireOrganizer(actor, org);
+    data.organizations().lockById(org).orElseThrow(StaffingService::unavailable);
+    access.requireOrganizer(actor, org);
+    var source = lockEvent(sourceId);
+    require(source.getRevision() == revision, "CONFLICT", "Event changed. Refresh and try again.");
+    var series = data.series().lockById(source.getSeriesId()).orElseThrow();
+    if (series.getTitle() == null) series.setTitle(source.getTitle());
+    for (var day : requested)
+      require(
+          !data.events().existsBySeriesIdAndEventDate(series.getId(), day),
+          "CONFLICT",
+          "This series already includes " + day + ".");
+    var jobs = data.jobs().findByEventIdOrderById(sourceId);
+    var shifts =
+        data.shifts().findByJobEventIdOrderByStartsAtAscIdAsc(sourceId).stream()
+            .collect(Collectors.groupingBy(ShiftEntity::getJobId));
+    var created = new ArrayList<EventData>();
+    for (var day : requested) {
+      var event = new EventEntity(UUID.randomUUID());
+      event.setOrganizationId(org);
+      event.setSeriesId(series.getId());
+      event.setTitle(source.getTitle());
+      event.setDescription(source.getDescription());
+      event.setLocation(source.getLocation());
+      event.setLatitude(source.getLatitude());
+      event.setLongitude(source.getLongitude());
+      event.setTimezone(source.getTimezone());
+      event.setEventDate(day);
+      data.events().persist(event);
+      for (var original : jobs) {
+        var job = new JobEntity(UUID.randomUUID());
+        job.setEventId(event.getId());
+        job.setName(original.getName());
+        job.setDescription(original.getDescription());
+        job.setEligibility(original.getEligibility());
+        data.jobs().persist(job);
+        for (var slot : shifts.getOrDefault(original.getId(), List.of())) {
+          var copy = new ShiftEntity(UUID.randomUUID());
+          copy.setJobId(job.getId());
+          copy.setCapacity(slot.getCapacity());
+          var start = moveTime(slot.getStartsAt(), source, day);
+          var end = moveTime(slot.getEndsAt(), source, day);
+          require(
+              end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)),
+              "INVALID_INPUT",
+              "Check shift duration on " + day + ".");
+          copy.setStartsAt(start);
+          copy.setEndsAt(end);
+          data.shifts().persist(copy);
+        }
+      }
+      created.add(reader.eventData(actor, event));
+    }
+    return created;
+  }
+
+  private static Instant moveTime(Instant time, EventEntity source, LocalDate target) {
+    var zone = ZoneId.of(source.getTimezone());
+    var wall =
+        time.atZone(zone)
+            .toLocalDateTime()
+            .plusDays(target.toEpochDay() - source.getEventDate().toEpochDay());
+    var offsets = zone.getRules().getValidOffsets(wall);
+    require(
+        offsets.size() == 1,
+        "INVALID_INPUT",
+        "A clock change makes " + wall + " unavailable or ambiguous. Choose another date.");
+    return wall.toInstant(offsets.getFirst());
   }
 
   @Transactional

@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.stereotype.Component;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
@@ -14,6 +13,7 @@ import org.rallyboro.persistence.RegistrationEntity;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
+import org.springframework.stereotype.Component;
 
 /** Assemble authorized schedules inside the calling service's transaction. */
 @Component
@@ -29,6 +29,8 @@ class ScheduleReader {
   EventData eventData(Actor actor, EventEntity event) {
     return new EventData(
         event.getId(),
+        event.getSeriesId(),
+        actor.writeEnabled() && access.organizer(actor, event.getOrganizationId()),
         event.getOrganizationId(),
         data.organizations().findById(event.getOrganizationId()).orElseThrow().getName(),
         event.getTitle(),

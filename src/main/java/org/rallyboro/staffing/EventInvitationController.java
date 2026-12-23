@@ -3,16 +3,16 @@ package org.rallyboro.staffing;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.MutationMapping;
-import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.stereotype.Controller;
 import org.rallyboro.security.Access;
 import org.rallyboro.staffing.EventInvitations.Invitation;
 import org.rallyboro.staffing.EventInvitations.InvitationGrant;
 import org.rallyboro.staffing.Models.AssignmentCandidate;
 import org.rallyboro.staffing.Models.EventData;
 import org.rallyboro.staffing.Models.EventPage;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.stereotype.Controller;
 
 @Controller
 public class EventInvitationController {
@@ -85,8 +85,14 @@ public class EventInvitationController {
 
   @QueryMapping
   public EventPage invitedEvents(
-      Principal principal, @Argument int first, @Argument int offset, @Argument Boolean past) {
-    return staffing.invitedEvents(access.actor(principal), first, offset, past);
+      Principal principal,
+      @Argument int first,
+      @Argument int offset,
+      @Argument Boolean past,
+      @Argument boolean groupSeries,
+      @Argument UUID seriesId) {
+    return staffing.invitedEvents(
+        access.actor(principal), first, offset, past, groupSeries, seriesId);
   }
 
   @QueryMapping

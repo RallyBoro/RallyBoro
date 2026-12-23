@@ -33,7 +33,7 @@ The shared pilot was backed up before duplicate synthetic data was removed. Five
 
 ## Release limits and follow-up
 
-The local pilot uses explicit Spring Security password login for synthetic accounts, off by default. Google OIDC integration is wired, but provider credentials and a live Google round trip still require operator configuration and verification, tracked in [issue #19](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/19). Do not claim real-provider acceptance from the synthetic login tests.
+The local pilot uses explicit Spring Security password login for synthetic accounts, off by default. Google OIDC integration is wired, but provider credentials and a live Google round trip still require operator configuration and verification, tracked in [issue #19](https://github.com/RallyBoro/RallyBoro/issues/19). Do not claim real-provider acceptance from the synthetic login tests.
 
 Guest access, invitations, dependents, waitlists, approval-required shifts, templates/series, app notifications, contact sharing/verification/encryption policy, payments, and full deployment migration remain subsequent initiatives. PUBLIC event viewing still requires an enrolled signed-in pilot account. No real personal/contact data or minors' records should be introduced until the corresponding privacy and participation policies are settled.
 

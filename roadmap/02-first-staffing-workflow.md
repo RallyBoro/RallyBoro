@@ -26,7 +26,7 @@ Build these as small complete slices. After the prerequisites, #11 should alread
 
 ## UI and API prerequisite
 
-The user/agent business API is GraphQL, and the pilot UI must be interactive with strong typing, not a continuation of the temporary Thymeleaf/form-post shell. [Decision 002](../docs/decisions/002-graphql-and-interactive-ui.md) defines the direction. Complete [frontend/client selection #17](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/17) and [GraphQL foundation #18](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/18), coordinating identity with #10, before the first staffing slice (#11). React/TypeScript and GraphQL Request are selected; [decision 003](../docs/decisions/003-staffing-pilot.md) records the pilot rules.
+The user/agent business API is GraphQL, and the pilot UI must be interactive with strong typing, not a continuation of the temporary Thymeleaf/form-post shell. [Decision 002](../docs/decisions/002-graphql-and-interactive-ui.md) defines the direction. Complete [frontend/client selection #17](https://github.com/RallyBoro/RallyBoro/issues/17) and [GraphQL foundation #18](https://github.com/RallyBoro/RallyBoro/issues/18), coordinating identity with #10, before the first staffing slice (#11). React/TypeScript and GraphQL Request are selected; [decision 003](../docs/decisions/003-staffing-pilot.md) records the pilot rules.
 
 ## Scope and sequence
 
@@ -60,23 +60,23 @@ Review feedback here before committing to the broader release scope.
 
 ## Implementation issues
 
-Track current progress in [initiative #2](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/2).
+Track current progress in [initiative #2](https://github.com/RallyBoro/RallyBoro/issues/2).
 
-- [#9: docs: define controlled-pilot access, identity, and privacy rules](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/9)
-- [#10: feat: integrate authentication and organization permissions](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/10)
-- [#11: feat: create dated events with jobs and shifts](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/11)
-- [#12: feat: browse pilot events and register for shifts](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/12)
-- [#13: feat: review and cancel personal registrations](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/13)
-- [#14: feat: manage coverage and organizer assignments](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/14)
-- [#15: test: verify and release the controlled staffing pilot](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/15)
+- [#9: docs: define controlled-pilot access, identity, and privacy rules](https://github.com/RallyBoro/RallyBoro/issues/9)
+- [#10: feat: integrate authentication and organization permissions](https://github.com/RallyBoro/RallyBoro/issues/10)
+- [#11: feat: create dated events with jobs and shifts](https://github.com/RallyBoro/RallyBoro/issues/11)
+- [#12: feat: browse pilot events and register for shifts](https://github.com/RallyBoro/RallyBoro/issues/12)
+- [#13: feat: review and cancel personal registrations](https://github.com/RallyBoro/RallyBoro/issues/13)
+- [#14: feat: manage coverage and organizer assignments](https://github.com/RallyBoro/RallyBoro/issues/14)
+- [#15: test: verify and release the controlled staffing pilot](https://github.com/RallyBoro/RallyBoro/issues/15)
 
 ## Added prerequisite issues
 
-- [#17: Select interactive typed frontend and GraphQL client](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/17)
-- [#18: Establish shared GraphQL API and schema contract](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/18)
+- [#17: Select interactive typed frontend and GraphQL client](https://github.com/RallyBoro/RallyBoro/issues/17)
+- [#18: Establish shared GraphQL API and schema contract](https://github.com/RallyBoro/RallyBoro/issues/18)
 
 ## Implementation evidence
 
 See [initiative 2 verification](../docs/initiative-2-verification.md) and [pilot decisions](../docs/decisions/003-staffing-pilot.md). PR #16 contains the implementation; linked issues remain open until merge.
 
-Google provider setup is tracked separately in [#19](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/19); the controlled synthetic pilot can run with explicitly enabled local Spring Security accounts.
+Google provider setup is tracked separately in [#19](https://github.com/RallyBoro/RallyBoro/issues/19); the controlled synthetic pilot can run with explicitly enabled local Spring Security accounts.

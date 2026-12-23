@@ -1,6 +1,6 @@
 # RallyBoro Project Context
 
-The initial project name is RallyBoro, under the WhitesboroBandBoosters GitHub organization. EventManager is the historical working name; the current local workspace path remains `/home/jeremy/projects/EventManager`.
+RallyBoro is hosted in the RallyBoro GitHub organization. EventManager is the historical working name; the current local workspace path remains `/home/jeremy/projects/EventManager`.
 
 ## Purpose
 

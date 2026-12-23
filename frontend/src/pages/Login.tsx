@@ -3,11 +3,22 @@ import { Link, useLocation } from "react-router-dom";
 import { client, csrf, message } from "../api";
 import { Brand, CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
+import { EmailRequest, EmailCode } from "./RecoveryEmail";
 export function Login({
+  guestEmail,
+  externalMessagingRequired,
+  emailEnabled,
+  resetToken,
+  clearReset,
   minimum,
   onLogin,
   sessionError,
 }: {
+  guestEmail: boolean;
+  externalMessagingRequired: boolean;
+  emailEnabled: boolean;
+  resetToken: string | null;
+  clearReset: () => void;
   minimum?: number;
   onLogin: () => void;
   sessionError?: string;
@@ -15,12 +26,24 @@ export function Login({
   const { pathname } = useLocation();
   const invitation = /^\/(event-)?invite\//.test(pathname);
   const [options, setOptions] = useState<{ local: boolean; oidc: boolean }>();
-  const [mode, setMode] = useState<"login" | "register" | "recover">("login");
+  const [mode, setMode] = useState<
+    "login" | "register" | "recover" | "forgot" | "reset"
+  >(resetToken ? "reset" : "login");
+  const [email, setEmail] = useState("");
+  const [skipEmail, setSkipEmail] = useState(false);
+  const [requested, setRequested] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState("");
   const [saved, setSaved] = useState(false);
   const [username, setUsername] = useState("");
+  useEffect(() => {
+    if (resetToken) {
+      setMode("reset");
+      setError("");
+      setRequested(false);
+    }
+  }, [resetToken]);
   useEffect(() => {
     fetch("/auth/options")
       .then((r) => r.json())
@@ -31,18 +54,33 @@ export function Login({
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     const name = String(data.get("username"));
-    if (mode !== "login" && minimum) {
+    if (mode !== "login" && mode !== "forgot" && minimum) {
       const problem = passwordError(String(data.get("password")), minimum);
       if (problem) return setError(problem);
     }
-    setUsername(name);
+    if (mode !== "reset") setUsername(name);
     setBusy(true);
     setError("");
     try {
-      if (mode === "register") {
+      if (mode === "forgot") {
+        await client.request(G.RequestPasswordResetDocument, {
+          username: name,
+        });
+        setRequested(true);
+      } else if (mode === "reset" && resetToken) {
+        const result = await client.request(G.ResetPasswordDocument, {
+          token: resetToken,
+          newPassword: String(data.get("password")),
+        });
+        setKey(result.resetPassword);
+        setSaved(false);
+        clearReset();
+      } else if (mode === "register") {
         const result = await client.request(G.RegisterAccountDocument, {
           username: name,
           displayName: String(data.get("displayName")),
+          email: email || null,
+          verificationCode: email ? String(data.get("verificationCode")) : null,
           password: String(data.get("password")),
         });
         setKey(result.registerAccount.recoveryKey);
@@ -76,6 +114,10 @@ export function Login({
     }
   }
   function choose(next: typeof mode) {
+    clearReset();
+    setSkipEmail(false);
+    setEmail("");
+    setRequested(false);
     setMode(next);
     setError("");
   }
@@ -91,12 +133,20 @@ export function Login({
         <section className="login-panel">
           <h1>
             {key
-              ? "Save your recovery key"
-              : mode === "register"
-                ? "Create account"
-                : mode === "recover"
-                  ? "Recover account"
-                  : "Sign in"}
+              ? externalMessagingRequired
+                ? mode === "reset"
+                  ? "Password reset"
+                  : "Account created"
+                : "Save your recovery key"
+              : mode === "forgot"
+                ? "Forgot password?"
+                : mode === "reset"
+                  ? "Choose a new password"
+                  : mode === "register"
+                    ? "Create account"
+                    : mode === "recover"
+                      ? "Recover account"
+                      : "Sign in"}
           </h1>
           {(error ||
             (mode === "login" &&
@@ -110,12 +160,38 @@ export function Login({
               continue to your invitation.
             </p>
           )}
-          {key ? (
+          {key && externalMessagingRequired ? (
+            <>
+              <p>
+                Sign in with your password. Use your verified email if you need
+                to reset it.
+              </p>
+              <details>
+                <summary>Save a backup key for future use</summary>
+                <p>
+                  This key only works if the site switches to recovery keys.
+                  Store it privately.
+                </p>
+                <textarea aria-label="Backup key" readOnly value={key} />
+                <CopyButton label="Copy backup key" value={key} />
+              </details>
+              <button
+                className="primary"
+                onClick={() => {
+                  setKey("");
+                  choose("login");
+                }}
+              >
+                Continue to sign in
+              </button>
+            </>
+          ) : key ? (
             <>
               <p>
                 This key is shown once. Store it privately so you can reset your
                 password without email.{" "}
-                {mode === "recover" && "Your previous key no longer works."}
+                {(mode === "recover" || mode === "reset") &&
+                  "Your password was reset. Your previous key no longer works."}
               </p>
               <textarea
                 aria-label="Recovery key"
@@ -155,88 +231,180 @@ export function Login({
               )}
               {options?.local && (
                 <>
-                  <form key={mode} onSubmit={submit}>
-                    {mode === "register" && (
-                      <label>
-                        Display name
-                        <input
-                          name="displayName"
-                          autoComplete="name"
-                          required
-                          maxLength={80}
-                        />
-                      </label>
-                    )}
-                    <label>
-                      Username
-                      <input
-                        name="username"
-                        autoComplete="username"
-                        required
-                        minLength={mode === "login" ? 1 : 3}
-                        maxLength={40}
-                        pattern="[-a-zA-Z0-9_]+"
-                        title="Use letters, numbers, underscores or hyphens."
-                        defaultValue={username}
-                      />
-                    </label>
-                    {mode === "recover" && (
-                      <label>
-                        Recovery key
-                        <input
-                          name="recoveryKey"
-                          autoComplete="off"
-                          required
-                          maxLength={100}
-                        />
-                      </label>
-                    )}
-                    <label>
-                      {mode === "recover" ? "New password" : "Password"}
-                      <input
-                        name="password"
-                        type="password"
-                        autoComplete={
-                          mode === "login" ? "current-password" : "new-password"
-                        }
-                        required
-                      />
-                    </label>
-                    {mode !== "login" && minimum && (
-                      <p className="small muted">
-                        Use at least {minimum} characters.
-                      </p>
-                    )}
-                    <button className="primary" disabled={busy}>
-                      {busy
-                        ? "Please wait…"
-                        : mode === "register"
-                          ? "Create account"
-                          : mode === "recover"
-                            ? "Reset password"
-                            : "Sign in"}
-                    </button>
-                  </form>
+                  {mode === "register" &&
+                  emailEnabled &&
+                  !email &&
+                  !skipEmail ? (
+                    <>
+                      {!externalMessagingRequired && (
+                        <p>
+                          Email is optional. You can also save a recovery key
+                          and add an email later.
+                        </p>
+                      )}
+                      <EmailRequest onSent={setEmail} />
+                      {!externalMessagingRequired && (
+                        <button onClick={() => setSkipEmail(true)}>
+                          Continue without email
+                        </button>
+                      )}
+                    </>
+                  ) : mode === "forgot" && requested ? (
+                    <p role="status">
+                      If that username has a verified email, a reset link is on
+                      its way. It expires in 15 minutes. Check your spam folder
+                      too.
+                    </p>
+                  ) : mode === "reset" && !emailEnabled ? (
+                    <Alert>
+                      Email recovery is unavailable. Use your saved recovery
+                      key.
+                    </Alert>
+                  ) : (
+                    <form key={mode} onSubmit={submit}>
+                      {mode === "register" && email && (
+                        <EmailCode email={email} />
+                      )}
+                      {mode === "forgot" && (
+                        <p>
+                          Enter your username to request a reset link at your
+                          verified email address.
+                        </p>
+                      )}
+                      {mode === "register" && (
+                        <label>
+                          Display name
+                          <input
+                            name="displayName"
+                            autoComplete="name"
+                            required
+                            maxLength={80}
+                          />
+                        </label>
+                      )}
+                      {mode !== "reset" && (
+                        <label>
+                          Username
+                          <input
+                            name="username"
+                            autoComplete="username"
+                            required
+                            minLength={mode === "login" ? 1 : 3}
+                            maxLength={40}
+                            pattern="[-a-zA-Z0-9_]+"
+                            title="Use letters, numbers, underscores or hyphens."
+                            defaultValue={username}
+                          />
+                        </label>
+                      )}
+                      {mode === "recover" && (
+                        <label>
+                          Recovery key
+                          <input
+                            name="recoveryKey"
+                            autoComplete="off"
+                            required
+                            maxLength={100}
+                          />
+                        </label>
+                      )}
+                      {mode !== "forgot" && (
+                        <label>
+                          {mode === "recover" || mode === "reset"
+                            ? "New password"
+                            : "Password"}
+                          <input
+                            name="password"
+                            type="password"
+                            autoComplete={
+                              mode === "login"
+                                ? "current-password"
+                                : "new-password"
+                            }
+                            required
+                          />
+                        </label>
+                      )}
+                      {mode !== "login" && mode !== "forgot" && minimum && (
+                        <p className="small muted">
+                          Use at least {minimum} characters.
+                        </p>
+                      )}
+                      <button className="primary" disabled={busy}>
+                        {busy
+                          ? "Please wait…"
+                          : mode === "register"
+                            ? "Create account"
+                            : mode === "forgot"
+                              ? "Send reset link"
+                              : mode === "recover" || mode === "reset"
+                                ? "Reset password"
+                                : "Sign in"}
+                      </button>
+                    </form>
+                  )}
                   <div className="login-actions">
+                    {mode === "register" && skipEmail && (
+                      <button
+                        disabled={busy}
+                        onClick={() => choose("register")}
+                      >
+                        Add recovery email
+                      </button>
+                    )}
+                    {mode === "register" && emailEnabled && email && (
+                      <button
+                        disabled={busy}
+                        onClick={() => choose("register")}
+                      >
+                        Change email or resend code
+                      </button>
+                    )}
+                    {!externalMessagingRequired &&
+                      (mode === "forgot" || mode === "reset") && (
+                        <button
+                          disabled={busy}
+                          onClick={() => choose("recover")}
+                        >
+                          Use recovery key
+                        </button>
+                      )}
+                    {emailEnabled && (mode === "reset" || requested) && (
+                      <button disabled={busy} onClick={() => choose("forgot")}>
+                        Request another link
+                      </button>
+                    )}
                     {mode !== "login" && (
-                      <button onClick={() => choose("login")}>
+                      <button disabled={busy} onClick={() => choose("login")}>
                         Back to sign in
                       </button>
                     )}
                     {mode === "login" && (
                       <>
-                        <button onClick={() => choose("register")}>
+                        <button
+                          disabled={busy}
+                          onClick={() => choose("register")}
+                        >
                           Create account
                         </button>
-                        <button onClick={() => choose("recover")}>
-                          Recover account
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            choose(emailEnabled ? "forgot" : "recover")
+                          }
+                        >
+                          {emailEnabled
+                            ? "Forgot password?"
+                            : "Recover account"}
                         </button>
                       </>
                     )}
                   </div>
                   {mode === "login" && (
                     <div className="guest-entry">
-                      Have a private return link?{" "}
+                      {guestEmail
+                        ? "Returning as a guest?"
+                        : "Have a private return link?"}{" "}
                       <Link to="/guest">Open guest access</Link>
                     </div>
                   )}

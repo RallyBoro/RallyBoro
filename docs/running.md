@@ -81,13 +81,54 @@ For a browser failure, check the job log or download the `browser-failures` arti
 
 Only `target/browser-failures.jsonl` is eligible for upload. A failure before Playwright starts may have no report. Keep local error contexts, screenshots, credentials, raw messages and server logs private. To reproduce the mobile staffing flow repeatedly on a disposable host, use `scripts/test-ui.sh staffing.spec.ts --project=mobile --repeat-each=5`.
 
+## Optional verified email
+
+The base Compose service runs without mail. See [the email decision](decisions/010-verified-email.md) for identity and privacy rules. Add [the email overlay](../compose.email.yml) to offer email recovery for local accounts. New guests always verify their address when SMTP is configured.
+
+Set `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING` in the deployment environment and recreate the app container to change local recovery policy. Email is the only supported messaging channel today.
+
+| SMTP configured | Require external messaging | Local account signup and recovery |
+| --- | --- | --- |
+| No | Either value | Register without email and recover with a saved key. |
+| Yes | `false` (default) | Choose whether to verify email at signup. Saved keys work for everyone. Verified users can also request reset links. |
+| Yes | `true` | Verify email at signup and reset by email only. Key recovery and replacement are disabled. |
+
+Before enabling the requirement, ask existing users to enroll. They can still sign in, but users without a verified address cannot reset a forgotten password while the requirement is active. A mail outage does not relax the policy. Registration and password reset still issue a backup key that can be saved for use if the operator later disables the requirement or removes SMTP.
+
+Sign in and use **Account → Recovery email** to enroll or replace an address with a verification code and your current password. A forgotten password can only be reset by email after enrollment. The username identifies which account to reset, even when several accounts share a mailbox.
+
+Back up the database before applying V10. Create three protected files outside the checkout with the same permissions and container read access as the database password. Use a dedicated SMTP username and password. Generate the third file once with `openssl rand -base64 32` and store a protected backup separately from the database. The key encrypts account addresses and derives guest lookup tags. Replacing or losing it makes existing addresses unreadable and prevents guest email lookup.
+
+Add these settings to the operator environment file, substituting the actual SMTP endpoint, verified sender and exact browser origin including any nonstandard HTTPS port. Omit the trailing slash.
+
+```text
+RALLYBORO_SMTP_HOST=smtp.example.org
+RALLYBORO_SMTP_PORT=587
+RALLYBORO_EMAIL_FROM=accounts@example.org
+RALLYBORO_EMAIL_ORIGIN=https://signup.example.org:10000
+RALLYBORO_SMTP_USERNAME_FILE=/absolute/protected/path/smtp-username
+RALLYBORO_SMTP_PASSWORD_FILE=/absolute/protected/path/smtp-password
+RALLYBORO_EMAIL_KEY_FILE=/absolute/protected/path/email-key
+```
+
+Use both Compose files on each deployment with mail enabled. The overlay supplies authenticated STARTTLS with certificate checks. For Amazon SES, use the SMTP credentials and endpoint for the sending region. Confirm the provider allows delivery to the intended recipients before opening signup.
+
+```bash
+docker compose --env-file /absolute/path/application.env -f compose.yml -f compose.email.yml config --quiet
+docker compose --env-file /absolute/path/application.env -f compose.yml -f compose.email.yml up -d --build
+```
+
+The application sends verification codes, reset links and security notices only. Delivery failures never bypass required verification. Check application mail warnings and the provider's delivery logs if a message fails to arrive. Codes, reset links and guest selection tickets expire after 15 minutes or on application restart. Mail delivery is queued in memory after commit and has no durable retries. Each of the two request categories (verification and password reset) allows two sends per recipient and 30 total per minute per instance. Shared proxy addresses also share request limits. Configure provider quotas before public use.
+
+Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exercise the flows against a disposable Mailpit inbox and PostgreSQL database. Repeat with `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING=true scripts/test-email-ui.sh` to exercise required email. No external mail credentials are needed.
+
 ## Local accounts, invitations, and optional identity providers
 
 Local accounts are enabled by default (`RALLYBORO_LOCAL_ACCOUNTS=true`). No provider credentials, enrollment file, or organization bootstrap is required: use Create account, privately save the one-time recovery key, sign in, and create an organization or accept a shared invitation. The account initially has no organization memberships. Configure `RALLYBORO_LOCAL_ACCOUNTS=false` to disable local login, registration, and recovery if an operator deliberately uses only configured external identities.
 
 Passwords are BCrypt hashes stored separately from stable user IDs; names/usernames do not determine new users' domain IDs. New passwords default to a minimum of 10 Unicode code points. Set `RALLYBORO_PASSWORD_MIN_LENGTH` to an integer from 8 through 72 and restart to change it. The setting applies to registration, password changes and recovery. Existing sign-ins continue to work. BCrypt limits the encoded password to 72 UTF-8 bytes, so some characters take more than one byte. High minimums can rule out passwords made entirely of multibyte characters. Account creation, password changes, and recovery/key replacement share a per-address limit of ten requests per minute (`rallyboro.account-attempts-per-minute`). The reverse proxy may group several users under one address; this is a single-instance limit, not a distributed quota. Browser login retains its separate request limit.
 
-Save the recovery key in private storage. A username and valid recovery key can reset a password; the key is consumed and replaced atomically. Password change requires the current password. Both reset and change invalidate existing local-password sessions and revoke the user's agent tokens. A signed-in local user can replace a lost key under Account settings by proving their current password. There is no email-based reset or operator UI that reveals passwords/recovery keys. Losing both password and key has no self-service recovery in this slice.
+When key recovery is enabled, save the recovery key in private storage. A username and valid recovery key can reset a password; the key is consumed and replaced atomically. Password change requires the current password. Both reset and change invalidate existing local-password sessions and revoke the user's agent tokens. When key recovery is enabled, a signed-in local user can replace a lost key under Account settings by proving their current password. Without a verified address and mail delivery, losing both password and recovery key leaves no self-service recovery option.
 
 Organization managers create single-use seven-day invitations, shared manually through their chosen channel. Invitation links can grant ordinary membership, all-event management, organization management, or management of one selected event. Anyone holding an unused link may accept it after signing in; share it with the intended person. The signed-out screen reveals no invitation details. Links are returned once, only hashes are stored, and managers can revoke unused invitations. Removing the issuing manager also invalidates their outstanding invitations. Do not copy these links into logs/issues/screenshots. Organization permission changes cannot remove the last manager. Member removal preserves registration history and the person's ability to cancel their own existing registrations, while revoking scoped agent tokens.
 
@@ -101,9 +142,7 @@ The current pilot's random credentials remain in `/home/jeremy/.config/rallyboro
 
 ### Optional OIDC
 
-Google OIDC remains wired for externally enrolled identities, but no provider is required for local accounts. Supply standard Spring client ID/secret/redirect configuration externally; in this deployment the Google callback is `https://whites.buru-pride.ts.net:8443/login/oauth2/code/google`. Enroll the exact `issuer|subject` using `username.oidc-identity` in an external pilot import file. Mappings live separately from `app_user`. An OIDC identity alone grants no membership, and names/email matches never link accounts automatically. Self-service linking of local accounts to additional providers is future work, not implemented by this compatibility import. Actual provider setup/verification remains [issue #19](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/19).
-
-No phone/email fields are collected in this slice. Guest registration, dependents, phone-sharing consent, and email delivery remain follow-ups; see [phase 3](../roadmap/03-broader-participation.md).
+Google OIDC remains wired for externally enrolled identities, but no provider is required for local accounts. Supply standard Spring client ID/secret/redirect configuration externally; in this deployment the Google callback is `https://whites.buru-pride.ts.net:8443/login/oauth2/code/google`. Enroll the exact `issuer|subject` using `username.oidc-identity` in an external pilot import file. Mappings live separately from `app_user`. An OIDC identity alone grants no membership, and names/email matches never link accounts automatically. Self-service linking of local accounts to additional providers is future work, not implemented by this compatibility import. Actual provider setup/verification remains [issue #19](https://github.com/RallyBoro/RallyBoro/issues/19).
 
 ## Frontend and browser verification
 
@@ -146,11 +185,13 @@ V6 adds event-invitation and event-attendee tables without changing existing use
 
 ## Account-free guest participation
 
-In **Invite volunteers**, select **Allow signup without an account** before creating a link. It defaults off so existing account invitations keep their behavior. Guest-enabled links deliberately permit their holder to preview the event without signing in; visibility/listing settings are unchanged. The recipient may use an account instead, or enter a guest display name, save and acknowledge a private return link, and accept without login credentials or contact information.
+In **Invite volunteers**, select **Allow signup without an account** before creating a link. It defaults off so existing account invitations keep their behavior. Guest-enabled links deliberately permit their holder to preview the event without signing in; visibility/listing settings are unchanged. With email disabled, the recipient may use an account instead, or enter a guest display name, save and acknowledge a private return link, and accept without login credentials or contact information.
 
 The guest's private `/guest#key=...` link is distinct from the individual or group invitation and is restricted to that guest/event. Guests use it to select shifts, return, and cancel; managers cannot retrieve it. The UI removes the URL fragment and can retain the key in tab session storage for reloads. Use **Forget guest access** on shared devices and save the link privately for another tab/device. Losing the key has no name-based reset: managers can cancel the old booking and issue a fresh invitation. Do not copy real links into issues/logs/screenshots.
 
-No email provider/configuration is needed now. The user requires a switch to email-based guest access/recovery when a provider is configured; implementation and legacy-guest transition are tracked in [#27](https://github.com/WhitesboroBandBoosters/RallyBoro/issues/27). This does not enable general event emails/notifications. Guest starts have a default 30-per-address-per-minute limit through Spring property `rallyboro.guest-starts-per-minute`; account and request limits still apply. A shared proxy address shares that limit.
+With email enabled, new guests verify their address before joining. A guest session lasts 24 hours. To return, open `/guest`, verify the same mailbox and choose the existing guest and event. This replaces the previous session for that guest. Anyone with access to a shared mailbox can recover the guests associated with it. Older private return links remain usable and cannot be recovered by email. Keep mail enabled for email-based guests to regain access once their sessions expire.
+
+Guest starts have a default 30-per-address-per-minute limit through Spring property `rallyboro.guest-starts-per-minute`; account and request limits still apply. A shared proxy address shares that limit.
 
 V7 adds the default-false guest invitation flag and hash-only guest access table. It preserves existing users, event access, and registrations. Take a protected external backup before upgrading. Automated tests use disposable applications/databases; no guest fixtures are created on the shared pilot. CI also runs `RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh event-invitations.spec.ts guests.spec.ts discovery.spec.ts` to verify private hosting with discovery off.
 

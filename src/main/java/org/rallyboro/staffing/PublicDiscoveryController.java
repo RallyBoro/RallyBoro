@@ -26,6 +26,7 @@ public class PublicDiscoveryController {
         "staffing-pilot",
         discovery.enabled(),
         accounts.emailEnabled(),
+        accounts.externalMessagingRequired(),
         accounts.guestEmailEnabled(),
         accounts.minimumPasswordLength());
   }

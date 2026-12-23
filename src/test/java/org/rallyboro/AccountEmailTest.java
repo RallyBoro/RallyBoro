@@ -9,17 +9,10 @@ import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSenderImpl;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access.Actor;
+import org.rallyboro.security.AccountMail;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.AgentTokens;
 import org.rallyboro.staffing.DomainException;
@@ -27,6 +20,15 @@ import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.StaffingService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
@@ -67,6 +69,8 @@ class AccountEmailTest {
 
   @Autowired Inbox inbox;
   @Autowired Accounts accounts;
+  @Autowired AccountMail mail;
+  @Autowired PasswordEncoder encoder;
   @Autowired JdbcTemplate db;
   @Autowired AgentTokens tokens;
   @Autowired Organizations organizations;
@@ -86,9 +90,54 @@ class AccountEmailTest {
   }
 
   @Test
+  void recover_OptionalMessaging_AllowsKeyOnlySignupAndReset() {
+    assertThat(accounts.emailEnabled()).isTrue();
+    assertThat(accounts.externalMessagingRequired()).isFalse();
+    var user = accounts.register("offlineuser", "Key only", PASSWORD, "local");
+    var actor = new Actor(user.id(), null, false, true);
+    assertThat(accounts.recoveryEmail(actor)).isNull();
+    assertThat(accounts.recover("offlineuser", user.recoveryKey(), NEW, "local"))
+        .isNotEqualTo(user.recoveryKey());
+  }
+
+  @Test
+  void recover_RequiredMessaging_EnforcesVerificationUntilProviderRemoved() throws Exception {
+    var strict = new Accounts(data, encoder, true, 100, 10, true, Optional.of(mail));
+    var offline = new Accounts(data, encoder, true, 100, 10, true, Optional.empty());
+    assertThat(strict.externalMessagingRequired()).isTrue();
+    assertThat(offline.externalMessagingRequired()).isFalse();
+    assertThatThrownBy(
+            () ->
+                transactions.execute(
+                    status -> strict.register("strictuser", "Strict", PASSWORD, "local")))
+        .isInstanceOf(DomainException.class);
+    String address = "strict@example.test";
+    String proof = code(null, address);
+    var user =
+        transactions.execute(
+            status -> strict.register("strictuser", "Strict", PASSWORD, address, proof, "local"));
+    var actor = new Actor(user.id(), null, false, true);
+    assertThatThrownBy(() -> strict.recover("strictuser", user.recoveryKey(), NEW, "local"))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("requires email");
+    assertThatThrownBy(() -> strict.rotateRecoveryKey(actor, PASSWORD, "local"))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("requires email");
+    String replacement =
+        transactions.execute(
+            status -> offline.recover("strictuser", user.recoveryKey(), NEW, "local"));
+    assertThat(replacement).isNotEqualTo(user.recoveryKey());
+    assertThatThrownBy(() -> strict.recover("strictuser", replacement, PASSWORD, "local"))
+        .isInstanceOf(DomainException.class);
+    assertThat(accounts.recover("strictuser", replacement, PASSWORD, "local"))
+        .isNotEqualTo(replacement);
+    assertThat(inbox.read(address)).contains("password was changed");
+  }
+
+  @Test
   void registerAccount_MissingMismatchedOrReplayedProof_RequiresEmailOwnership() throws Exception {
     String email = "owner@example.test";
-    assertThatThrownBy(() -> accounts.register("untested", "New", PASSWORD, "local"))
+    assertThatThrownBy(() -> accounts.register("untested", "New", PASSWORD, email, null, "local"))
         .isInstanceOf(DomainException.class);
     String proof = code(null, email);
     assertThatThrownBy(

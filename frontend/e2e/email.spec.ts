@@ -7,6 +7,7 @@ import {
   type APIRequestContext,
 } from "@playwright/test";
 
+const required = process.env.RALLYBORO_REQUIRE_EXTERNAL_MESSAGING === "true";
 const port = process.env.RALLYBORO_TEST_INBOX;
 if (port && /^\d+$/.test(port)) {
   function mailbox(page: Page, request: APIRequestContext) {
@@ -88,7 +89,36 @@ if (port && /^\d+$/.test(port)) {
       page.getByRole("button", { name: "Cancel registration" }),
     ).toBeVisible();
   });
-  test("recoverAccount_VerifiedEmail_ResetsOnceAndKeepsOfflineFallback", async ({
+  if (!required)
+    test("recoverAccount_OptionalEmail_SkipsEmailAndUsesKey", async ({
+      page,
+      request,
+    }) => {
+      const { click } = mailbox(page, request);
+      const username = "offline_" + randomUUID().slice(0, 12);
+      await page.goto("/login");
+      await click("Create account");
+      await click("Continue without email");
+      await page.getByLabel("Display name").fill("Volunteer");
+      await page.getByLabel("Username", { exact: true }).fill(username);
+      await page.getByLabel("Password", { exact: true }).fill(randomUUID());
+      await click("Create account");
+      const key = await page
+        .getByLabel("Recovery key", { exact: true })
+        .inputValue();
+      await page.getByLabel("I saved my recovery key").check();
+      await click("Continue to sign in");
+      await click("Forgot password?");
+      await click("Use recovery key");
+      await page.getByLabel("Username", { exact: true }).fill(username);
+      await page.getByLabel("Recovery key", { exact: true }).fill(key);
+      await page.getByLabel("New password", { exact: true }).fill(randomUUID());
+      await click("Reset password");
+      await expect(
+        page.getByText(/Your previous key no longer works/),
+      ).toBeVisible();
+    });
+  test("recoverAccount_VerifiedEmail_ResetsOnceAndRespectsPolicy", async ({
     page,
     request,
   }) => {
@@ -97,7 +127,11 @@ if (port && /^\d+$/.test(port)) {
     const password = randomUUID();
     const email = username + "@example.test";
     async function saved() {
-      await page.getByLabel("I saved my recovery key").check();
+      if (!required) await page.getByLabel("I saved my recovery key").check();
+      else
+        await expect(
+          page.getByText("Save a backup key for future use"),
+        ).toBeVisible();
       await click("Continue to sign in");
     }
     async function login(value: string) {
@@ -108,6 +142,9 @@ if (port && /^\d+$/.test(port)) {
     }
     await page.goto("/login");
     await click("Create account");
+    await expect(page.getByText("Continue without email")).toHaveCount(
+      required ? 0 : 1,
+    );
     await code(email);
     await page.getByLabel("Display name").fill("Volunteer");
     await page.getByLabel("Username", { exact: true }).fill(username);
@@ -117,6 +154,9 @@ if (port && /^\d+$/.test(port)) {
     await login(password);
     await page.goto("/account");
     await expect(page.getByText(email, { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Replace recovery key" }),
+    ).toHaveCount(required ? 0 : 1);
     await click("Change email");
     const next = "updated-" + email;
     await code(next);
@@ -128,6 +168,9 @@ if (port && /^\d+$/.test(port)) {
     await page.locator(".account-menu summary").click();
     await click("Sign out");
     await click("Forgot password?");
+    await expect(page.getByText("Use recovery key")).toHaveCount(
+      required ? 0 : 1,
+    );
     await page.getByLabel("Username", { exact: true }).fill(username);
     await click("Send reset link");
     await expect(

@@ -4,10 +4,12 @@ import { CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
 import { RecoveryEmail } from "./RecoveryEmail";
 export function Account({
+  externalMessagingRequired,
   emailEnabled,
   minimum,
   onChanged,
 }: {
+  externalMessagingRequired: boolean;
   emailEnabled: boolean;
   minimum: number;
   onChanged: () => void;
@@ -60,7 +62,7 @@ export function Account({
       <div className="page-heading">
         <h1>Account</h1>
       </div>
-      {emailEnabled && <RecoveryEmail />}
+      {emailEnabled && <RecoveryEmail required={externalMessagingRequired} />}
       {error && <Alert>{error}</Alert>}
       <form className="panel" onSubmit={change}>
         <h2>Change password</h2>
@@ -84,30 +86,32 @@ export function Account({
         </label>
         <p className="small muted">
           Use at least {minimum} characters. Changing your password signs out
-          existing local sessions and revokes your agent tokens. Your saved
-          recovery key stays valid.
+          existing local sessions and revokes your agent tokens.{" "}
+          {!externalMessagingRequired && "Your saved recovery key stays valid."}
         </p>
         <button className="primary" disabled={busy}>
           {busy ? "Saving…" : "Change password and sign out"}
         </button>
       </form>
-      <form className="panel" onSubmit={rotate}>
-        <h2>Replace recovery key</h2>
-        <p>
-          Use this if you lost your saved key or haven’t saved one yet. The
-          previous key will stop working.
-        </p>
-        <label>
-          Password to replace recovery key
-          <input
-            name="current"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <button disabled={busy}>Replace recovery key</button>
-      </form>
+      {!externalMessagingRequired && (
+        <form className="panel" onSubmit={rotate}>
+          <h2>Replace recovery key</h2>
+          <p>
+            Use this if you lost your saved key or haven’t saved one yet. The
+            previous key will stop working.
+          </p>
+          <label>
+            Password to replace recovery key
+            <input
+              name="current"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          </label>
+          <button disabled={busy}>Replace recovery key</button>
+        </form>
+      )}
       {recoveryKey && (
         <section className="panel">
           <h2>Save your recovery key</h2>

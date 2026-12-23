@@ -7,16 +7,16 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.rallyboro.persistence.CredentialEntity;
 import org.rallyboro.persistence.ParticipantEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.DomainException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class Accounts {
@@ -26,6 +26,17 @@ public class Accounts {
   private final int limit;
   private final int minimum;
   private final Optional<AccountMail> mail;
+  private final boolean externalMessagingRequired;
+
+  public boolean externalMessagingRequired() {
+    return externalMessagingRequired;
+  }
+
+  private void requireKeyRecoveryEnabled() {
+    if (externalMessagingRequired)
+      throw new DomainException(
+          "FEATURE_DISABLED", "This site requires email for password recovery.");
+  }
 
   public boolean guestEmailEnabled() {
     return mail.isPresent();
@@ -54,7 +65,9 @@ public class Accounts {
       @Value("${rallyboro.local-accounts:true}") boolean enabled,
       @Value("${rallyboro.account-attempts-per-minute:10}") int limit,
       @Value("${rallyboro.password-min-length}") int minimum,
+      @Value("${rallyboro.require-external-messaging:false}") boolean requireExternalMessaging,
       Optional<AccountMail> mail) {
+    this.externalMessagingRequired = enabled && requireExternalMessaging && mail.isPresent();
     this.mail = mail;
     if (minimum < 8 || minimum > 72)
       throw new IllegalArgumentException("Password minimum must be between 8 and 72.");
@@ -118,7 +131,8 @@ public class Accounts {
     credential.setUsername(normalized);
     credential.setPasswordHash(passwordHash);
     credential.setRecoveryHash(SecurityConfig.digest(key));
-    if (emailEnabled()) mail().verify(credential, "register", email, code);
+    if (externalMessagingRequired || email != null || code != null)
+      mail().verify(credential, "register", email, code);
     data.credentials().persist(credential);
     var participant = new ParticipantEntity(id);
     participant.setUserId(id);
@@ -129,6 +143,7 @@ public class Accounts {
   @Transactional
   public String recover(String name, String key, String password, String address) {
     throttle(address);
+    requireKeyRecoveryEnabled();
     if (key == null || key.length() > 100)
       throw new DomainException("FORBIDDEN", "Invalid username or recovery key.");
     var found = data.credentials().findByUsername(username(name));
@@ -165,6 +180,7 @@ public class Accounts {
   public String rotateRecoveryKey(Actor actor, String current, String address) {
     Access.requireSession(actor);
     throttle(address);
+    requireKeyRecoveryEnabled();
     var credential = verifiedCredential(actor, current);
     String key = secret();
     credential.setRecoveryHash(SecurityConfig.digest(key));

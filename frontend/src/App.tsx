@@ -238,6 +238,9 @@ export function App() {
           </Link>
         )}
         <Login
+          externalMessagingRequired={
+            session.data?.appInfo.externalMessagingRequired ?? false
+          }
           emailEnabled={session.data?.appInfo.emailEnabled ?? false}
           guestEmail={guestEmail}
           resetToken={reset}
@@ -425,6 +428,9 @@ export function App() {
               path="/account"
               element={
                 <Account
+                  externalMessagingRequired={
+                    session.data.appInfo.externalMessagingRequired
+                  }
                   emailEnabled={session.data.appInfo.emailEnabled}
                   minimum={session.data.appInfo.minimumPasswordLength}
                   onChanged={() => bump((v) => v + 1)}

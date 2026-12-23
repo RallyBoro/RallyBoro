@@ -6,6 +6,7 @@ import * as G from "../generated";
 import { EmailRequest, EmailCode } from "./RecoveryEmail";
 export function Login({
   guestEmail,
+  externalMessagingRequired,
   emailEnabled,
   resetToken,
   clearReset,
@@ -14,6 +15,7 @@ export function Login({
   sessionError,
 }: {
   guestEmail: boolean;
+  externalMessagingRequired: boolean;
   emailEnabled: boolean;
   resetToken: string | null;
   clearReset: () => void;
@@ -28,6 +30,7 @@ export function Login({
     "login" | "register" | "recover" | "forgot" | "reset"
   >(resetToken ? "reset" : "login");
   const [email, setEmail] = useState("");
+  const [skipEmail, setSkipEmail] = useState(false);
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,10 +79,8 @@ export function Login({
         const result = await client.request(G.RegisterAccountDocument, {
           username: name,
           displayName: String(data.get("displayName")),
-          email: emailEnabled ? email : null,
-          verificationCode: emailEnabled
-            ? String(data.get("verificationCode"))
-            : null,
+          email: email || null,
+          verificationCode: email ? String(data.get("verificationCode")) : null,
           password: String(data.get("password")),
         });
         setKey(result.registerAccount.recoveryKey);
@@ -114,6 +115,7 @@ export function Login({
   }
   function choose(next: typeof mode) {
     clearReset();
+    setSkipEmail(false);
     setEmail("");
     setRequested(false);
     setMode(next);
@@ -131,7 +133,11 @@ export function Login({
         <section className="login-panel">
           <h1>
             {key
-              ? "Save your recovery key"
+              ? externalMessagingRequired
+                ? mode === "reset"
+                  ? "Password reset"
+                  : "Account created"
+                : "Save your recovery key"
               : mode === "forgot"
                 ? "Forgot password?"
                 : mode === "reset"
@@ -154,7 +160,32 @@ export function Login({
               continue to your invitation.
             </p>
           )}
-          {key ? (
+          {key && externalMessagingRequired ? (
+            <>
+              <p>
+                Sign in with your password. Use your verified email if you need
+                to reset it.
+              </p>
+              <details>
+                <summary>Save a backup key for future use</summary>
+                <p>
+                  This key only works if the site switches to recovery keys.
+                  Store it privately.
+                </p>
+                <textarea aria-label="Backup key" readOnly value={key} />
+                <CopyButton label="Copy backup key" value={key} />
+              </details>
+              <button
+                className="primary"
+                onClick={() => {
+                  setKey("");
+                  choose("login");
+                }}
+              >
+                Continue to sign in
+              </button>
+            </>
+          ) : key ? (
             <>
               <p>
                 This key is shown once. Store it privately so you can reset your
@@ -200,8 +231,24 @@ export function Login({
               )}
               {options?.local && (
                 <>
-                  {mode === "register" && emailEnabled && !email ? (
-                    <EmailRequest onSent={setEmail} />
+                  {mode === "register" &&
+                  emailEnabled &&
+                  !email &&
+                  !skipEmail ? (
+                    <>
+                      {!externalMessagingRequired && (
+                        <p>
+                          Email is optional. You can also save a recovery key
+                          and add an email later.
+                        </p>
+                      )}
+                      <EmailRequest onSent={setEmail} />
+                      {!externalMessagingRequired && (
+                        <button onClick={() => setSkipEmail(true)}>
+                          Continue without email
+                        </button>
+                      )}
+                    </>
                   ) : mode === "forgot" && requested ? (
                     <p role="status">
                       If that username has a verified email, a reset link is on
@@ -215,7 +262,7 @@ export function Login({
                     </Alert>
                   ) : (
                     <form key={mode} onSubmit={submit}>
-                      {mode === "register" && emailEnabled && (
+                      {mode === "register" && email && (
                         <EmailCode email={email} />
                       )}
                       {mode === "forgot" && (
@@ -297,6 +344,14 @@ export function Login({
                     </form>
                   )}
                   <div className="login-actions">
+                    {mode === "register" && skipEmail && (
+                      <button
+                        disabled={busy}
+                        onClick={() => choose("register")}
+                      >
+                        Add recovery email
+                      </button>
+                    )}
                     {mode === "register" && emailEnabled && email && (
                       <button
                         disabled={busy}
@@ -305,11 +360,15 @@ export function Login({
                         Change email or resend code
                       </button>
                     )}
-                    {(mode === "forgot" || mode === "reset") && (
-                      <button disabled={busy} onClick={() => choose("recover")}>
-                        Use recovery key
-                      </button>
-                    )}
+                    {!externalMessagingRequired &&
+                      (mode === "forgot" || mode === "reset") && (
+                        <button
+                          disabled={busy}
+                          onClick={() => choose("recover")}
+                        >
+                          Use recovery key
+                        </button>
+                      )}
                     {emailEnabled && (mode === "reset" || requested) && (
                       <button disabled={busy} onClick={() => choose("forgot")}>
                         Request another link

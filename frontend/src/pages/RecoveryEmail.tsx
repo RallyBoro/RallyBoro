@@ -79,7 +79,7 @@ export function EmailCode({ email }: { email: string }) {
   );
 }
 
-export function RecoveryEmail() {
+export function RecoveryEmail({ required }: { required: boolean }) {
   const current = useLoad(() => client.request(G.RecoveryEmailDocument), []);
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState("");
@@ -110,6 +110,12 @@ export function RecoveryEmail() {
   return (
     <section className="panel">
       <h2>Recovery email</h2>
+      {required && (
+        <p>
+          This site requires a verified email to reset your password. Recovery
+          keys are disabled.
+        </p>
+      )}
       {current.loading ? (
         <Loader />
       ) : current.error ? (

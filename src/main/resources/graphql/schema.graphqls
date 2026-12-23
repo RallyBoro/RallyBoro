@@ -66,7 +66,7 @@ type Mutation {
   createAgentToken(organizationId: ID!, name: String!, writeEnabled: Boolean!): TokenGrant!
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, role: Role! @deprecated(reason: "Use scoped canManage/canOrganize permissions."), canManage: Boolean!, canOrganize: Boolean! }
 enum Role { ORGANIZER VOLUNTEER }

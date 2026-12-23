@@ -72,6 +72,7 @@ public final class Models {
       String stage,
       boolean publicDiscoveryEnabled,
       boolean emailEnabled,
+      boolean externalMessagingRequired,
       boolean guestEmailEnabled,
       int minimumPasswordLength) {}
 

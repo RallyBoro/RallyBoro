@@ -83,7 +83,19 @@ Only `target/browser-failures.jsonl` is eligible for upload. A failure before Pl
 
 ## Optional verified email
 
-The base Compose service runs without mail. See [the email decision](decisions/010-verified-email.md) for identity and privacy rules. Add [the email overlay](../compose.email.yml) to require verified email for new local accounts and new guest participation. Existing accounts keep their passwords and recovery keys. Sign in and use **Account → Recovery email** to enroll or replace an address with a verification code and your current password. A forgotten password can only be reset by email after enrollment. The username identifies which account to reset, even when several accounts share a mailbox.
+The base Compose service runs without mail. See [the email decision](decisions/010-verified-email.md) for identity and privacy rules. Add [the email overlay](../compose.email.yml) to offer email recovery for local accounts. New guests always verify their address when SMTP is configured.
+
+Set `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING` in the deployment environment and recreate the app container to change local recovery policy. Email is the only supported messaging channel today.
+
+| SMTP configured | Require external messaging | Local account signup and recovery |
+| --- | --- | --- |
+| No | Either value | Register without email and recover with a saved key. |
+| Yes | `false` (default) | Choose whether to verify email at signup. Saved keys work for everyone. Verified users can also request reset links. |
+| Yes | `true` | Verify email at signup and reset by email only. Key recovery and replacement are disabled. |
+
+Before enabling the requirement, ask existing users to enroll. They can still sign in, but users without a verified address cannot reset a forgotten password while the requirement is active. A mail outage does not relax the policy. Registration and password reset still issue a backup key that can be saved for use if the operator later disables the requirement or removes SMTP.
+
+Sign in and use **Account → Recovery email** to enroll or replace an address with a verification code and your current password. A forgotten password can only be reset by email after enrollment. The username identifies which account to reset, even when several accounts share a mailbox.
 
 Back up the database before applying V10. Create three protected files outside the checkout with the same permissions and container read access as the database password. Use a dedicated SMTP username and password. Generate the third file once with `openssl rand -base64 32` and store a protected backup separately from the database. The key encrypts account addresses and derives guest lookup tags. Replacing or losing it makes existing addresses unreadable and prevents guest email lookup.
 
@@ -106,9 +118,9 @@ docker compose --env-file /absolute/path/application.env -f compose.yml -f compo
 docker compose --env-file /absolute/path/application.env -f compose.yml -f compose.email.yml up -d --build
 ```
 
-The application sends verification codes, reset links and security notices only. A delivery failure leaves verification required. Check application mail warnings and the provider's delivery logs if a message fails to arrive. Codes, reset links and guest selection tickets expire after 15 minutes or on application restart. Mail delivery is queued in memory after commit and has no durable retries. Each of the two request categories (verification and password reset) allows two sends per recipient and 30 total per minute per instance. Shared proxy addresses also share request limits. Configure provider quotas before public use.
+The application sends verification codes, reset links and security notices only. Delivery failures never bypass required verification. Check application mail warnings and the provider's delivery logs if a message fails to arrive. Codes, reset links and guest selection tickets expire after 15 minutes or on application restart. Mail delivery is queued in memory after commit and has no durable retries. Each of the two request categories (verification and password reset) allows two sends per recipient and 30 total per minute per instance. Shared proxy addresses also share request limits. Configure provider quotas before public use.
 
-Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exercise the flows against a disposable Mailpit inbox and PostgreSQL database. No external mail credentials are needed.
+Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exercise the flows against a disposable Mailpit inbox and PostgreSQL database. Repeat with `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING=true scripts/test-email-ui.sh` to exercise required email. No external mail credentials are needed.
 
 ## Local accounts, invitations, and optional identity providers
 
@@ -116,7 +128,7 @@ Local accounts are enabled by default (`RALLYBORO_LOCAL_ACCOUNTS=true`). No prov
 
 Passwords are BCrypt hashes stored separately from stable user IDs; names/usernames do not determine new users' domain IDs. New passwords default to a minimum of 10 Unicode code points. Set `RALLYBORO_PASSWORD_MIN_LENGTH` to an integer from 8 through 72 and restart to change it. The setting applies to registration, password changes and recovery. Existing sign-ins continue to work. BCrypt limits the encoded password to 72 UTF-8 bytes, so some characters take more than one byte. High minimums can rule out passwords made entirely of multibyte characters. Account creation, password changes, and recovery/key replacement share a per-address limit of ten requests per minute (`rallyboro.account-attempts-per-minute`). The reverse proxy may group several users under one address; this is a single-instance limit, not a distributed quota. Browser login retains its separate request limit.
 
-Save the recovery key in private storage. A username and valid recovery key can reset a password; the key is consumed and replaced atomically. Password change requires the current password. Both reset and change invalidate existing local-password sessions and revoke the user's agent tokens. A signed-in local user can replace a lost key under Account settings by proving their current password. Without a verified address and mail delivery, losing both password and recovery key leaves no self-service recovery option.
+When key recovery is enabled, save the recovery key in private storage. A username and valid recovery key can reset a password; the key is consumed and replaced atomically. Password change requires the current password. Both reset and change invalidate existing local-password sessions and revoke the user's agent tokens. When key recovery is enabled, a signed-in local user can replace a lost key under Account settings by proving their current password. Without a verified address and mail delivery, losing both password and recovery key leaves no self-service recovery option.
 
 Organization managers create single-use seven-day invitations, shared manually through their chosen channel. Invitation links can grant ordinary membership, all-event management, organization management, or management of one selected event. Anyone holding an unused link may accept it after signing in; share it with the intended person. The signed-out screen reveals no invitation details. Links are returned once, only hashes are stored, and managers can revoke unused invitations. Removing the issuing manager also invalidates their outstanding invitations. Do not copy these links into logs/issues/screenshots. Organization permission changes cannot remove the last manager. Member removal preserves registration history and the person's ability to cancel their own existing registrations, while revoking scoped agent tokens.
 

@@ -35,6 +35,17 @@ public class AgentTokenEntity {
   @Column(name = "revoked")
   private boolean revoked;
 
+  @Column(name = "last_used_at")
+  private Instant lastUsedAt;
+
+  public Instant getLastUsedAt() {
+    return lastUsedAt;
+  }
+
+  public void markUsed(Instant now) {
+    lastUsedAt = now;
+  }
+
   protected AgentTokenEntity() {}
 
   public AgentTokenEntity(UUID id) {

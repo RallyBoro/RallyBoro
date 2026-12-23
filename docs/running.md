@@ -208,3 +208,7 @@ Back up the database externally before V8. Migration preserves individual invita
 Back up the database and stop older application instances before deploying. V9 adds job and shift revisions, indexes for schedule and token reads, and required schedule fields on registrations. Older application versions cannot write the new registration format. Restore the pre-upgrade backup with the previous application if rolling back. Reload open editor tabs after deployment.
 
 Existing bookings are populated from the schedule at migration time and labeled reconstructed. Earlier cancellations may have occurred before the job or shift was last edited. New bookings preserve the job name, start and end instants and timezone at signup. Changing a shift no longer rewrites the displayed booking history.
+
+## API keys
+
+V11 preserves existing organization keys. Signed-in users can create up to ten active keys across all scopes under **Account → API keys & integrations**. Keys default to seven days. Set `RALLYBORO_API_KEY_MAX_DAYS` between 7 and 365 (default 90) to limit which of 7, 30, 90 and 365 days can be selected for new keys. Lowering the maximum does not revoke existing keys.

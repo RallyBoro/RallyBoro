@@ -226,3 +226,33 @@ test("local accounts create organizations, invite with scoped permissions, revok
   await ownerContext.close();
   await memberContext.close();
 });
+
+test("createPersonalToken_NoMembership_IssuesReadOnlyKeyAndRevokesIt", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/login");
+  await register(
+    page,
+    "api_" + randomUUID().slice(0, 14),
+    "Calendar volunteer",
+  );
+  await accountLink(page, "API keys & integrations");
+  await page.getByLabel("Key name").fill("Personal assistant");
+  await page.getByLabel("Expires after").selectOption("30");
+  await page.getByRole("button", { name: "Create API key" }).click();
+  const key = await page.getByLabel("New API key").inputValue();
+  const invoke = () =>
+    request.post(new URL("/graphql", page.url()).href, {
+      headers: { Authorization: "Bearer " + key },
+      data: { query: "{ myRegistrations { id } }" },
+    });
+  expect((await (await invoke()).json()).data.myRegistrations).toEqual([]);
+  await page.reload();
+  await expect(page.getByText(/Last used/)).toBeVisible();
+  await expect(page.getByText(/Read only/)).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Revoke", exact: true }).click();
+  await expect(page.getByText(/Read only.*Revoked/)).toBeVisible();
+  expect((await invoke()).status()).toBe(401);
+});

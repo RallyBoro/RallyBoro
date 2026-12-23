@@ -56,7 +56,7 @@ class FoundationTest {
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-        .isEqualTo(10);
+        .isEqualTo(12);
   }
 
   @Test
@@ -95,9 +95,12 @@ class FoundationTest {
     UUID org = UUID.randomUUID(), event = UUID.randomUUID();
     jdbc.update(
         "INSERT INTO organization(id,name) VALUES (?, 'Synthetic public organization')", org);
+    jdbc.update("INSERT INTO event_series(id,organization_id) VALUES (?,?)", event, org);
     jdbc.update(
-        "INSERT INTO event(id,organization_id,title,event_date,timezone,visibility,discoverable)"
-            + " VALUES (?,?,'Public link','2026-12-07','UTC','PUBLIC',true)",
+        "INSERT INTO"
+            + " event(series_id,id,organization_id,title,event_date,timezone,visibility,discoverable)"
+            + " VALUES (?,?,?,'Public link','2026-12-07','UTC','PUBLIC',true)",
+        event,
         event,
         org);
     try {
@@ -120,6 +123,7 @@ class FoundationTest {
           .isEqualTo("Public link");
     } finally {
       jdbc.update("DELETE FROM event WHERE id=?", event);
+      jdbc.update("DELETE FROM event_series WHERE id=?", event);
       jdbc.update("DELETE FROM organization WHERE id=?", org);
     }
   }

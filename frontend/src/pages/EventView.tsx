@@ -23,6 +23,7 @@ import {
   availability,
 } from "../ui";
 import * as G from "../generated";
+import { AddDates } from "./AddDates";
 import { EventAccess } from "./EventAccess";
 import { Coverage } from "./Coverage";
 import { VolunteerSchedule, type SignupFeedback } from "./VolunteerSchedule";
@@ -152,6 +153,7 @@ function Schedule({ id }: { id: string }) {
           <Link className="button" to={edit} state={{ from }}>
             <Pencil size={16} aria-hidden /> Edit event
           </Link>
+          {event.canAddDates && <AddDates event={event} />}
           <EventAccess event={event} onChanged={refresh} />
         </div>
       )}

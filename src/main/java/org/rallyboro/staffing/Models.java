@@ -73,6 +73,7 @@ public final class Models {
       boolean publicDiscoveryEnabled,
       boolean emailEnabled,
       boolean externalMessagingRequired,
+      List<Integer> apiKeyLifetimes,
       boolean guestEmailEnabled,
       int minimumPasswordLength) {}
 
@@ -98,10 +99,14 @@ public final class Models {
 
   public record AssignmentCandidate(UUID id, String displayName, String reference, boolean guest) {}
 
-  public record EventPage(List<EventData> items, int total) {}
+  public record SeriesSummary(UUID id, String title, int dates) {}
+
+  public record EventPage(List<EventData> items, int total, List<SeriesSummary> series) {}
 
   public record EventData(
       UUID id,
+      UUID seriesId,
+      boolean canAddDates,
       UUID organizationId,
       String organizationName,
       String title,
@@ -188,6 +193,7 @@ public final class Models {
       String organizationName,
       boolean writeEnabled,
       String expiresAt,
+      String lastUsedAt,
       boolean revoked,
       boolean expired) {}
 

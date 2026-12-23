@@ -51,6 +51,8 @@ public final class StaffingSpecifications {
     return (event, query, cb) -> {
       var inOrganization = cb.equal(event.get(EventEntity_.organizationId), organization);
       if (allEvents) return inOrganization;
+      if (user == null)
+        return cb.and(inOrganization, cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"));
       var grants = query.subquery(Integer.class);
       var grant = grants.from(EventManagerEntity.class);
       grants

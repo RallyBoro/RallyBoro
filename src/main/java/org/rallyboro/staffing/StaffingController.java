@@ -5,12 +5,12 @@ import static org.rallyboro.staffing.Models.*;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.security.Access;
+import org.rallyboro.security.AgentTokens;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
-import org.rallyboro.security.Access;
-import org.rallyboro.security.AgentTokens;
 
 @Controller
 public class StaffingController {
@@ -122,8 +122,19 @@ public class StaffingController {
       Principal principal,
       @Argument UUID organizationId,
       @Argument String name,
-      @Argument boolean writeEnabled) {
-    return tokens.create(access.actor(principal), organizationId, name, writeEnabled);
+      @Argument boolean writeEnabled,
+      @Argument int expiresInDays) {
+    return tokens.create(
+        access.actor(principal), organizationId, name, writeEnabled, expiresInDays);
+  }
+
+  @MutationMapping
+  public TokenGrant createPersonalToken(
+      Principal principal,
+      @Argument String name,
+      @Argument boolean writeEnabled,
+      @Argument int expiresInDays) {
+    return tokens.create(access.actor(principal), null, name, writeEnabled, expiresInDays);
   }
 
   @MutationMapping

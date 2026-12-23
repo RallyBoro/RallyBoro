@@ -63,10 +63,11 @@ type Mutation {
   cancelRegistration(id: ID!): Registration!
   assignVolunteer(shiftId: ID!, userId: ID!, requestId: ID!): Registration!
   removeAssignment(id: ID!): Registration!
-  createAgentToken(organizationId: ID!, name: String!, writeEnabled: Boolean!): TokenGrant!
+  createAgentToken(organizationId: ID!, name: String!, writeEnabled: Boolean!, expiresInDays: Int! = 7): TokenGrant!
+  createPersonalToken(name: String!, writeEnabled: Boolean! = false, expiresInDays: Int! = 7): TokenGrant!
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { apiKeyLifetimes: [Int!]!, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, role: Role! @deprecated(reason: "Use scoped canManage/canOrganize permissions."), canManage: Boolean!, canOrganize: Boolean! }
 enum Role { ORGANIZER VOLUNTEER }
@@ -85,7 +86,7 @@ type SignupGuidance { shiftId: ID!, registrationId: ID, conflict: Boolean! }
 type BookedSchedule { jobName: String!, startsAt: String!, endsAt: String!, timezone: String!, reconstructed: Boolean! }
 type Registration { booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
 type Member { reference: String!, directOrganizer: Boolean!, eventGrantCount: Int, id: ID!, displayName: String!, role: Role! @deprecated(reason: "Use scoped canManage/canOrganize permissions."), canManage: Boolean!, canOrganize: Boolean! }
-type AgentToken { id: ID!, name: String!, organizationId: ID!, organizationName: String!, writeEnabled: Boolean!, expiresAt: String!, revoked: Boolean!, expired: Boolean! }
+type AgentToken { id: ID!, name: String!, organizationId: ID, organizationName: String, lastUsedAt: String, writeEnabled: Boolean!, expiresAt: String!, revoked: Boolean!, expired: Boolean! }
 type TokenGrant { token: String!, details: AgentToken! }
 input EventInput {
   id: ID, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,

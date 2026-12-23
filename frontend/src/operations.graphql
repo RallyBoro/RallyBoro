@@ -9,7 +9,7 @@ query Event($id:ID!) {event(id:$id) {...EventFields} signupGuidance(eventId:$id)
 query Registrations($offset:Int!,$past:Boolean!) {myRegistrations(first:26,past:$past,offset:$offset) {...RegistrationFields}}
 query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id participantName reference shift{id}}}
 query Members($organizationId:ID!) {members(organizationId:$organizationId,first:100,offset:0){id displayName role}}
-query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt revoked expired}}
+query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt lastUsedAt revoked expired}}
 mutation SaveEvent($input:EventInput!) {saveEvent(input:$input) {...EventFields}}
 mutation SaveJob($input:JobInput!) {saveJob(input:$input) {...JobFields}}
 mutation SaveShift($input:ShiftInput!) {saveShift(input:$input) {...Slot}}
@@ -17,7 +17,8 @@ mutation Signup($shiftId:ID!,$requestId:ID!) {signup(shiftId:$shiftId,requestId:
 mutation Cancel($id:ID!) {cancelRegistration(id:$id) {id status}}
 mutation Assign($shiftId:ID!,$userId:ID!,$requestId:ID!) {assignVolunteer(shiftId:$shiftId,userId:$userId,requestId:$requestId) {id status}}
 mutation Remove($id:ID!) {removeAssignment(id:$id) {id status}}
-mutation CreateToken($organizationId:ID!,$name:String!,$writeEnabled:Boolean!) {createAgentToken(organizationId:$organizationId,name:$name,writeEnabled:$writeEnabled){token details {id expiresAt}}}
+mutation CreatePersonalToken($name:String!,$writeEnabled:Boolean!,$days:Int!) {createPersonalToken(name:$name,writeEnabled:$writeEnabled,expiresInDays:$days){token}}
+mutation CreateToken($organizationId:ID!,$name:String!,$writeEnabled:Boolean!,$days:Int!) {createAgentToken(organizationId:$organizationId,name:$name,writeEnabled:$writeEnabled,expiresInDays:$days){token details {id expiresAt}}}
 mutation Revoke($id:ID!) {revokeAgentToken(id:$id)}
 mutation RegisterAccount($username:String!,$displayName:String!,$password:String!,$email:String,$verificationCode:String) {registerAccount(username:$username,displayName:$displayName,password:$password,email:$email,verificationCode:$verificationCode){id recoveryKey}}
 query RecoveryEmail {recoveryEmail}
@@ -47,7 +48,7 @@ mutation RotateRecoveryKey($currentPassword:String!) {rotateRecoveryKey(currentP
 query PublicEvents($input:PublicSearchInput!,$offset:Int!) {publicEvents(input:$input,first:12,offset:$offset){total items{id title description location eventDate timezone organizationName signupOpen distanceKm}}}
 query PublicEvent($id:ID!) {publicEvent(id:$id){id organizationId title description location eventDate timezone organizationName signupOpen jobs{...JobFields}}}
 
-query AppInfo {appInfo {publicDiscoveryEnabled emailEnabled externalMessagingRequired guestEmailEnabled minimumPasswordLength}}
+query AppInfo {appInfo {apiKeyLifetimes publicDiscoveryEnabled emailEnabled externalMessagingRequired guestEmailEnabled minimumPasswordLength}}
 
 fragment EventInvitationFields on EventInvitation {id eventId title description location eventDate timezone organizationName signupOpen allowGuests reusable expiresAt status}
 mutation CreateEventInvitation($eventId:ID!,$allowGuests:Boolean!) {createEventInvitation(eventId:$eventId,allowGuests:$allowGuests){token invitation{...EventInvitationFields}}}

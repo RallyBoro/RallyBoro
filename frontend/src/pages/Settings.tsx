@@ -1,16 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { client, message } from "../api";
-import {
-  useSession,
-  CopyButton,
-  Alert,
-  useLoad,
-  Loader,
-  LoadError,
-} from "../ui";
+import { CopyButton, Alert, useLoad, Loader, LoadError } from "../ui";
 import * as G from "../generated";
-export function Settings() {
-  const { organization } = useSession();
+export function Settings({
+  memberships,
+  lifetimes,
+}: {
+  memberships: G.ViewerQuery["viewer"]["memberships"];
+  lifetimes: number[];
+}) {
+  const [org, setOrg] = useState("");
+  const endpoint = new URL("/graphql", window.location.origin).href;
   const [offset, setOffset] = useState(0);
   const load = useLoad(
     () => client.request(G.TokensDocument, { offset }),
@@ -28,12 +28,21 @@ export function Settings() {
     setError("");
     setToken("");
     try {
-      const result = await client.request(G.CreateTokenDocument, {
-        organizationId: organization.organizationId,
+      const input = {
         name: String(f.get("name")),
-        writeEnabled: f.get("write") === "on",
-      });
-      setToken(result.createAgentToken.token);
+        days: Number(f.get("days")),
+        writeEnabled: f.has("write"),
+      };
+      const grant = org
+        ? (
+            await client.request(G.CreateTokenDocument, {
+              ...input,
+              organizationId: org,
+            })
+          ).createAgentToken
+        : (await client.request(G.CreatePersonalTokenDocument, input))
+            .createPersonalToken;
+      setToken(grant.token);
       load.refresh();
     } catch (e) {
       setError(message(e));
@@ -42,7 +51,11 @@ export function Settings() {
     }
   }
   async function revoke(id: string) {
+    if (!confirm("Revoke this API key? Apps using it will lose access."))
+      return;
     setBusy(true);
+    setError("");
+    setToken("");
     try {
       await client.request(G.RevokeDocument, { id });
       load.refresh();
@@ -56,46 +69,77 @@ export function Settings() {
     <>
       <div className="page-heading">
         <div>
-          <h1>Agent access</h1>
+          <h1>API keys &amp; integrations</h1>
           <p className="muted">
-            Scoped access to the same GraphQL API, without copying browser
-            sessions.
+            Give a trusted app or agent access without sharing your password.
           </p>
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
       {token && (
         <section className="panel">
-          <h2>Copy your token now</h2>
+          <h2>Save your API key</h2>
           <p>
-            Shown only once. Store it privately; it expires in seven days. Never
-            paste it into shared conversations or source files.
+            Shown once. Store it privately. Never paste it into shared
+            conversations or source files.
           </p>
           <textarea
-            aria-label="New agent token"
+            aria-label="New API key"
             readOnly
             value={token}
             onFocus={(e) => e.currentTarget.select()}
           />
-          <CopyButton value={token} label="Copy token" />
-          <button onClick={() => setToken("")}>Dismiss token</button>
+          <CopyButton value={token} label="Copy API key" />
+          <button onClick={() => setToken("")}>Dismiss key</button>
         </section>
       )}
+      <section className="panel">
+        <h2>GraphQL endpoint</h2>
+        <p>
+          <code>{endpoint}</code>
+        </p>
+        <CopyButton label="Copy endpoint" value={endpoint} />
+      </section>
       <form className="panel" onSubmit={create}>
+        <h2>New API key</h2>
         <label>
-          Token name
+          Key name
           <input name="name" maxLength={80} required />
         </label>
-        <label className="check">
-          <input type="checkbox" name="write" /> Allow changes within my
-          existing permissions
+        <label>
+          Access scope
+          <select value={org} onChange={(e) => setOrg(e.target.value)}>
+            <option value="">Personal</option>
+            {memberships.map((m) => (
+              <option key={m.organizationId} value={m.organizationId}>
+                Organization · {m.organizationName}
+              </option>
+            ))}
+          </select>
         </label>
         <p className="small muted">
-          Limited to {organization.organizationName}. A token cannot grant
-          organizer access you do not already have.
+          {org
+            ? "Only this organization. Includes staffing management if you have permission."
+            : "Your events and registrations across organizations. No rosters or management access."}
         </p>
+        <label>
+          Expires after
+          <select name="days">
+            {lifetimes.map((days) => (
+              <option key={days} value={days}>
+                {days} days
+              </option>
+            ))}
+          </select>
+        </label>
+        <label key={org} className="check">
+          <input type="checkbox" name="write" />{" "}
+          {org
+            ? "Allow changes within my staffing permissions"
+            : "Allow signing up and cancelling my shifts"}
+        </label>
         <button className="primary" disabled={busy}>
-          Create token
+          Create API key
         </button>
       </form>
       {load.loading ? (
@@ -104,18 +148,23 @@ export function Settings() {
         <LoadError error={load.error} retry={load.refresh} />
       ) : (
         <>
-          <h2>All organizations</h2>
-          <p>Active tokens appear first on every page of token history.</p>
+          <h2>Your API keys</h2>
+          <p>Active keys appear first, followed by expired or revoked keys.</p>
           {tokens.map((t) => (
             <div className="registration-card" key={t.id}>
               <div>
                 <strong>
-                  {t.name} · {t.organizationName}
+                  {t.name} · {t.organizationName ?? "Personal"}
                 </strong>
                 <p className="small muted">
                   {t.writeEnabled ? "Read & write" : "Read only"} · Expires{" "}
                   {new Date(t.expiresAt).toLocaleDateString()} ·{" "}
                   {t.revoked ? "Revoked" : t.expired ? "Expired" : "Active"}
+                </p>
+                <p className="small muted">
+                  {t.lastUsedAt
+                    ? "Last used " + new Date(t.lastUsedAt).toLocaleString()
+                    : "No recorded use"}
                 </p>
               </div>
               <button
@@ -128,13 +177,13 @@ export function Settings() {
           ))}
           <div className="pagination">
             <button disabled={!offset} onClick={() => setOffset(offset - 25)}>
-              Previous token history
+              Previous key history
             </button>
             <button
               disabled={history.length < 25 || offset >= 10000}
               onClick={() => setOffset(offset + 25)}
             >
-              Next token history
+              Next key history
             </button>
           </div>
         </>

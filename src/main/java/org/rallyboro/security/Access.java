@@ -27,6 +27,10 @@ public class Access {
 
   public record Actor(
       UUID id, UUID organizationId, boolean agent, boolean writeEnabled, Integer localVersion) {
+    public boolean personalKey() {
+      return agent && organizationId == null;
+    }
+
     public Actor(UUID id, UUID organizationId, boolean agent, boolean writeEnabled) {
       this(id, organizationId, agent, writeEnabled, null);
     }
@@ -79,18 +83,18 @@ public class Access {
   }
 
   public boolean organizer(Actor actor, UUID org) {
-    if (!member(actor, org)) return false;
+    if (actor.personalKey() || !member(actor, org)) return false;
     var membership = data.memberships().findById(new MembershipId(actor.id(), org)).orElseThrow();
     return membership.isCanManage() || membership.isCanOrganize();
   }
 
   public boolean manageOrganization(Actor actor, UUID org) {
-    return member(actor, org)
+    return !actor.personalKey() && member(actor, org)
         && data.memberships().existsByIdUserIdAndIdOrganizationIdAndCanManageTrue(actor.id(), org);
   }
 
   public boolean manageEvent(Actor actor, UUID event, UUID org) {
-    return member(actor, org)
+    return !actor.personalKey() && member(actor, org)
         && (organizer(actor, org)
             || data.managers().existsById(new EventManagerId(event, actor.id())));
   }
@@ -100,7 +104,7 @@ public class Access {
   }
 
   public boolean memberList(Actor actor, UUID org) {
-    return member(actor, org)
+    return !actor.personalKey() && member(actor, org)
         && (organizer(actor, org)
             || data.managers().existsByIdUserIdAndEventOrganizationId(actor.id(), org));
   }

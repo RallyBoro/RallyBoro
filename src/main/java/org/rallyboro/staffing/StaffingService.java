@@ -11,10 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
@@ -27,6 +23,10 @@ import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.ScheduleReader.Schedule;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
@@ -95,17 +95,19 @@ public class StaffingService {
     var user = data.users().findById(actor.id()).orElseThrow(StaffingService::unavailable);
     var memberships =
         data.memberships().findByIdUserId(actor.id()).stream()
-            .filter(m ->
-                actor.organizationId() == null
-                    || actor.organizationId().equals(m.getId().getOrganizationId()))
-            .map(m ->
-                new Membership(
-                    m.getId().getOrganizationId(),
-                    m.getOrganization().getName(),
-                    Access.reference(m.getId().getOrganizationId(), actor.id()),
-                    m.getRole(),
-                    m.isCanManage(),
-                    m.isCanManage() || m.isCanOrganize()))
+            .filter(
+                m ->
+                    actor.organizationId() == null
+                        || actor.organizationId().equals(m.getId().getOrganizationId()))
+            .map(
+                m ->
+                    new Membership(
+                        m.getId().getOrganizationId(),
+                        m.getOrganization().getName(),
+                        Access.reference(m.getId().getOrganizationId(), actor.id()),
+                        actor.personalKey() ? "VOLUNTEER" : m.getRole(),
+                        !actor.personalKey() && m.isCanManage(),
+                        !actor.personalKey() && (m.isCanManage() || m.isCanOrganize())))
             .toList();
     return new Viewer(user.getId(), user.getDisplayName(), memberships);
   }
@@ -116,7 +118,8 @@ public class StaffingService {
 
   public EventPage events(Actor actor, UUID org, int first, int offset, Boolean past) {
     if (!access.member(actor, org)) Access.denied();
-    var filter = visibleEvents(org, actor.id(), access.organizer(actor, org));
+    var filter =
+        visibleEvents(org, actor.personalKey() ? null : actor.id(), access.organizer(actor, org));
     return eventPage(actor, filter, first, offset, past);
   }
 
@@ -440,6 +443,7 @@ public class StaffingService {
     UUID eventId = shift.getJob().getEventId();
     var event = lockEvent(eventId);
     UUID org = event.getOrganizationId();
+    if (!assignment && !actor.id().equals(targetUser)) Access.denied();
     if (assignment) access.requireEvent(actor, eventId, org);
     else if (!access.participate(actor, eventId, org)) Access.denied();
     require(

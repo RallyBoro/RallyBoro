@@ -373,12 +373,10 @@ export function App() {
                 <Plus />
                 Create organization
               </Link>
-              {organization && (
-                <Link to="/settings">
-                  <KeyRound />
-                  Agent access
-                </Link>
-              )}
+              <Link to="/settings">
+                <KeyRound />
+                API keys &amp; integrations
+              </Link>
               <button onClick={logout}>
                 <LogOut />
                 Sign out
@@ -423,6 +421,15 @@ export function App() {
               path="/event-invite/:token"
               element={<EventInvite onAccepted={acceptedEvent} />}
             />
+            <Route
+              path="/settings"
+              element={
+                <Settings
+                  memberships={viewer.memberships}
+                  lifetimes={session.data.appInfo.apiKeyLifetimes}
+                />
+              }
+            />
             <Route path="/my-registrations" element={<Registrations />} />
             <Route
               path="/account"
@@ -449,7 +456,7 @@ export function App() {
               <>
                 <Route path="/events/new" element={<EventEditor />} />
                 <Route path="/events/:id/edit" element={<EventEditor />} />
-                <Route path="/settings" element={<Settings />} />
+
                 <Route
                   path="/organizations"
                   element={<Organization key={organization.organizationId} />}

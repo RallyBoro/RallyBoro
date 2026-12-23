@@ -170,11 +170,13 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   );
   await second.locator(".account-menu summary").click();
   await expect(
-    second.getByRole("link", { name: "Agent access" }),
+    second.getByRole("link", { name: "API keys & integrations" }),
   ).toBeVisible();
   await expect(second.getByRole("button", { name: "Sign out" })).toBeVisible();
   await second.locator(".account-menu summary").click();
-  await expect(second.getByRole("link", { name: "Agent access" })).toBeHidden();
+  await expect(
+    second.getByRole("link", { name: "API keys & integrations" }),
+  ).toBeHidden();
   await second.goto(eventUrl);
   const attempts: string[] = [];
   await second.route("**/graphql", async (route) => {

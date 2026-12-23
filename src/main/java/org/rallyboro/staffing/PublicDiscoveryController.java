@@ -3,18 +3,22 @@ package org.rallyboro.staffing;
 import static org.rallyboro.staffing.Models.*;
 
 import java.util.UUID;
+import org.rallyboro.security.Accounts;
+import org.rallyboro.security.AgentTokens;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
-import org.rallyboro.security.Accounts;
 
 @Controller
 public class PublicDiscoveryController {
   private final PublicDiscovery discovery;
 
   private final Accounts accounts;
+  private final AgentTokens tokens;
 
-  public PublicDiscoveryController(PublicDiscovery discovery, Accounts accounts) {
+  public PublicDiscoveryController(
+      PublicDiscovery discovery, Accounts accounts, AgentTokens tokens) {
+    this.tokens = tokens;
     this.accounts = accounts;
     this.discovery = discovery;
   }
@@ -27,6 +31,7 @@ public class PublicDiscoveryController {
         discovery.enabled(),
         accounts.emailEnabled(),
         accounts.externalMessagingRequired(),
+        tokens.lifetimes(),
         accounts.guestEmailEnabled(),
         accounts.minimumPasswordLength());
   }

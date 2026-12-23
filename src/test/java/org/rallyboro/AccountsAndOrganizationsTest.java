@@ -17,15 +17,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
-import org.springframework.core.env.Environment;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access;
@@ -39,6 +30,15 @@ import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
 import org.rallyboro.staffing.StaffingService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -1065,5 +1065,36 @@ class AccountsAndOrganizationsTest {
     organizations.membership(owner.actor(), org, member.id(), false, false, false);
     assertThat(access.organizer(member.actor(), org)).isFalse();
     assertThat(access.manageEvent(member.actor(), id, org)).isTrue();
+  }
+
+  @Test
+  void createPersonalToken_OrganizerOwner_OnlyVolunteerOperationsAllowed() throws Exception {
+    var owner = person();
+    var read = tokens.create(owner.actor(), null, "Planner", false, 30);
+    assertThat(read.details().organizationId()).isNull();
+    assertThatThrownBy(() -> tokens.create(owner.actor(), null, "Too long", false, 365))
+        .isInstanceOf(DomainException.class);
+    var agent = tokens.authenticate(read.token());
+    assertThat(agent.personalKey()).isTrue();
+    assertThat(tokens.list(owner.actor(), 0, 0).getFirst().lastUsedAt()).isNotNull();
+    UUID org = organization(owner);
+    UUID event = privateEvent(owner, org, "Private", 2), shift = firstShift(owner, event);
+    assertThat(staffing.event(agent, event).canManage()).isFalse();
+    assertThatThrownBy(() -> staffing.signup(agent, shift, owner.id(), UUID.randomUUID(), false))
+        .isInstanceOf(DomainException.class);
+    var write = tokens.create(owner.actor(), null, "Scheduling", true, 7);
+    var actor = tokens.authenticate(write.token());
+    assertThatThrownBy(() -> staffing.members(actor, org, 10, 0))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.coverage(actor, event, 10, 0))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.signup(actor, shift, owner.id(), UUID.randomUUID(), true))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> tokens.create(actor, org, "Nested", true))
+        .isInstanceOf(DomainException.class);
+    var booking = staffing.signup(actor, shift, owner.id(), UUID.randomUUID(), false);
+    staffing.cancel(actor, booking.id(), false);
+    tokens.revoke(owner.actor(), write.details().id());
+    assertThat(tokens.authenticate(write.token())).isNull();
   }
 }

@@ -73,6 +73,7 @@ public final class Models {
       boolean publicDiscoveryEnabled,
       boolean emailEnabled,
       boolean externalMessagingRequired,
+      List<Integer> apiKeyLifetimes,
       boolean guestEmailEnabled,
       int minimumPasswordLength) {}
 
@@ -188,6 +189,7 @@ public final class Models {
       String organizationName,
       boolean writeEnabled,
       String expiresAt,
+      String lastUsedAt,
       boolean revoked,
       boolean expired) {}
 

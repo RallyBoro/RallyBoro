@@ -10,7 +10,11 @@ The staffing API is schema-first GraphQL at **POST `/graphql`**, shared by brows
 
 Browser clients sign in through Spring Security local username/password login or optional configured OIDC. Local accounts and organization creation require no external provider or enrollment file. Fetch `GET /auth/csrf` with same-origin credentials, then send its returned header name/token on login, logout, and GraphQL POST requests. Refetch the token after login/logout; sessions rotate. Never copy browser session cookies into agents. `GET /auth/options` reports enabled login options without credentials.
 
-An authenticated browser user can create a scoped seven-day agent token under Account → Agent access. Supply it as `Authorization: Bearer <token>` in an HTTPS GraphQL request; no cookie/CSRF token is required for a valid bearer credential. Tokens have organization and read/write scope, can be revoked, and cannot exceed the owner's permissions. Store the token privately and keep it out of command-line history, logs, and shared files.
+Under **Account → API keys & integrations**, create a named key. Use `Authorization: Bearer <key>` over HTTPS with POST /graphql. Omit browser cookies and CSRF tokens when using a key. Store the one-time secret in a credential manager.
+
+- Personal keys work without membership. They can view the owner's volunteer events and shifts across organizations. Write access adds self-signup and cancellation. Personal keys never inherit management rights.
+- Organization keys are restricted to one current membership. With write access an organizer can create events. An individual manager can edit only assigned events. Templates are not implemented.
+- Browser sessions alone can issue, list and revoke keys. An absent organization on a listed key denotes personal scope. Use `appInfo.apiKeyLifetimes` for allowed days. Last use records successful authentication with minute precision. Password changes and resets revoke all keys.
 
 ## Operations
 
@@ -30,7 +34,7 @@ An authenticated browser user can create a scoped seven-day agent token under Ac
 | Event attendee invitations | `createEventInvitation`, `eventInvitation`, `acceptEventInvitation`, `eventInvitations`, `revokeEventInvitation`, `eventAttendees`, `removeEventAttendee` (browser sessions only) |
 | Assignment candidates | `assignmentCandidates` (authorized event managers, including scoped agents) |
 | Organizer management | `members`, `coverage`, `assignVolunteer`, `removeAssignment` |
-| Agent credentials | `agentTokens`, `createAgentToken`, `revokeAgentToken` (browser session only) |
+| Agent credentials | `agentTokens`, `createPersonalToken`, `createAgentToken`, `revokeAgentToken` (browser session only) |
 
 Check `appInfo.emailEnabled` for local email availability and `appInfo.guestEmailEnabled` for guest verification. `appInfo.externalMessagingRequired` reports the effective local policy. When true, `recoverAccount` and `rotateRecoveryKey` return `FEATURE_DISABLED`. Keys issued during signup and resets can only be used after the policy changes. With SMTP disabled, existing registration and offline recovery operations work unchanged. Email-only operations require the corresponding feature.
 

@@ -182,9 +182,6 @@ export function BookingTime({ booked }: { booked: G.BookedFragment }) {
       <p>
         {shiftRange(booked, booked.timezone)} · {booked.timezone}
       </p>
-      {booked.reconstructed && (
-        <small>Schedule reconstructed from earlier records.</small>
-      )}
     </>
   );
 }

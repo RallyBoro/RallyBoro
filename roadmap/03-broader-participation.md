@@ -10,7 +10,7 @@ Any signed-in user can create an organization, invite others with scoped permiss
 
 ## First implementation slice — local accounts and scoped access
 
-Issue [#20](https://github.com/RallyBoro/RallyBoro/issues/20) delivers local accounts and offline recovery, self-service organization creation, scoped organization/event grants, member management, manually shared expiring invitations, and access history. See [decision 004](../docs/decisions/004-local-accounts-and-scoped-access.md). It requires no OAuth/email provider. Existing pilot IDs/history are preserved; operator enrollment becomes a one-time compatibility import.
+Issue [#20](https://github.com/RallyBoro/RallyBoro/issues/20) delivers local accounts and offline recovery, self-service organization creation, scoped organization/event grants, member management, manually shared expiring invitations, and access history. See [decision 004](../docs/decisions/004-local-accounts-and-scoped-access.md). It requires no OAuth/email provider.
 
 This starts phase 3; it does not complete it. Guest participation through private return keys follows below; email recovery/provider selection, account linking, dependents, and phone-sharing policy remain follow-ups. The optional public browsing/discovery slice is described below. Self-service provider linking will use the stable account/identity separation; no automatic linking by email/name is allowed. Further issue breakdown follows the unresolved decisions rather than silently implementing them.
 
@@ -36,7 +36,7 @@ Authorization belongs to the relevant organization or event, not a global user c
 
 Authentication alone grants no access to existing organizations. Invitations confer only their specified scope, and users cannot delegate authority they do not hold. Public/guest event participation remains a separate access path. Evaluate permissions consistently in the GraphQL API and UI.
 
-Use the normal account and organization-creation flows for a new deployment. Infrastructure configuration and emergency recovery remain operator concerns; an installation-wide administrator account is not a prerequisite for organization workflows. The pilot's file-based enrollment and ORGANIZER/VOLUNTEER membership values describe the earlier phase-2 model; the first phase-3 slice retains legacy fields/import for compatibility and uses scoped permissions for authorization.
+Use the normal account and organization-creation flows for a new deployment. Infrastructure configuration and emergency recovery remain operator concerns; an installation-wide administrator account is not a prerequisite for organization workflows. Memberships use scoped management and organizer permissions.
 
 ## Scope and sequence
 

@@ -13,9 +13,6 @@ import jakarta.persistence.Table;
 public class MembershipEntity {
   @EmbeddedId private MembershipId id;
 
-  @Column(name = "role", length = 12)
-  private String role;
-
   @Column(name = "can_manage")
   private boolean canManage;
 
@@ -38,14 +35,6 @@ public class MembershipEntity {
 
   public MembershipId getId() {
     return id;
-  }
-
-  public String getRole() {
-    return role;
-  }
-
-  public void setRole(String role) {
-    this.role = role;
   }
 
   public boolean isCanManage() {

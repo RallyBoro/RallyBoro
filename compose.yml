@@ -14,23 +14,18 @@ services:
       RALLYBORO_PASSWORD_MIN_LENGTH: ${RALLYBORO_PASSWORD_MIN_LENGTH:-10}
       RALLYBORO_REQUIRE_EXTERNAL_MESSAGING: ${RALLYBORO_REQUIRE_EXTERNAL_MESSAGING:-false}
       RALLYBORO_LOCAL_ACCOUNTS: ${RALLYBORO_LOCAL_ACCOUNTS:-true}
-      RALLYBORO_ACCOUNTS_FILE: /run/secrets/pilot_accounts
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       RALLYBORO_DATABASE_URL: ${RALLYBORO_DATABASE_URL:?Set the JDBC PostgreSQL URL}
       RALLYBORO_DATABASE_USERNAME: ${RALLYBORO_DATABASE_USERNAME:?Set the application database role}
     secrets:
       - source: database_password
         target: RALLYBORO_DATABASE_PASSWORD
-      - source: pilot_accounts
-        target: pilot_accounts
     networks:
       - database
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
 secrets:
-  pilot_accounts:
-    file: ${RALLYBORO_ACCOUNTS_FILE:-./config/no-pilot-accounts.properties}
   database_password:
     file: ${RALLYBORO_DATABASE_PASSWORD_FILE:?Set the absolute application password file path}
 networks:

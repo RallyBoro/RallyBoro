@@ -136,8 +136,7 @@ type Mutation {
 }
 type AppInfo { apiKeyLifetimes: [Int!]!, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { id: ID!, displayName: String!, memberships: [Membership!]! }
-type Membership { reference: String!, organizationId: ID!, organizationName: String!, role: Role! @deprecated(reason: "Use scoped canManage/canOrganize permissions."), canManage: Boolean!, canOrganize: Boolean! }
-enum Role { ORGANIZER VOLUNTEER }
+type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
 enum RegistrationStatus { CONFIRMED CANCELLED }
 type SeriesSummary { id: ID!, title: String!, dates: Int! }
@@ -153,9 +152,9 @@ type Job { revision: Int!, id: ID!, eventId: ID!, name: String!, description: St
 type Shift { revision: Int!, id: ID!, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int!, filled: Int!, remaining: Int! }
 "Personal booking and time-conflict guidance; authoritative checks still run at signup."
 type SignupGuidance { shiftId: ID!, registrationId: ID, conflict: Boolean! }
-type BookedSchedule { jobName: String!, startsAt: String!, endsAt: String!, timezone: String!, reconstructed: Boolean! }
+type BookedSchedule { jobName: String!, startsAt: String!, endsAt: String!, timezone: String! }
 type Registration { booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
-type Member { reference: String!, directOrganizer: Boolean!, eventGrantCount: Int, id: ID!, displayName: String!, role: Role! @deprecated(reason: "Use scoped canManage/canOrganize permissions."), canManage: Boolean!, canOrganize: Boolean! }
+type Member { reference: String!, directOrganizer: Boolean!, eventGrantCount: Int, id: ID!, displayName: String!, canManage: Boolean!, canOrganize: Boolean! }
 type AgentToken { id: ID!, name: String!, organizationId: ID, organizationName: String, lastUsedAt: String, writeEnabled: Boolean!, expiresAt: String!, revoked: Boolean!, expired: Boolean! }
 type TokenGrant { token: String!, details: AgentToken! }
 input EventInput {

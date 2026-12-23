@@ -298,7 +298,6 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   expect(assignments[1]).toBe(assignments[0]);
   await expect(page.locator(".stats")).toContainText("0/4");
   await page.unroute("**/graphql");
-  await second.goto(eventUrl);
   let failEventOnce = true;
   await second.route("**/graphql", async (route) => {
     const body = route.request().postDataJSON();
@@ -311,7 +310,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
       });
     } else await route.continue();
   });
-  await second.reload();
+  await second.goto(eventUrl);
   await expect(second.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(
     second.getByRole("link", { name: "Back to Events" }),

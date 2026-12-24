@@ -22,12 +22,6 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.env.Environment;
-import org.springframework.graphql.ExecutionGraphQlService;
-import org.springframework.graphql.test.tester.ExecutionGraphQlServiceTester;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.rallyboro.persistence.EventRepository;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.security.Access.Actor;
@@ -36,8 +30,15 @@ import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.PublicSearchInput;
 import org.rallyboro.staffing.Models.ShiftInput;
+import org.rallyboro.staffing.Models.ShiftRevision;
 import org.rallyboro.staffing.PublicDiscovery;
 import org.rallyboro.staffing.StaffingService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
+import org.springframework.graphql.ExecutionGraphQlService;
+import org.springframework.graphql.test.tester.ExecutionGraphQlServiceTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -474,20 +475,120 @@ class StaffingTest extends PostgresIntegrationTest {
             UUID.class,
             shift);
     var e = service.event(actor(OWNER), event);
-    assertThatThrownBy(() ->
-            service.saveEvent(
-                actor(OWNER),
-                new EventInput(
-                    e.id(), ORG, e.title(), "", "", e.eventDate(), "UTC", "PRIVATE", true, -1)))
+    assertThatThrownBy(
+            () ->
+                service.saveEvent(
+                    actor(OWNER),
+                    new EventInput(
+                        e.id(), ORG, e.title(), "", "", e.eventDate(), "UTC", "PRIVATE", true, -1)))
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("Reload");
+    var job = e.jobs().getFirst();
     assertThatThrownBy(
-            () -> service.saveJob(actor(OWNER), new JobInput(null, event, "New role", "", "")))
+            () ->
+                service.saveJob(
+                    actor(OWNER), new JobInput(job.id(), event, "Renamed", "", "", job.revision())))
         .hasMessageContaining("Remove confirmed");
-    assertThatThrownBy(() ->
-            service.cancel(
-                actor(OTHER), service.myRegistrations(actor(VOL), 10, 0).getFirst().id(), false))
+    assertThatThrownBy(
+            () ->
+                service.cancel(
+                    actor(OTHER),
+                    service.myRegistrations(actor(VOL), 10, 0).getFirst().id(),
+                    false))
         .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void saveShift_BookedEvent_AllowsAdditionsAndCapacityWithoutMovingBookings() {
+    var owner = actor(OWNER);
+    var shift = fixture(2, 10);
+    var row = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
+    service.signup(actor(OTHER), shift, OTHER, UUID.randomUUID(), false);
+    var event = row.event();
+    var job = event.jobs().getFirst();
+    var slot = row.shift();
+    var date = event.eventDate();
+    var extra =
+        service.saveShift(
+            owner, new ShiftInput(null, job.id(), date + "T13:00:00Z", date + "T14:00:00Z", 3));
+    var another = service.saveJob(owner, new JobInput(null, event.id(), "Cleanup", "", ""));
+    assertThat(another.name()).isEqualTo("Cleanup");
+    assertThatThrownBy(
+            () ->
+                service.saveShift(
+                    owner,
+                    new ShiftInput(
+                        shift, job.id(), slot.startsAt(), slot.endsAt(), 1, slot.revision())))
+        .hasMessageContaining("Capacity");
+    assertThatThrownBy(
+            () ->
+                service.saveShift(
+                    owner,
+                    new ShiftInput(
+                        shift, job.id(), date + "T09:00:00Z", slot.endsAt(), 3, slot.revision())))
+        .hasMessageContaining("moving");
+    var resized =
+        service.saveShift(
+            owner,
+            new ShiftInput(shift, job.id(), slot.startsAt(), slot.endsAt(), 3, slot.revision()));
+    assertThat(resized.remaining()).isOne();
+    assertThatThrownBy(() -> service.deleteShift(owner, shift, resized.revision()))
+        .hasMessageContaining("confirmed");
+    assertThatThrownBy(
+            () ->
+                service.deleteJob(
+                    owner,
+                    job.id(),
+                    job.revision(),
+                    List.of(
+                        new ShiftRevision(shift, resized.revision()),
+                        new ShiftRevision(extra.id(), extra.revision()))))
+        .hasMessageContaining("confirmed");
+    assertThat(service.deleteShift(owner, extra.id(), extra.revision())).isTrue();
+    assertThat(service.myRegistrations(actor(VOL), 10, 0).getFirst().booked())
+        .isEqualTo(row.booked());
+    assertThat(service.signupGuidance(actor(VOL), event.id())).hasSize(1);
+  }
+
+  @Test
+  void deleteJob_ChangedSchedule_RejectsStaleAndUnauthorizedRemovalAndKeepsHistory() {
+    var owner = actor(OWNER);
+    UUID shift = fixture(2, 10), request = UUID.randomUUID();
+    var row = service.signup(actor(VOL), shift, VOL, request, false);
+    var event = row.event();
+    var job = event.jobs().getFirst();
+    var expected = List.of(new ShiftRevision(shift, row.shift().revision()));
+    service.cancel(actor(VOL), row.id(), false);
+    assertThatThrownBy(() -> service.deleteJob(actor(VOL), job.id(), job.revision(), expected))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> service.deleteShift(new Actor(OWNER, ORG, true, false), shift, 0))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> service.deleteJob(owner, job.id(), job.revision(), List.of()))
+        .hasMessageContaining("changed");
+    assertThatThrownBy(() -> service.deleteShift(owner, shift, 99)).hasMessageContaining("changed");
+    assertThat(service.deleteJob(owner, job.id(), job.revision(), expected)).isTrue();
+    assertThat(service.event(owner, event.id()).jobs()).isEmpty();
+    assertThatThrownBy(() -> service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(
+            () ->
+                service.saveShift(
+                    owner,
+                    new ShiftInput(
+                        null, job.id(), row.shift().startsAt(), row.shift().endsAt(), 2)))
+        .isInstanceOf(DomainException.class);
+    assertThat(service.signup(actor(VOL), shift, VOL, request, false).status())
+        .isEqualTo("CANCELLED");
+    var previous = service.myRegistrations(actor(VOL), 10, 0).getFirst();
+    assertThat(previous.shift().id()).isEqualTo(shift);
+    assertThat(previous.booked()).isEqualTo(row.booked());
+    var copy =
+        service.addEventDates(
+            owner,
+            event.id(),
+            event.revision(),
+            List.of(LocalDate.parse(event.eventDate()).plusDays(1).toString()));
+    assertThat(copy.getFirst().jobs()).isEmpty();
   }
 
   @Test

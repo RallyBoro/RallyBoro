@@ -215,6 +215,48 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   ).toContainText("View My registrations");
   await page.getByRole("button", { name: "Refresh availability" }).click();
   await expect(page.locator(".coverage .shift-row")).toHaveCount(1);
+
+  // A live booking protects its times while the organizer expands the schedule.
+  await page.getByRole("link", { name: "Edit event", exact: true }).click();
+  const liveJob = page
+    .locator(".editor-job")
+    .filter({ hasText: "1 of 2 filled" });
+  await expect(liveJob.getByRole("button", { name: /^Edit job/ })).toHaveCount(
+    0,
+  );
+  await liveJob.getByRole("button", { name: /^Edit shift for/ }).click();
+  const bookedForm = page.locator(".editor-slot form");
+  await expect(bookedForm.getByLabel("Start (UTC)")).not.toBeEditable();
+  await expect(bookedForm.getByLabel("Capacity")).toHaveAttribute("min", "1");
+  await expect(
+    bookedForm.getByRole("button", { name: "Delete shift" }),
+  ).toHaveCount(0);
+  await bookedForm.getByRole("button", { name: "Cancel" }).click();
+  await liveJob.getByRole("button", { name: /^Add shift for/ }).click();
+  await liveJob.getByRole("button", { name: "Add shift", exact: true }).click();
+  await expect(liveJob.locator(".editor-slot")).toHaveCount(2);
+  await liveJob
+    .getByRole("button", { name: /^Edit shift for/ })
+    .last()
+    .click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete shift" }).click();
+  await expect(liveJob.locator(".editor-slot")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "New job" }).click();
+  await page.getByLabel("Job name").fill("Cleanup");
+  await page.getByRole("button", { name: "Add job", exact: true }).click();
+  await page.getByRole("button", { name: "Add shift for Cleanup" }).click();
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Edit shift for Cleanup/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit job Cleanup" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete job" }).click();
+  await expect(page.getByRole("heading", { name: "Cleanup" })).toHaveCount(0);
+  await page.getByRole("link", { name: "View event" }).click();
+  await expect(page.locator(".coverage .shift-row")).toHaveCount(1);
   await second
     .getByRole("link", { name: /^My (registrations|shifts)$/ })
     .click();

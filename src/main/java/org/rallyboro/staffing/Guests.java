@@ -264,7 +264,7 @@ public class Guests {
                     new GuestRegistration(
                         r.getId(),
                         r.getStatus(),
-                        shifts.get(r.getShiftId()),
+                        ScheduleReader.registrationShift(shifts, r),
                         ScheduleReader.booked(r)))
             .toList();
     return new Portal(

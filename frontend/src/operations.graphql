@@ -11,6 +11,8 @@ query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,of
 query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt lastUsedAt revoked expired}}
 mutation AddEventDates($sourceId:ID!,$revision:Int!,$dates:[String!]!){addEventDates(sourceId:$sourceId,revision:$revision,dates:$dates){id seriesId eventDate}}
 mutation SaveEvent($input:EventInput!) {saveEvent(input:$input) {...EventFields}}
+mutation DeleteShift($id:ID!, $revision:Int!) {deleteShift(id:$id, revision:$revision)}
+mutation DeleteJob($id:ID!, $revision:Int!, $shifts:[ShiftRevisionInput!]!) {deleteJob(id:$id, revision:$revision, shifts:$shifts)}
 mutation SaveJob($input:JobInput!) {saveJob(input:$input) {...JobFields}}
 mutation SaveShift($input:ShiftInput!) {saveShift(input:$input) {...Slot}}
 mutation Signup($shiftId:ID!,$requestId:ID!) {signup(shiftId:$shiftId,requestId:$requestId) {id status}}

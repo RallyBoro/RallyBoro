@@ -17,6 +17,7 @@ public final class StaffingSpecifications {
       lastEnd
           .select(cb.greatest(shift.get(ShiftEntity_.endsAt)))
           .where(
+              cb.isFalse(shift.get(ShiftEntity_.removed)),
               cb.equal(
                   shift.get(ShiftEntity_.job).get(JobEntity_.eventId), event.get(EventEntity_.id)));
       // Supply an explicit offset so PostgreSQL converts an instant into local time, not vice versa.

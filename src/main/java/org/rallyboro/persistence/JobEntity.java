@@ -12,6 +12,18 @@ import java.util.UUID;
 @Entity
 @Table(name = "job")
 public class JobEntity {
+  @Column(name = "removed")
+  private boolean removed;
+
+  public boolean isRemoved() {
+    return removed;
+  }
+
+  public void remove() {
+    removed = true;
+    advanceRevision();
+  }
+
   @Column(name = "revision")
   private int revision;
 

@@ -3,6 +3,11 @@ package org.rallyboro.staffing;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.security.Access;
+import org.rallyboro.security.Access.Actor;
+import org.rallyboro.staffing.EventInvitations.Invitation;
+import org.rallyboro.staffing.Guests.GuestRegistration;
+import org.rallyboro.staffing.Guests.Portal;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -10,11 +15,6 @@ import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
-import org.rallyboro.security.Access;
-import org.rallyboro.security.Access.Actor;
-import org.rallyboro.staffing.EventInvitations.Invitation;
-import org.rallyboro.staffing.Guests.GuestRegistration;
-import org.rallyboro.staffing.Guests.Portal;
 
 @Controller
 public class GuestController {
@@ -83,6 +83,13 @@ public class GuestController {
       @ContextValue("clientAddress") String address) {
     separateAgentCredentials(principal);
     return guests.resume(ticket, returnKey, address);
+  }
+
+  @QueryMapping
+  public String guestCalendar(
+      Principal principal, @Argument String returnKey, @Argument UUID registrationId) {
+    separateAgentCredentials(principal);
+    return guests.calendar(returnKey, registrationId);
   }
 
   @QueryMapping

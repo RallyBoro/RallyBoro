@@ -327,6 +327,8 @@ class GuestTest {
     assertThat(guests.portal(two, 25, 0).registrations())
         .extracting(r -> r.id())
         .containsExactly(second.id());
+    assertThat(guests.calendar(one, first.id())).contains("BEGIN:VEVENT").doesNotContain(one);
+    assertThatThrownBy(() -> guests.calendar(one, second.id())).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.cancel(one, second.id()))
         .isInstanceOf(DomainException.class)
         .hasMessage("This guest access is unavailable.");

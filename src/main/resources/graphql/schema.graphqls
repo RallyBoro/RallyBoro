@@ -1,4 +1,10 @@
 type Query {
+  "Browser only. Download upcoming confirmed registrations as iCalendar text, optionally for one registration."
+  personalCalendar(registrationId: ID): String!
+  "Guest only. Download one upcoming confirmed registration for this guest and event."
+  guestCalendar(returnKey: String!, registrationId: ID!): String!
+  "Browser only. Current calendar subscription identifier, never the private link."
+  calendarSubscriptionId: ID
   "Public deployment features, API key lifetimes in days and password policy."
   appInfo: AppInfo!
   "Browser session only. API keys cannot perform this operation."
@@ -49,6 +55,10 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  "Browser only. Issue a private feed token once. Supply the current ID to replace a link."
+  subscribeCalendar(replaceId: ID): String!
+  "Browser only. Revoke the matching subscription immediately."
+  revokeCalendar(id: ID!): Boolean!
   "Signed out only. Requires CSRF protection."
   registerAccount(username: String!, displayName: String!, password: String!, email: String, verificationCode: String): AccountCreated!
   "Browser registration or account settings. Requires CSRF protection."

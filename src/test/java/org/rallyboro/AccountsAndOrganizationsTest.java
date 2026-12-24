@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.AgentTokens;
 import org.rallyboro.security.SecurityConfig;
+import org.rallyboro.staffing.Calendars;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Models.EventInput;
@@ -65,6 +67,7 @@ class AccountsAndOrganizationsTest {
   @Autowired PersistenceRepositories data;
   @Autowired Environment environment;
   @Autowired Accounts accounts;
+  @Autowired Calendars calendars;
   @Autowired Organizations organizations;
   @Autowired StaffingService staffing;
   @Autowired Access access;
@@ -1197,5 +1200,85 @@ class AccountsAndOrganizationsTest {
             .getFirst();
     assertThat(copy.jobs().getFirst().shifts().getFirst().startsAt())
         .isEqualTo("2030-03-17T07:30:00Z");
+  }
+
+  private HttpResponse<String> feed(String token) throws Exception {
+    return HttpClient.newHttpClient()
+        .send(
+            HttpRequest.newBuilder(URI.create(url("/calendar/" + token + ".ics"))).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void download_ConfirmedShift_EscapesTextAndRestrictsAccessToOwner() {
+    var owner = registeredPerson();
+    var stranger = registeredPerson();
+    var org = organization(owner);
+    String title = "Winter, Concert; " + "音楽".repeat(23);
+    var event = privateEvent(owner, org, title, 2);
+    var booking =
+        staffing.signup(
+            owner.actor(), firstShift(owner, event), owner.id(), UUID.randomUUID(), false);
+    var text = calendars.download(owner.actor(), booking.id());
+    assertThat(text)
+        .startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")
+        .contains(
+            "UID:" + booking.id() + "@rallyboro.org",
+            "LOCATION:Private hall",
+            "T090000Z\r\n",
+            "T100000Z\r\n")
+        .endsWith("END:VCALENDAR\r\n")
+        .doesNotContain("Synthetic member", "Private event details", owner.username());
+    assertThat(text.replace("\r\n ", ""))
+        .contains("SUMMARY:Welcome team — Winter\\, Concert\\; " + "音楽".repeat(23));
+    for (var line : text.split("\r\n"))
+      assertThat(line.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);
+    assertThat(calendars.download(owner.actor(), null)).isEqualTo(text);
+    assertThatThrownBy(() -> calendars.download(stranger.actor(), booking.id()))
+        .isInstanceOf(DomainException.class);
+    var key = tokens.authenticate(tokens.create(owner.actor(), org, "Planner", true).token());
+    assertThatThrownBy(() -> calendars.download(key, null)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> calendars.subscribe(key, null)).isInstanceOf(DomainException.class);
+    staffing.cancel(owner.actor(), booking.id(), false);
+    assertThat(calendars.download(owner.actor(), null)).doesNotContain("BEGIN:VEVENT");
+    assertThatThrownBy(() -> calendars.download(owner.actor(), booking.id()))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void subscribe_RotationCancellationAndRecovery_InvalidateOldLinksAndBookings() throws Exception {
+    var owner = registeredPerson();
+    var event = privateEvent(owner, organization(owner), "Winter Concert", 1);
+    var booking =
+        staffing.signup(
+            owner.actor(), firstShift(owner, event), owner.id(), UUID.randomUUID(), false);
+    var token = calendars.subscribe(owner.actor(), null);
+    var id = calendars.subscription(owner.actor());
+    assertThat(id).isNotNull();
+    assertThat(
+            db.queryForObject(
+                "SELECT calendar_hash FROM app_user WHERE id=?", String.class, owner.id()))
+        .isEqualTo(SecurityConfig.digest(token));
+    var response = feed(token);
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+        .startsWith("text/calendar");
+    assertThat(response.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+    assertThat(response.body()).contains("Winter Concert").doesNotContain(token);
+    assertThatThrownBy(() -> calendars.subscribe(owner.actor(), null))
+        .isInstanceOf(DomainException.class);
+    var replacement = calendars.subscribe(owner.actor(), id);
+    assertThat(feed(token).statusCode()).isEqualTo(404);
+    assertThatThrownBy(() -> calendars.revoke(owner.actor(), id))
+        .isInstanceOf(DomainException.class);
+    staffing.cancel(owner.actor(), booking.id(), false);
+    assertThat(feed(replacement).body())
+        .contains("BEGIN:VCALENDAR")
+        .doesNotContain("Winter Concert");
+    calendars.revoke(owner.actor(), calendars.subscription(owner.actor()));
+    assertThat(feed(replacement).statusCode()).isEqualTo(404);
+    var next = calendars.subscribe(owner.actor(), null);
+    accounts.recover(owner.username(), owner.recoveryKey(), NEW_PASSWORD, "test");
+    assertThat(feed(next).statusCode()).isEqualTo(404);
   }
 }

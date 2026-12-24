@@ -74,3 +74,9 @@ query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInv
 mutation CreateEventShareLink($eventId:ID!,$allowGuests:Boolean!,$expiresInDays:Int,$replaceId:ID) {createEventShareLink(eventId:$eventId,allowGuests:$allowGuests,expiresInDays:$expiresInDays,replaceId:$replaceId){token invitation{...EventInvitationFields}}}
 
 query NextRegistration {myRegistrations(first:1,past:false) {...RegistrationFields}}
+
+query PersonalCalendar($id:ID){personalCalendar(registrationId:$id)}
+query GuestCalendar($key:String!,$id:ID!){guestCalendar(returnKey:$key,registrationId:$id)}
+query CalendarStatus { calendarSubscriptionId }
+mutation SubscribeCalendar($id:ID){subscribeCalendar(replaceId:$id)}
+mutation RevokeCalendar($id:ID!){revokeCalendar(id:$id)}

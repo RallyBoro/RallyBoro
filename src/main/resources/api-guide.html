@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API guide · RallyBoro</title>
+<link rel="stylesheet" href="/api/docs.css">
+<link rel="service-desc" href="/api/schema.graphql" type="application/graphql">
+</head>
+<body>
+<header><a href="/">RallyBoro</a> / Developer guide</header>
+<main>
+<h1>Volunteer scheduling API</h1>
+<p>Use the same GraphQL service as the RallyBoro app to read your schedule, book shifts or manage staffing.</p>
+<nav><a href="#queries">Queries</a><a href="#mutations">Mutations</a><a href="/api/schema.graphql" download="rallyboro.graphql">Download schema</a><a href="/llms.txt" download="rallyboro-agent.txt">Agent setup</a></nav>
+<h2>Read your next shifts</h2>
+<p>Sign in and open <a href="/settings">API keys &amp; integrations</a>. Create a personal read-only key. Save it in your client's secret store. Send this request to the same HTTPS origin, replacing the placeholder at runtime.</p>
+<pre>POST /graphql
+Content-Type: application/json
+Authorization: Bearer &lt;key&gt;
+
+{"query":"{ myRegistrations(first:10, past:false) { id event { title location } booked { jobName startsAt endsAt timezone } } }"}</pre>
+<p>Check <code>errors[].extensions.code</code> even on HTTP 200. Keep the key out of URLs and logs. API clients using a key can omit cookies and CSRF tokens.</p>
+<h2>Book a shift</h2>
+<p>Use <code>viewer</code> to find memberships, then <code>events</code> or <code>invitedEvents</code> to find the event. Check <code>signupGuidance</code> for conflicts. To book, use a write key and send the shift ID and a fresh request UUID in the JSON variables object. Reuse the UUID when retrying the same booking.</p>
+<pre>mutation Book($shift: ID!, $request: ID!) {
+  signup(shiftId: $shift, requestId: $request) {
+    id
+    status
+  }
+}</pre>
+<h2>Choose the right scope</h2>
+<p><strong>Personal</strong> keys cover your volunteer activity across organizations. Write access lets you book and cancel your own shifts.</p>
+<p><strong>Organization</strong> keys work in one organization within your current permissions. With write access, organizers can create events and individual event managers can edit assigned events. Organizers can also use <code>addEventDates</code> to copy a schedule to up to 12 new dates. These start hidden with signup closed. Standalone templates are not available.</p>
+<p>Use <code>groupSeries: true</code> with <code>events</code> or <code>invitedEvents</code> to page by series. Use <code>seriesId</code> without grouping to list individual dates. Only visible dates count.</p>
+<p>Browser sessions manage keys, invitations and accounts. Use <code>first</code> and <code>offset</code> on paged lists. The schema includes defaults, input types and allowed enum values.</p>
+<h2 id="queries">Queries</h2>
+{{queries}}
+<h2 id="mutations">Mutations</h2>
+{{mutations}}
+</main>
+</body></html>

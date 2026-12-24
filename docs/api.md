@@ -152,3 +152,7 @@ Use the same account or guest preview and acceptance operations described above.
 - `Member.canOrganize` includes organization management. `directOrganizer` reports the independent grant. Use it when editing permissions. `eventGrantCount` reports the number of independent event grants to organization managers.
 - `appInfo.minimumPasswordLength` is the deployment minimum for new passwords, measured in Unicode code points. The 72-byte UTF-8 maximum still applies. Password login does not enforce new-password rules.
 - `agentTokens(historyOffset: 0, historySize: 25)` returns all active tokens followed by the requested page of expired or revoked tokens, newest expiry first in each group. History size accepts 0–100 and offset accepts 0–10000. Each token includes its organization name, expiry and server-calculated expired and revoked flags. Issuance locks the organization and then the user, rechecks the local session version and membership, and enforces the ten-token quota across organizations.
+
+## Deployment discovery
+
+On the application origin, start with `/.well-known/api-catalog` (RFC 9727) or follow the HTML `service-doc` and `service-desc` links to `/api/docs` and `/api/schema.graphql`. The HTML reference lists the running GraphQL operations. Download `/llms.txt` for a credential-free setup guide and supply your deployment origin separately. Query `appInfo` for deployment flags. Discovery grants no access to private data.

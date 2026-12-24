@@ -110,10 +110,12 @@ class FoundationTest {
                   + " items{id}}}")
           .execute()
           .errors()
-          .satisfy(errors -> {
-            assertThat(errors).hasSize(1);
-            assertThat(errors.getFirst().getExtensions()).containsEntry("code", "FEATURE_DISABLED");
-          });
+          .satisfy(
+              errors -> {
+                assertThat(errors).hasSize(1);
+                assertThat(errors.getFirst().getExtensions())
+                    .containsEntry("code", "FEATURE_DISABLED");
+              });
       tester
           .document("query($id:ID!){publicEvent(id:$id){id title}}")
           .variable("id", event.toString())
@@ -126,5 +128,29 @@ class FoundationTest {
       jdbc.update("DELETE FROM event_series WHERE id=?", event);
       jdbc.update("DELETE FROM organization WHERE id=?", org);
     }
+  }
+
+  @Test
+  void discoverApi_AnonymousClient_FindsSchemaAndGuidanceWithoutCredentials() throws Exception {
+    assertThat(get("/").body())
+        .contains("service-doc", "service-desc", "/llms.txt", "/.well-known/api-catalog");
+    var catalog = get("/.well-known/api-catalog");
+    assertThat(catalog.statusCode()).isEqualTo(200);
+    assertThat(catalog.headers().firstValue("Content-Type").orElseThrow())
+        .startsWith("application/linkset+json");
+    assertThat(catalog.body()).contains("/graphql", "/api/docs", "/api/schema.graphql");
+    assertThat(get("/api/docs").body())
+        .contains(
+            "<summary>signup</summary>",
+            "<summary>saveEvent</summary>",
+            "organizers",
+            "<summary>createPersonalToken</summary>")
+        .doesNotContain("{{queries}}");
+    assertThat(get("/api/docs.css").statusCode()).isEqualTo(200);
+    assertThat(get("/api/schema.graphql").body())
+        .contains("type Mutation", "signupGuidance", "Volunteer access", "createPersonalToken");
+    assertThat(get("/llms.txt").body())
+        .contains("POST /graphql", "/api/schema.graphql")
+        .doesNotContain("rb_");
   }
 }

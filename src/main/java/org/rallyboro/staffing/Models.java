@@ -83,7 +83,6 @@ public final class Models {
       UUID organizationId,
       String organizationName,
       String reference,
-      String role,
       boolean canManage,
       boolean canOrganize) {}
 
@@ -91,7 +90,6 @@ public final class Models {
       UUID id,
       String displayName,
       String reference,
-      String role,
       boolean canManage,
       boolean canOrganize,
       boolean directOrganizer,
@@ -175,7 +173,7 @@ public final class Models {
   public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict) {}
 
   public record BookedSchedule(
-      String jobName, String startsAt, String endsAt, String timezone, boolean reconstructed) {}
+      String jobName, String startsAt, String endsAt, String timezone) {}
 
   public record RegistrationData(
       UUID id,

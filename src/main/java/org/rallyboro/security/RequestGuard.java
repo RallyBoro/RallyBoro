@@ -18,6 +18,12 @@ public class RequestGuard extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     String path = request.getServletPath();
+    if (path.startsWith("/calendar/")
+        && !attempts.allow("calendar:" + request.getRemoteAddr(), 120)) {
+      response.setStatus(429);
+      response.setHeader("Retry-After", "60");
+      return;
+    }
     if (path.equals("/graphql") || path.equals("/auth/login")) {
       if (!request.getMethod().equals("POST")) {
         response.sendError(405);

@@ -32,17 +32,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///email",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
       "spring.mail.host=invalid.example.test",
       "rallyboro.email.from=sender@example.test",
       "rallyboro.email.origin=https://alpha.example.test:10000",
       "rallyboro.email.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
       "rallyboro.account-attempts-per-minute=100"
     })
-class AccountEmailTest {
+class AccountEmailTest extends PostgresIntegrationTest {
   static class Inbox extends JavaMailSenderImpl {
     final LinkedBlockingQueue<SimpleMailMessage> messages = new LinkedBlockingQueue<>();
 
@@ -217,16 +213,14 @@ class AccountEmailTest {
   void changeRecoveryEmail_ExistingAccountWithoutEmail_EnrollsWithoutReplacingOfflineKey()
       throws Exception {
     String email = "existing@example.test";
-    var created =
-        accounts.register("legacy", "Existing", PASSWORD, email, code(null, email), "local");
-    db.update("update local_credential set verified_email=null where user_id=?", created.id());
+    var created = accounts.register("addemail", "Existing", PASSWORD, "local");
     var actor = new Actor(created.id(), null, false, true);
     assertThat(accounts.recoveryEmail(actor)).isNull();
-    assertThat(accounts.requestReset("legacy", "local")).isTrue();
+    assertThat(accounts.requestReset("addemail", "local")).isTrue();
     accounts.changeEmail(actor, PASSWORD, email, code(actor, email), "local");
     assertThat(accounts.recoveryEmail(actor)).isEqualTo(email);
-    String link = reset("legacy", email);
-    accounts.recover("legacy", created.recoveryKey(), NEW, "local");
+    String link = reset("addemail", email);
+    accounts.recover("addemail", created.recoveryKey(), NEW, "local");
     assertThat(inbox.read(email)).contains("password was changed");
     assertThatThrownBy(() -> accounts.reset(link, PASSWORD, "local"))
         .isInstanceOf(DomainException.class);
@@ -280,13 +274,13 @@ class AccountEmailTest {
                 "PRIVATE",
                 false,
                 null));
-    // A pre-activation private link must still work but never appear in mailbox results.
+    // Switching on email must not associate a private key with an unverified mailbox.
     var offline = new Guests(data, invitations, staffing, Optional.empty(), 30);
     String original = invitations.create(actor, event.id(), true).token();
-    String legacyKey = Accounts.secret();
+    String offlineKey = Accounts.secret();
     transactions.executeWithoutResult(
-        status -> offline.begin(original, "Visitor", legacyKey, "local"));
-    assertThat(guests.portal(legacyKey, 10, 0).emailVerified()).isFalse();
+        status -> offline.begin(original, "Visitor", offlineKey, "local"));
+    assertThat(guests.portal(offlineKey, 10, 0).emailVerified()).isFalse();
 
     String invitation = invitations.create(actor, event.id(), true).token();
     String key = Accounts.secret();

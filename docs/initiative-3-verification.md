@@ -12,7 +12,7 @@ Local account creation/login, password changes, offline recovery-key rotation an
 
 The React/TypeScript client uses generated GraphQL operations for accounts, organizations, permissions, and invitations. Spring Security still manages browser session login/logout and CSRF. The interface includes no-organization onboarding, invitation preview/acceptance after sign-in, organization switching, member/invitation/event-grant pagination, account settings, and permission-aware event controls. Accounts with no current organization can still inspect/cancel their own registration history and view authorized event deep links.
 
-[Decision 004](decisions/004-local-accounts-and-scoped-access.md) records the limits and [the running guide](running.md) covers operation and recovery. The old pilot enrollment file is an optional one-time compatibility import, with an empty non-credential placeholder for new installations. Existing user IDs, memberships, staffing records, and history remain intact. Imported account changes are not reset on restart. Normal accounts use random stable IDs with separate credential/external-identity tables. Local-to-OIDC linking UI remains future work.
+[Decision 004](decisions/004-local-accounts-and-scoped-access.md) records the limits and [the running guide](running.md) covers operation and recovery. Accounts use random stable IDs with separate credential/external-identity tables. Local-to-OIDC linking UI remains future work.
 
 ## Verification evidence
 

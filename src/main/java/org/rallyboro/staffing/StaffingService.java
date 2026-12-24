@@ -109,7 +109,6 @@ public class StaffingService {
                         m.getId().getOrganizationId(),
                         m.getOrganization().getName(),
                         Access.reference(m.getId().getOrganizationId(), actor.id()),
-                        actor.personalKey() ? "VOLUNTEER" : m.getRole(),
                         !actor.personalKey() && m.isCanManage(),
                         !actor.personalKey() && (m.isCanManage() || m.isCanOrganize())))
             .toList();
@@ -281,6 +280,12 @@ public class StaffingService {
         location = text(input.location(), 200, false);
     LocalDate date = LocalDate.parse(input.eventDate());
     require(
+        ZONES.contains(input.timezone())
+            && (input.timezone().equals("UTC")
+                || input.timezone().contains("/") && !input.timezone().startsWith("SystemV/")),
+        "INVALID_INPUT",
+        "Use an IANA timezone such as America/Chicago or UTC.");
+    require(
         List.of("HIDDEN", "PRIVATE", "PUBLIC").contains(input.visibility()),
         "INVALID_INPUT",
         "Select an event visibility.");
@@ -322,15 +327,6 @@ public class StaffingService {
                 + " reschedule.");
       }
       event.setRevision(event.getRevision() + 1);
-    }
-    // Existing scheduled events cannot change zone. Keep metadata edits and closure available.
-    if (input.id() == null || !input.timezone().equals(event.getTimezone())) {
-      require(
-          ZONES.contains(input.timezone())
-              && (input.timezone().equals("UTC")
-                  || input.timezone().contains("/") && !input.timezone().startsWith("SystemV/")),
-          "INVALID_INPUT",
-          "Use an IANA timezone such as America/Chicago or UTC.");
     }
     event.setTitle(title);
     event.setDescription(description);
@@ -567,7 +563,6 @@ public class StaffingService {
                 m.getId().getUserId(),
                 m.getUser().getDisplayName(),
                 Access.reference(org, m.getId().getUserId()),
-                m.getRole(),
                 m.isCanManage(),
                 m.isCanManage() || m.isCanOrganize(),
                 m.isCanOrganize(),

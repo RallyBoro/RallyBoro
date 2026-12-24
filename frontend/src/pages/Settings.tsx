@@ -1,3 +1,4 @@
+import { CalendarTools } from "./Calendar";
 import { useState, type FormEvent } from "react";
 import { client, message } from "../api";
 import { CopyButton, Alert, useLoad, Loader, LoadError } from "../ui";
@@ -75,6 +76,7 @@ export function Settings({
           </p>
         </div>
       </div>
+      <CalendarTools />
       {error && <Alert>{error}</Alert>}
       {token && (
         <section className="panel">

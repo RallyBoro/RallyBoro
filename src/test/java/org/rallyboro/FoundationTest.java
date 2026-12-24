@@ -19,14 +19,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///foundation",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
       "spring.profiles.active=production",
       "rallyboro.fixture.enabled=true"
     })
-class FoundationTest {
+class FoundationTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate jdbc;
   @Autowired ExecutionGraphQlService execution;
@@ -56,7 +52,7 @@ class FoundationTest {
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-        .isEqualTo(12);
+        .isEqualTo(14);
   }
 
   @Test

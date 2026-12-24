@@ -8,8 +8,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -21,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,12 +28,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.graphql.ExecutionGraphQlService;
 import org.springframework.graphql.test.tester.ExecutionGraphQlServiceTester;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.rallyboro.persistence.EventRepository;
 import org.rallyboro.persistence.StaffingSpecifications;
-import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.Models.EventInput;
@@ -49,14 +44,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///staffing",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
-      "rallyboro.pilot-login=true",
       "rallyboro.public-discovery=true"
     })
-class StaffingTest {
+class StaffingTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired StaffingService service;
@@ -65,27 +55,16 @@ class StaffingTest {
   @Autowired ExecutionGraphQlService execution;
   private static final UUID ORG = UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final UUID ORG2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
-  private static final UUID OWNER = Access.identity("local:organizer"),
-      VOL = Access.identity("local:volunteer"),
-      OTHER = Access.identity("local:other");
+  private static final UUID OWNER = UUID.randomUUID(), VOL = UUID.randomUUID(), OTHER = UUID.randomUUID();
   private static final String PASSWORD = "synthetic-test-password";
   private final ObjectMapper json = new ObjectMapper();
 
-  @DynamicPropertySource
-  static void accounts(DynamicPropertyRegistry registry) throws Exception {
-    Path file = Files.createTempFile("rallyboro-test-accounts-", ".properties");
-    file.toFile().deleteOnExit();
-    String hash = new BCryptPasswordEncoder(4).encode(PASSWORD);
-    Files.writeString(
-        file,
-        "organizer.name=Organizer Test\norganizer.role=ORGANIZER\norganizer.password-hash="
-            + hash
-            + "\nvolunteer.name=Volunteer Test\nvolunteer.password-hash="
-            + hash
-            + "\nother.name=Other Test\nother.password-hash="
-            + hash
-            + "\n");
-    registry.add("rallyboro.accounts-file", file::toString);
+  @BeforeAll
+  static void accounts(@Autowired JdbcTemplate db) {
+    var fixtures = new TestAccounts(db, ORG);
+    fixtures.add(OWNER, "organizer", "Organizer Test", PASSWORD, true);
+    fixtures.add(VOL, "volunteer", "Volunteer Test", PASSWORD, false);
+    fixtures.add(OTHER, "other", "Other Test", PASSWORD, false);
   }
 
   @BeforeEach
@@ -1029,7 +1008,6 @@ class StaffingTest {
         .satisfies(old -> {
           assertThat(old.booked()).isEqualTo(row.booked());
           assertThat(old.booked().jobName()).isEqualTo("Welcome team");
-          assertThat(old.booked().reconstructed()).isFalse();
         });
   }
 
@@ -1050,29 +1028,5 @@ class StaffingTest {
                     false,
                     null)))
         .hasMessageContaining("IANA");
-  }
-
-  @Test
-  void saveEvent_LegacyTimezone_AllowsClosingWithoutRescheduling() {
-    var owner = actor(OWNER);
-    var id = eventForShift(fixture(2, 9));
-    db.update("UPDATE event SET timezone='UTC+05:30' WHERE id=?", id);
-    var before = service.event(owner, id);
-    var after =
-        service.saveEvent(
-            owner,
-            new EventInput(
-                id,
-                ORG,
-                before.title(),
-                "",
-                "",
-                before.eventDate(),
-                before.timezone(),
-                "PRIVATE",
-                false,
-                before.revision()));
-    assertThat(after.signupOpen()).isFalse();
-    assertThat(after.timezone()).isEqualTo(before.timezone());
   }
 }

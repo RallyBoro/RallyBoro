@@ -19,6 +19,21 @@ public class UserEntity {
   @Column(name = "auth_version")
   private int authVersion = 0;
 
+  @Column(name = "calendar_id")
+  private UUID calendarId;
+
+  @Column(name = "calendar_hash", length = 64)
+  private String calendarHash;
+
+  public UUID getCalendarId() {
+    return calendarId;
+  }
+
+  public void setCalendar(UUID id, String hash) {
+    calendarId = id;
+    calendarHash = hash;
+  }
+
   protected UserEntity() {}
 
   public UserEntity(UUID id) {

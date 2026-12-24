@@ -45,7 +45,7 @@ Check `appInfo.emailEnabled` for local email availability and `appInfo.guestEmai
 
 Account creation returns a stable user ID and one-time recovery key; it does not create membership or sign the browser in. Password/recovery mutations use GraphQL variables over HTTPS with CSRF and must not be logged. Recovery/key replacement return a new one-time secret, never the stored hash. Password reset/change invalidate existing local-password sessions and revoke agent tokens. These operations are not an OAuth password grant.
 
-`viewer.memberships` and `members` expose scoped `canManage` and `canOrganize` capabilities; legacy `role` is deprecated. Organization management implies all-event management; `Event.canManage` additionally reflects an individual event grant. A user can have different permissions in each context. Organization/member/invitation administration is browser-session-only in this slice. Scoped agent tokens continue to support authorized staffing operations and are bounded by their owner's current membership and event permissions; no permission comes from merely signing in. Account-free public participation is not yet enabled.
+`viewer.memberships` and `members` expose scoped `canManage` and `canOrganize` capabilities. Organization management implies all-event management; `Event.canManage` additionally reflects an individual event grant. A user can have different permissions in each context. Organization/member/invitation administration is browser-session-only in this slice. Scoped agent tokens continue to support authorized staffing operations and are bounded by their owner's current membership and event permissions; no permission comes from merely signing in. Account-free public participation is not yet enabled.
 
 An invitation's `token` is returned once on creation, while listing returns metadata only. Signed-in preview shows the organization/scope before explicit acceptance. Tokens expire after seven days, are single-use, can be revoked, and depend on the issuer retaining management permission. Retrying acceptance as the same still-enrolled user is idempotent; another user or a removed member cannot reuse the link. List operations accept bounded `first`/`offset`. Access audit responses contain actions/actors/target IDs and no credential or invitation secret.
 
@@ -53,7 +53,7 @@ For example, an authenticated client can request its authorized organization ide
 
 ```graphql
 query MyWorkspace {
-  viewer { id displayName memberships { organizationId organizationName role } }
+  viewer { id displayName memberships { organizationId organizationName canManage canOrganize } }
 }
 ```
 
@@ -144,10 +144,10 @@ To recover a guest, call `requestGuestCode(email)` without an invitation and pas
 
 Use the same account or guest preview and acceptance operations described above. A reusable link stays available after acceptance. Each guest supplies a distinct private return key and reuses it on retries. Never distribute the guest return key as the group link.
 
-## Staffing and account changes in V9
+## Staffing and account fields
 
-- **Client update required.** Read `Job.revision` or `Shift.revision` and include that value in the corresponding input when updating an existing row. Omit it when creating a row. Missing or stale revisions on updates return `CONFLICT`. Refetch and review conflicting edits before resubmitting. Event, job and shift revisions are independent. Use a regional IANA timezone such as `America/Chicago` or `UTC` for events.
-- `Registration.booked` and `GuestRegistration.booked` contain the original job name, start and end instants, timezone and a `reconstructed` flag. Pre-V9 rows use the values available at migration. The existing `shift` field continues to describe the live schedule. For coverage, request the booking fields you display and fetch the event schedule once.
+- Read `Job.revision` or `Shift.revision` and include that value in the corresponding input when updating an existing row. Omit it when creating a row. Missing or stale revisions on updates return `CONFLICT`. Refetch and review conflicting edits before resubmitting. Event, job and shift revisions are independent. Use a regional IANA timezone such as `America/Chicago` or `UTC` for events.
+- `Registration.booked` and `GuestRegistration.booked` contain the original job name, start and end instants and timezone recorded at signup. Use `shift` for the live schedule.
 - Organization member and viewer membership references match within an organization. Event, guest portal, assignment candidate and registration references match within an event for the same participant. These short labels help distinguish people with identical names. They are neither credentials nor proof of identity. Keep using IDs for mutations.
 - `Member.canOrganize` includes organization management. `directOrganizer` reports the independent grant. Use it when editing permissions. `eventGrantCount` reports the number of independent event grants to organization managers.
 - `appInfo.minimumPasswordLength` is the deployment minimum for new passwords, measured in Unicode code points. The 72-byte UTF-8 maximum still applies. Password login does not enforce new-password rules.
@@ -156,3 +156,11 @@ Use the same account or guest preview and acceptance operations described above.
 ## Deployment discovery
 
 On the application origin, start with `/.well-known/api-catalog` (RFC 9727) or follow the HTML `service-doc` and `service-desc` links to `/api/docs` and `/api/schema.graphql`. The HTML reference lists the running GraphQL operations. Download `/llms.txt` for a credential-free setup guide and supply your deployment origin separately. Query `appInfo` for deployment flags. Discovery grants no access to private data.
+
+## Personal calendars
+
+Under **My registrations → Calendar export & subscription**, download a one-time iCalendar file or subscribe for automatic refreshes. Each confirmed, unended shift has its own stable UID. Files include the booked job and UTC times, current event title and venue. No participant names, contact data, links or credentials are included.
+
+- Browser sessions can query `personalCalendar` for all upcoming bookings or pass `registrationId` for one. `guestCalendar(returnKey, registrationId)` is limited to a guest's own booking for that event. Both return iCalendar text. API keys cannot access either.
+- A browser session can call `subscribeCalendar` to obtain a secret once. The feed URL is `/calendar/{secret}.ics` on this deployment. Use `calendarSubscriptionId` to get the current non-secret ID. Pass this ID as `replaceId` when replacing a link, or as `id` to `revokeCalendar`. Only one link per account is active. Password changes and resets invalidate it.
+- The URL alone grants read access, including private event details. The calendar provider must be able to reach the HTTPS endpoint. Clients control refresh times, and revocation cannot erase previously saved entries.

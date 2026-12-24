@@ -9,14 +9,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest(
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///development_fixture",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
       "spring.profiles.active=development",
       "rallyboro.fixture.enabled=true"
     })
-class DevelopmentFixtureTest {
+class DevelopmentFixtureTest extends PostgresIntegrationTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired DevelopmentFixture fixture;
 

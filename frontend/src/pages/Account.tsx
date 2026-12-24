@@ -86,7 +86,7 @@ export function Account({
         </label>
         <p className="small muted">
           Use at least {minimum} characters. Changing your password signs out
-          existing local sessions and revokes your agent tokens.{" "}
+          existing local sessions and revokes your API keys and calendar link.{" "}
           {!externalMessagingRequired && "Your saved recovery key stays valid."}
         </p>
         <button className="primary" disabled={busy}>

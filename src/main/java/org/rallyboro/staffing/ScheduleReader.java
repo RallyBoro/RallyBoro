@@ -99,8 +99,7 @@ class ScheduleReader {
         row.getBookedJob(),
         row.getBookedStart().toString(),
         row.getBookedEnd().toString(),
-        row.getBookedZone(),
-        row.isReconstructed());
+        row.getBookedZone());
   }
 
   static Map<UUID, ShiftData> byShift(EventData event) {

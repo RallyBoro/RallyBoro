@@ -1,0 +1,86 @@
+package org.rallyboro.staffing;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.UserEntity;
+import org.rallyboro.security.Access;
+import org.rallyboro.security.Access.Actor;
+import org.rallyboro.security.Accounts;
+import org.rallyboro.security.SecurityConfig;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class Calendars {
+  private final PersistenceRepositories data;
+
+  public Calendars(PersistenceRepositories data) {
+    this.data = data;
+  }
+
+  public UUID subscription(Actor actor) {
+    Access.requireSession(actor);
+    return data.users().findById(actor.id()).orElseThrow().getCalendarId();
+  }
+
+  private UserEntity lock(Actor actor, UUID expected) {
+    Access.requireSession(actor);
+    var owner = data.users().lockById(actor.id()).orElseThrow();
+    if (actor.localVersion() != null && actor.localVersion() != owner.getAuthVersion())
+      Access.denied();
+    if (!Objects.equals(expected, owner.getCalendarId()))
+      throw new DomainException("CONFLICT", "The calendar link changed. Refresh and try again.");
+    return owner;
+  }
+
+  @Transactional
+  public String subscribe(Actor actor, UUID replaceId) {
+    var owner = lock(actor, replaceId);
+    String token = Accounts.secret();
+    owner.setCalendar(UUID.randomUUID(), SecurityConfig.digest(token));
+    return token;
+  }
+
+  @Transactional
+  public boolean revoke(Actor actor, UUID id) {
+    lock(actor, id).setCalendar(null, null);
+    return true;
+  }
+
+  public Optional<String> feed(String token) {
+    if (!token.matches("[A-Za-z0-9_-]{43}")) return Optional.empty();
+    return data.users()
+        .findByCalendarHash(SecurityConfig.digest(token))
+        .map(owner -> upcoming(owner.getId()));
+  }
+
+  public String download(Actor actor, UUID registrationId) {
+    Access.requireSession(actor);
+    return registrationId == null ? upcoming(actor.id()) : single(actor.id(), registrationId);
+  }
+
+  private String upcoming(UUID owner) {
+    return RallyCalendar.render(
+        data.registrations()
+            .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
+                owner, "CONFIRMED", Instant.now()));
+  }
+
+  private String single(UUID owner, UUID id) {
+    var booking =
+        data.registrations()
+            .findById(id)
+            .filter(
+                r ->
+                    owner.equals(r.getParticipant().getUserId())
+                        && "CONFIRMED".equals(r.getStatus())
+                        && r.getBookedEnd().isAfter(Instant.now()))
+            .orElseThrow(() -> new DomainException("NOT_FOUND", "This shift is unavailable."));
+    return RallyCalendar.render(List.of(booking));
+  }
+}

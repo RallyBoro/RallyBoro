@@ -49,14 +49,10 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///guests",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
       "rallyboro.account-attempts-per-minute=1000",
       "rallyboro.guest-starts-per-minute=1000"
     })
-class GuestTest {
+class GuestTest extends PostgresIntegrationTest {
   @TestConfiguration
   static class FastPasswords {
     @Bean
@@ -327,6 +323,8 @@ class GuestTest {
     assertThat(guests.portal(two, 25, 0).registrations())
         .extracting(r -> r.id())
         .containsExactly(second.id());
+    assertThat(guests.calendar(one, first.id())).contains("BEGIN:VEVENT").doesNotContain(one);
+    assertThatThrownBy(() -> guests.calendar(one, second.id())).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.cancel(one, second.id()))
         .isInstanceOf(DomainException.class)
         .hasMessage("This guest access is unavailable.");

@@ -106,7 +106,6 @@ public class Organizations {
     organization.setName(name.strip());
     data.organizations().persist(organization);
     var membership = new MembershipEntity(new MembershipId(actor.id(), organization.getId()));
-    membership.setRole("ORGANIZER");
     membership.setCanManage(true);
     membership.setCanOrganize(true);
     data.memberships().persist(membership);
@@ -215,8 +214,6 @@ public class Organizations {
       var membership = existing.orElseGet(() -> new MembershipEntity(key));
       membership.setCanManage(membership.isCanManage() || invitation.isCanManage());
       membership.setCanOrganize(membership.isCanOrganize() || invitation.isCanOrganize());
-      membership.setRole(
-          membership.isCanManage() || membership.isCanOrganize() ? "ORGANIZER" : "VOLUNTEER");
       if (existing.isEmpty()) data.memberships().persist(membership);
       if (invitation.getEventId() != null) {
         var grant = new EventManagerId(invitation.getEventId(), actor.id());
@@ -278,7 +275,6 @@ public class Organizations {
     } else {
       member.setCanManage(manage);
       member.setCanOrganize(organize);
-      member.setRole(manage || organize ? "ORGANIZER" : "VOLUNTEER");
     }
     eventInvitations.invalidateIssuer(org, user);
     audit(actor, org, remove ? "MEMBER_REMOVED" : "PERMISSIONS_CHANGED", user);
@@ -327,7 +323,6 @@ public class Organizations {
               g.getId().getUserId(),
               g.getUser().getDisplayName(),
               Access.reference(org, g.getId().getUserId()),
-              member.getRole(),
               member.isCanManage(),
               member.isCanManage() || member.isCanOrganize(),
               member.isCanOrganize(),

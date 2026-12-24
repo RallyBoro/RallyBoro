@@ -263,6 +263,7 @@ public class Accounts {
 
   private void invalidate(UUID id) {
     var user = data.users().lockById(id).orElseThrow();
+    user.setCalendar(null, null);
     user.setAuthVersion(user.getAuthVersion() + 1);
     data.tokens().findByUserId(id).forEach(token -> token.setRevoked(true));
   }

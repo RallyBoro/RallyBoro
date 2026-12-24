@@ -10,7 +10,8 @@ export default defineConfig({
   timeout: 90000,
   workers: 1,
   retries: 0,
-  reporter: process.env.CI ? [["./ci-reporter.ts"]] : "list",
+  // One line per test plus a final summary; failures reduce to locations.
+  reporter: [["./ci-reporter.ts"]],
   use: {
     baseURL,
     trace: "off",

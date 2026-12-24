@@ -3,13 +3,10 @@ package org.rallyboro.staffing;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Sort;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
@@ -30,6 +27,10 @@ import org.rallyboro.staffing.Models.JobData;
 import org.rallyboro.staffing.Models.RegistrationData;
 import org.rallyboro.staffing.Models.ShiftData;
 import org.rallyboro.staffing.Models.SignupGuidance;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
@@ -224,6 +225,21 @@ public class Guests {
       throw unavailable();
     guest.renew(hash);
     return true;
+  }
+
+  public String calendar(String returnKey, UUID registrationId) {
+    var guest = entry(returnKey);
+    var booking =
+        data.registrations()
+            .findById(registrationId)
+            .filter(
+                r ->
+                    r.getParticipant().getUserId().equals(guest.getUserId())
+                        && r.getShift().getJob().getEventId().equals(guest.getEventId())
+                        && "CONFIRMED".equals(r.getStatus())
+                        && r.getBookedEnd().isAfter(Instant.now()))
+            .orElseThrow(Guests::unavailable);
+    return RallyCalendar.render(List.of(booking));
   }
 
   public Portal portal(String returnKey, int first, int offset) {

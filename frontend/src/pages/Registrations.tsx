@@ -1,3 +1,4 @@
+import { CalendarTools, CalendarDownload } from "./Calendar";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { client, message } from "../api";
@@ -59,6 +60,7 @@ export function Registrations() {
       <div className="page-heading">
         <h1>My registrations</h1>
       </div>
+      <CalendarTools />
       <div className="list-tools">
         <div className="tabs" role="group" aria-label="Show registrations">
           <button aria-pressed={!past} onClick={() => change(false)}>
@@ -122,9 +124,12 @@ export function Registrations() {
                     </small>
                   </div>
                   {active && (
-                    <button disabled={!!busy} onClick={() => cancel(r)}>
-                      {busy === r.id ? "Cancelling…" : "Cancel registration"}
-                    </button>
+                    <div className="action-row">
+                      <CalendarDownload id={r.id} />
+                      <button disabled={!!busy} onClick={() => cancel(r)}>
+                        {busy === r.id ? "Cancelling…" : "Cancel registration"}
+                      </button>
+                    </div>
                   )}
                 </article>
               );

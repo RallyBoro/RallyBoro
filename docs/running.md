@@ -81,7 +81,11 @@ RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh event-invitations.spec.
 docker build -t rallyboro:ci .
 ```
 
-For a browser failure, check the job log or download the `browser-failures` artifact within three days. The CI reporter records the device, discovery mode, test file and line, outcome, timing and recent step locations. Compare the line numbers with the commit under test. For example, a shift creation failure can occur during submission, GraphQL validation or the subsequent event refresh.
+Java integration tests extend `PostgresIntegrationTest`. Each Maven test JVM starts one disposable PostgreSQL server. Each test class gets its own database, Flyway migrations and Spring context. Testcontainers removes the server when the JVM exits. The browser test host runs separately with its own disposable server.
+
+Surefire prints test results and writes full failure traces to `target/surefire-reports/*.txt`. Test output, including warnings and errors, goes to `*-output.txt` in the same directory.
+
+Local and CI Playwright runs print one line per attempt and a final summary by test. Unexpected results include a compact JSON record on standard error and in `target/browser-failures.jsonl`. It contains the device, discovery mode, file, line, outcome, timing and recent step locations. Compare the line numbers with the commit under test. The CI failure artifact is retained for three days.
 
 Only `target/browser-failures.jsonl` is eligible for upload. A failure before Playwright starts may have no report. Keep local error contexts, screenshots, credentials, raw messages and server logs private. To reproduce the mobile staffing flow repeatedly on a disposable host, use `scripts/test-ui.sh staffing.spec.ts --project=mobile --repeat-each=5`.
 
@@ -144,7 +148,11 @@ Google OIDC requires the standard Spring client ID, secret and redirect configur
 
 ## Frontend and browser verification
 
-`./mvnw clean verify` includes generated GraphQL operation validation, strict TypeScript checking, production asset build, and PostgreSQL-backed integration tests. It requires internet access on first dependency download. For frontend-only work under Node 24, run `npm ci` and `npm run dev` in `frontend/`; Vite proxies API/auth routes to a local Spring server on 8080. Use the same-origin packaged application for OIDC callback verification.
+`./mvnw clean verify` validates GraphQL operations, checks TypeScript, builds the frontend and runs the PostgreSQL integration tests. The first dependency download requires internet access.
+
+For backend-only changes, `./mvnw -Dfrontend.skip=true test` reuses `frontend/dist/`. Build the UI first and rerun the full build after changing frontend or schema inputs. Without those assets the packaged JAR lacks the UI. The browser script checks the local tools and build input timestamps before skipping the frontend build.
+
+For frontend-only work under Node 24, run `npm ci` and `npm run dev` in `frontend/`. Vite proxies API and authentication routes to a local Spring server on 8080. Use the same-origin packaged application for OIDC callback verification.
 
 To test the complete UI in isolation:
 

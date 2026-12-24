@@ -32,17 +32,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///email",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
       "spring.mail.host=invalid.example.test",
       "rallyboro.email.from=sender@example.test",
       "rallyboro.email.origin=https://alpha.example.test:10000",
       "rallyboro.email.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
       "rallyboro.account-attempts-per-minute=100"
     })
-class AccountEmailTest {
+class AccountEmailTest extends PostgresIntegrationTest {
   static class Inbox extends JavaMailSenderImpl {
     final LinkedBlockingQueue<SimpleMailMessage> messages = new LinkedBlockingQueue<>();
 

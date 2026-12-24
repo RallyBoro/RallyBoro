@@ -49,14 +49,10 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///guests",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
       "rallyboro.account-attempts-per-minute=1000",
       "rallyboro.guest-starts-per-minute=1000"
     })
-class GuestTest {
+class GuestTest extends PostgresIntegrationTest {
   @TestConfiguration
   static class FastPasswords {
     @Bean

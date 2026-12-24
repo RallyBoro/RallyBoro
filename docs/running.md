@@ -10,6 +10,10 @@ Java 25, Docker Engine, and Compose. Maven installs Node 24.22.3 locally for the
 
 PostgreSQL is operator-provided infrastructure. This repository does not provision it or store its credentials. Supply a dedicated database and non-superuser role with schema creation privileges for Flyway. Ensure the database is reachable on an existing Docker network.
 
+## Pre-alpha database requirements
+
+V12 introduces event series and assumes an empty event table. Use a fresh database for a new pre-alpha deployment. If a pilot database contains events, keep it as a rollback copy and start with an empty schedule in a separate database. V14 removes the pilot import marker, the redundant membership role and the booking reconstruction flag. The app reads local credentials and scoped permissions from PostgreSQL.
+
 ## Application configuration
 
 Keep your operator environment file outside the checkout, mode 0600, in a directory accessible only to the operator. It contains these non-secret connection settings and a password file path:
@@ -124,7 +128,7 @@ Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exer
 
 ## Local accounts, invitations, and optional identity providers
 
-Local accounts are enabled by default (`RALLYBORO_LOCAL_ACCOUNTS=true`). No provider credentials, enrollment file, or organization bootstrap is required: use Create account, privately save the one-time recovery key, sign in, and create an organization or accept a shared invitation. The account initially has no organization memberships. Configure `RALLYBORO_LOCAL_ACCOUNTS=false` to disable local login, registration, and recovery if an operator deliberately uses only configured external identities.
+Local accounts are enabled by default (`RALLYBORO_LOCAL_ACCOUNTS=true`). Use Create account, save the one-time recovery key privately if offered, sign in, and create an organization or accept a shared invitation. The account initially has no organization memberships. Configure `RALLYBORO_LOCAL_ACCOUNTS=false` to disable local login, registration, and recovery if an operator deliberately uses only configured external identities.
 
 Passwords are BCrypt hashes stored separately from stable user IDs; names/usernames do not determine new users' domain IDs. New passwords default to a minimum of 10 Unicode code points. Set `RALLYBORO_PASSWORD_MIN_LENGTH` to an integer from 8 through 72 and restart to change it. The setting applies to registration, password changes and recovery. Existing sign-ins continue to work. BCrypt limits the encoded password to 72 UTF-8 bytes, so some characters take more than one byte. High minimums can rule out passwords made entirely of multibyte characters. Account creation, password changes, and recovery/key replacement share a per-address limit of ten requests per minute (`rallyboro.account-attempts-per-minute`). The reverse proxy may group several users under one address; this is a single-instance limit, not a distributed quota. Browser login retains its separate request limit.
 
@@ -134,15 +138,9 @@ Organization managers create single-use seven-day invitations, shared manually t
 
 The organization page lists members, invitations, event grants, and access history in pages of 25. Event and member selection uses the current corresponding page. Member names needed for assignment are available to authorized event managers; private contact data is not collected or exposed. See [decision 004](decisions/004-local-accounts-and-scoped-access.md) for scope and limits.
 
-### Compatibility with the existing pilot
-
-The optional `RALLYBORO_ACCOUNTS_FILE` points to an external enrollment file, protected for container UID 10001. Compose defaults to a checked-in empty placeholder containing no accounts or credentials. If provided, the file imports legacy pilot accounts once, retaining their IDs, memberships, participant records, and staffing history. Imported identities are recorded so restart does not overwrite changed passwords/permissions or re-enroll removed members. Pilot local credentials still use `username.name`, `username.role` (`ORGANIZER` or `VOLUNTEER`), and `username.password-hash`; legacy organizers migrate to organization-management permission. Imports are compatibility setup, not the normal user/organization creation flow. Old `RALLYBORO_PILOT_LOGIN` is superseded by `RALLYBORO_LOCAL_ACCOUNTS`.
-
-The current pilot's random credentials remain in `/home/jeremy/.config/rallyboro/pilot-login-credentials`, mode 0600. Retrieve them privately on this computer. Imported accounts have no initial recovery key; a signed-in user can establish one under Account settings. Never commit credentials or place real accounts in the empty placeholder. Keep the existing pilot events private/hidden and reuse them for intentional evaluation.
-
 ### Optional OIDC
 
-Google OIDC remains wired for externally enrolled identities, but no provider is required for local accounts. Supply standard Spring client ID/secret/redirect configuration externally; in this deployment the Google callback is `https://whites.buru-pride.ts.net:8443/login/oauth2/code/google`. Enroll the exact `issuer|subject` using `username.oidc-identity` in an external pilot import file. Mappings live separately from `app_user`. An OIDC identity alone grants no membership, and names/email matches never link accounts automatically. Self-service linking of local accounts to additional providers is future work, not implemented by this compatibility import. Actual provider setup/verification remains [issue #19](https://github.com/RallyBoro/RallyBoro/issues/19).
+Google OIDC requires the standard Spring client ID, secret and redirect configuration. The exact issuer and subject must already be linked to a user in `external_identity`. Login cannot enroll users, grant memberships or link accounts based on their name or email. There is no self-service linking flow yet. Keep local accounts enabled on new installations. Provider setup is tracked in [issue #19](https://github.com/RallyBoro/RallyBoro/issues/19).
 
 ## Frontend and browser verification
 
@@ -189,7 +187,7 @@ In **Invite volunteers**, select **Allow signup without an account** before crea
 
 The guest's private `/guest#key=...` link is distinct from the individual or group invitation and is restricted to that guest/event. Guests use it to select shifts, return, and cancel; managers cannot retrieve it. The UI removes the URL fragment and can retain the key in tab session storage for reloads. Use **Forget guest access** on shared devices and save the link privately for another tab/device. Losing the key has no name-based reset: managers can cancel the old booking and issue a fresh invitation. Do not copy real links into issues/logs/screenshots.
 
-With email enabled, new guests verify their address before joining. A guest session lasts 24 hours. To return, open `/guest`, verify the same mailbox and choose the existing guest and event. This replaces the previous session for that guest. Anyone with access to a shared mailbox can recover the guests associated with it. Older private return links remain usable and cannot be recovered by email. Keep mail enabled for email-based guests to regain access once their sessions expire.
+With email enabled, new guests verify their address before joining. A guest session lasts 24 hours. To return, open `/guest`, verify the same mailbox and choose the existing guest and event. This replaces the previous session for that guest. Anyone with access to a shared mailbox can recover the guests associated with it. Guests who joined without email can still use their private return links. Email recovery requires a verified address. Keep mail enabled for email-based guests to regain access once their sessions expire.
 
 Guest starts have a default 30-per-address-per-minute limit through Spring property `rallyboro.guest-starts-per-minute`; account and request limits still apply. A shared proxy address shares that limit.
 
@@ -207,7 +205,7 @@ Back up the database externally before V8. Migration preserves individual invita
 
 Back up the database and stop older application instances before deploying. V9 adds job and shift revisions, indexes for schedule and token reads, and required schedule fields on registrations. Older application versions cannot write the new registration format. Restore the pre-upgrade backup with the previous application if rolling back. Reload open editor tabs after deployment.
 
-Existing bookings are populated from the schedule at migration time and labeled reconstructed. Earlier cancellations may have occurred before the job or shift was last edited. New bookings preserve the job name, start and end instants and timezone at signup. Changing a shift no longer rewrites the displayed booking history.
+Bookings preserve the job name, start and end instants and timezone at signup. Changing a shift no longer rewrites the displayed booking history.
 
 ## API keys
 

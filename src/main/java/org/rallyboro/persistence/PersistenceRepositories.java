@@ -26,5 +26,4 @@ public record PersistenceRepositories(
     GuestAccessRepository guests,
     InvitationRepository invitations,
     AccessAuditRepository audit,
-    PilotImportRepository imports,
     ProbeRepository probes) {}

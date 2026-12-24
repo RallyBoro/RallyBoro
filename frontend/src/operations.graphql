@@ -1,14 +1,13 @@
 fragment Slot on Shift {revision id jobId startsAt endsAt capacity filled remaining}
 fragment JobFields on Job {revision id eventId name description eligibility shifts {...Slot}}
 fragment EventFields on Event {seriesId canAddDates reference id organizationId organizationName title description location eventDate timezone visibility signupOpen revision canManage canParticipate latitude longitude discoverable jobs {...JobFields}}
-fragment Booked on BookedSchedule {jobName startsAt endsAt timezone reconstructed}
+fragment Booked on BookedSchedule {jobName startsAt endsAt timezone}
 fragment RegistrationFields on Registration {id status reference event {id title location organizationName} booked {...Booked}}
 query Viewer {viewer {id displayName memberships {reference organizationId organizationName canManage canOrganize}}}
 query Events($organizationId:ID!,$offset:Int!,$past:Boolean!,$group:Boolean!,$seriesId:ID) {events(organizationId:$organizationId,past:$past,first:12,offset:$offset,groupSeries:$group,seriesId:$seriesId){total series{id title dates} items {...EventFields}}}
 query Event($id:ID!) {event(id:$id) {...EventFields} signupGuidance(eventId:$id) {shiftId registrationId conflict}}
 query Registrations($offset:Int!,$past:Boolean!) {myRegistrations(first:26,past:$past,offset:$offset) {...RegistrationFields}}
 query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id participantName reference shift{id}}}
-query Members($organizationId:ID!) {members(organizationId:$organizationId,first:100,offset:0){id displayName role}}
 query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt lastUsedAt revoked expired}}
 mutation AddEventDates($sourceId:ID!,$revision:Int!,$dates:[String!]!){addEventDates(sourceId:$sourceId,revision:$revision,dates:$dates){id seriesId eventDate}}
 mutation SaveEvent($input:EventInput!) {saveEvent(input:$input) {...EventFields}}

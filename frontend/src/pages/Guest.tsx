@@ -526,7 +526,7 @@ function GuestPortal({
         </div>
         {emailEnabled && <GuestReturn onOpen={changeKey} />}
         <section className="panel">
-          {emailEnabled && <h2>Have an older private link?</h2>}
+          {emailEnabled && <h2>Have a private return link?</h2>}
           {(error || load.error) && (
             <Alert>
               {error ||

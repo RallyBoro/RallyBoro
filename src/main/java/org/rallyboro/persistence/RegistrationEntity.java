@@ -25,9 +25,6 @@ public class RegistrationEntity {
   @Column(name = "booked_zone", length = 80)
   private String bookedZone;
 
-  @Column(name = "reconstructed")
-  private boolean reconstructed;
-
   public void captureSchedule(ShiftEntity shift, String zone) {
     bookedJob = shift.getJob().getName();
     bookedStart = shift.getStartsAt();
@@ -49,10 +46,6 @@ public class RegistrationEntity {
 
   public String getBookedZone() {
     return bookedZone;
-  }
-
-  public boolean isReconstructed() {
-    return reconstructed;
   }
 
   @Id

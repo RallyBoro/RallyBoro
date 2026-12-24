@@ -1,6 +1,5 @@
 package org.rallyboro.security;
 
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.UUID;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -39,10 +38,6 @@ public class Access {
   /** A display label only, never a credential. */
   public static String reference(UUID scope, UUID user) {
     return SecurityConfig.digest(scope + ":" + user).substring(0, 10);
-  }
-
-  public static UUID identity(String key) {
-    return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
   }
 
   public Actor actor(Principal principal) {

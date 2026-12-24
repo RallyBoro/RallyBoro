@@ -205,7 +205,7 @@ class AccountsAndOrganizationsTest {
             Map.of("u", name, "p", PASSWORD));
     assertThat(result.has("errors")).isFalse();
     UUID id = UUID.fromString(result.at("/data/registerAccount/id").asText());
-    assertThat(id).isNotEqualTo(Access.identity("local:" + name));
+    assertThat(id.version()).isEqualTo(4);
     var loggedIn = login(name.toUpperCase(), PASSWORD);
     var viewer = gql(loggedIn, "{viewer{id memberships{organizationId}}}", Map.of());
     assertThat(viewer.at("/data/viewer/id").asText()).isEqualTo(id.toString());

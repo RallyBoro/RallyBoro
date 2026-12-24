@@ -427,10 +427,7 @@ export function EventEditor() {
     if (!String(f.get("title")).trim())
       throw new Error("Enter an event title.");
     const zone = String(f.get("timezone")).trim();
-    if (
-      zone !== event?.timezone &&
-      (!supportedZone(zone) || (zone !== "UTC" && !zone.includes("/")))
-    )
+    if (!supportedZone(zone) || (zone !== "UTC" && !zone.includes("/")))
       throw new Error("Choose a timezone such as America/Chicago or UTC.");
     const visibility = String(f.get("visibility")) as G.Visibility;
     if (!!f.get("latitude") !== !!f.get("longitude"))

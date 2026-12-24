@@ -58,15 +58,38 @@ if (port && /^\d+$/.test(port)) {
     });
     const title = "Email guest " + info.project.name;
     await prepareEvent(organizer, title);
-    await organizer.getByLabel("Allow signup without an account").check();
+    await organizer.getByRole("tab", { name: "Individual invites" }).click();
     await organizer
-      .getByRole("button", { name: "Create event invitation", exact: true })
+      .getByRole("checkbox", { name: "Allow signup without an account" })
+      .check();
+    await organizer
+      .getByRole("button", { name: "Create individual invite", exact: true })
       .click();
     const link = await organizer
-      .getByLabel("Event invitation link")
+      .getByLabel("Individual invitation link")
       .inputValue();
+    await organizer.goto("/account");
+    await organizer
+      .getByLabel("Phone number", { exact: true })
+      .fill("555-0101");
+    await organizer.getByLabel("Share phone with RallyBoro Pilot").check();
+    await organizer
+      .getByRole("button", { name: "Save contact preferences" })
+      .click();
+    await expect(
+      organizer.getByText("Contact preferences saved."),
+    ).toBeVisible();
+    await organizer.goto("/organizations");
+    await organizer
+      .locator(".member-row")
+      .filter({ hasText: "Synthetic organizer" })
+      .locator(".shared-contact summary")
+      .click();
+    await expect(
+      organizer.getByRole("link", { name: "555-0101" }),
+    ).toBeVisible();
     await organizer.close();
-    const { click, code } = mailbox(page, request);
+    const { click, code, read } = mailbox(page, request);
     const email = "participant-" + randomUUID() + "@example.test";
     await page.goto(link);
     await code(email);
@@ -74,6 +97,8 @@ if (port && /^\d+$/.test(port)) {
       .getByLabel("Name shown to event managers")
       .fill("Guest attendee");
     await click("Verify and join as guest");
+    const mail = await read(email, "Your private RallyBoro guest link");
+    expect(mail).toMatch(/\/guest#key=[A-Za-z0-9_-]{43}/);
     await page
       .getByRole("button", { name: /Sign up/ })
       .first()
@@ -81,7 +106,7 @@ if (port && /^\d+$/.test(port)) {
     await expect(
       page.getByRole("button", { name: "Cancel registration" }),
     ).toBeVisible();
-    await click("Forget guest access");
+    await click("Clear guest link from this tab");
     await code(email);
     await click("Find events");
     await page.getByRole("button", { name: new RegExp(title) }).click();

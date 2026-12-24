@@ -10,5 +10,7 @@ public interface EventManagerRepository
 
   List<EventManagerEntity> findByIdUserIdAndEventOrganizationId(UUID user, UUID org);
 
+  List<EventManagerEntity> findByIdEventIdInOrderByUserDisplayName(List<UUID> events);
+
   List<EventManagerEntity> findByIdEventId(UUID event, Pageable page);
 }

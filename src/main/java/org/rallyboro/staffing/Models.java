@@ -94,10 +94,13 @@ public final class Models {
       String reference,
       boolean canManage,
       boolean canOrganize,
+      boolean owner,
       boolean directOrganizer,
       Integer eventGrantCount) {}
 
   public record AssignmentCandidate(UUID id, String displayName, String reference, boolean guest) {}
+
+  public record SeriesDate(UUID id, String eventDate) {}
 
   public record SeriesSummary(UUID id, String title, int dates) {}
 
@@ -180,6 +183,7 @@ public final class Models {
   public record RegistrationData(
       UUID id,
       String status,
+      UUID participantUser,
       String participantName,
       String reference,
       EventData event,

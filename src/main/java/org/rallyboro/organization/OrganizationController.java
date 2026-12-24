@@ -192,6 +192,12 @@ public class OrganizationController {
   }
 
   @QueryMapping
+  public Organizations.AccessOverview eventAccessOverview(Principal principal,
+      @Argument UUID organizationId, @Argument int first, @Argument int offset) {
+    return organizations.overview(access.actor(principal), organizationId, first, offset);
+  }
+
+  @QueryMapping
   public List<Member> eventManagers(
       Principal principal, @Argument UUID eventId, @Argument int first, @Argument int offset) {
     return organizations.eventManagers(access.actor(principal), eventId, first, offset);

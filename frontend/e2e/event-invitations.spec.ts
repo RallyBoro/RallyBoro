@@ -88,17 +88,33 @@ test("private event invitees accept without membership, return, book, and retain
   await page
     .getByRole("button", { name: "Invite volunteers", exact: true })
     .click();
+  await page.getByRole("tab", { name: "Individual invites" }).click();
   await page
-    .getByRole("button", { name: "Create event invitation", exact: true })
+    .getByRole("button", { name: "Create individual invite", exact: true })
     .click();
   const invitation = await page
-    .getByLabel("Event invitation link")
+    .getByLabel("Individual invitation link")
     .inputValue();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole("tab", { name: "Group link" }).click();
+  await expect(
+    page.getByRole("button", { name: "Create group link" }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Individual invites" }).click();
+  await expect(page.getByLabel("Individual invitation link")).toHaveValue(
+    invitation,
+  );
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page
+    .getByRole("button", { name: "Invite volunteers", exact: true })
+    .click();
+  await expect(page.getByLabel("Individual invitation link")).toHaveValue(
+    invitation,
+  );
   const context = await browser.newContext({
     viewport: info.project.use.viewport,
     isMobile: !!info.project.use.isMobile,
@@ -175,6 +191,7 @@ test("private event invitees accept without membership, return, book, and retain
   await page
     .getByRole("button", { name: "Invite volunteers", exact: true })
     .click();
+  await page.getByRole("tab", { name: "Attendees" }).click();
   await expect(
     page.locator(".event-access-details").getByText(name, { exact: true }),
   ).toBeVisible();
@@ -209,10 +226,11 @@ test("private event invitees accept without membership, return, book, and retain
   await card
     .getByRole("button", { name: "Cancel registration", exact: true })
     .click();
-  await guest.getByRole("button", { name: "View history" }).click();
   await expect(
-    guest.locator(".registration-card").filter({ hasText: title }),
-  ).toContainText("Cancelled");
+    guest.getByRole("status").filter({ hasText: "Cancelled" }),
+  ).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(guest.getByRole("button", { name: "History" })).toHaveCount(0);
   await guest
     .getByRole("link", { name: "Invited events", exact: true })
     .click();

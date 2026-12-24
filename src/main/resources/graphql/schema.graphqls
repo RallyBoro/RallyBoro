@@ -1,8 +1,21 @@
+type Contact { phone: String, email: String }
+type Sharing { organizationId: ID!, organizationName: String!, phone: Boolean!, email: Boolean! }
+type ContactProfile { revision: Int!, contact: Contact!, sharing: [Sharing!]! }
 type Query {
+  "Browser only. Null when contact encryption is not configured."
+  contactProfile: ContactProfile
+  "Browser only. Current organization manager viewing a member’s opted-in fields."
+  memberContact(organizationId: ID!, userId: ID!): Contact!
+  "Browser only. Event manager viewing opted-in fields for a confirmed assignment."
+  assignmentContact(registrationId: ID!): Contact!
   "Browser only. Download upcoming confirmed registrations as iCalendar text, optionally for one registration."
   personalCalendar(registrationId: ID): String!
-  "Guest only. Download one upcoming confirmed registration for this guest and event."
-  guestCalendar(returnKey: String!, registrationId: ID!): String!
+  "Guest only. Download upcoming confirmed shifts for this guest, optionally a single booking."
+  guestCalendar(returnKey: String!, registrationId: ID): String!
+  "Guest only. Import all scheduled shifts on one accessible date as free time."
+  guestEventCalendar(returnKey: String!, eventId: ID!): String!
+  "Series dates within the current membership or invitation scope."
+  seriesDates(eventId: ID!): [SeriesDate!]!
   "Browser only. Current calendar subscription identifier, never the private link."
   calendarSubscriptionId: ID
   "Public deployment features, API key lifetimes in days and password policy."
@@ -22,7 +35,7 @@ type Query {
   "Guest access only. Do not send an API key."
   guestInvitation(token: String!): EventInvitation!
   "Guest access only. Do not send an API key."
-  guestPortal(returnKey: String!, first: Int! = 25, offset: Int! = 0): GuestPortal!
+  guestPortal(returnKey: String!, eventId: ID, first: Int! = 25, offset: Int! = 0): GuestPortal!
   "Uses the same date and series filters as events, restricted to accepted event invitations."
   invitedEvents(first: Int! = 12, offset: Int! = 0, past: Boolean, groupSeries: Boolean! = false, seriesId: ID): EventPage!
   "Browser session only. API keys cannot perform this operation."
@@ -48,6 +61,8 @@ type Query {
   "Browser session only. API keys cannot perform this operation."
   organizationInvitations(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Invitation!]!
   "Browser session only. API keys cannot perform this operation."
+  eventAccessOverview(organizationId: ID!, first: Int! = 25, offset: Int! = 0): AccessOverview!
+  "Organization managers only. Individual event grants."
   eventManagers(eventId: ID!, first: Int! = 50, offset: Int! = 0): [Member!]!
   "Browser session only. API keys cannot perform this operation."
   organizationAudit(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [AccessAudit!]!
@@ -55,6 +70,8 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  "Browser only. Replace personal contact details and organization sharing selections."
+  saveContact(revision: Int!, phone: String, email: String, sharePhone: [ID!]!, shareEmail: [ID!]!): Boolean!
   "Browser only. Issue a private feed token once. Supply the current ID to replace a link."
   subscribeCalendar(replaceId: ID): String!
   "Browser only. Revoke the matching subscription immediately."
@@ -157,8 +174,10 @@ type Shift { revision: Int!, id: ID!, jobId: ID!, startsAt: String!, endsAt: Str
 "Personal booking and time-conflict guidance; authoritative checks still run at signup."
 type SignupGuidance { shiftId: ID!, registrationId: ID, conflict: Boolean! }
 type BookedSchedule { jobName: String!, startsAt: String!, endsAt: String!, timezone: String! }
-type Registration { booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
-type Member { reference: String!, directOrganizer: Boolean!, eventGrantCount: Int, id: ID!, displayName: String!, canManage: Boolean!, canOrganize: Boolean! }
+type Registration { guest: Boolean!, booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
+type AccessOverview { items: [AccessRow!]!, total: Int!, allEvents: [String!]! }
+type AccessRow { id: ID!, title: String!, eventDate: String!, managers: [String!]! }
+type Member { owner: Boolean!, reference: String!, directOrganizer: Boolean!, eventGrantCount: Int, id: ID!, displayName: String!, canManage: Boolean!, canOrganize: Boolean! }
 type AgentToken { id: ID!, name: String!, organizationId: ID, organizationName: String, lastUsedAt: String, writeEnabled: Boolean!, expiresAt: String!, revoked: Boolean!, expired: Boolean! }
 type TokenGrant { token: String!, details: AgentToken! }
 input EventInput {
@@ -188,4 +207,5 @@ type EventInvitationGrant { token: String!, invitation: EventInvitation! }
 type GuestEvent { id: ID!, organizationName: String!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, signupOpen: Boolean!, canParticipate: Boolean!, jobs: [Job!]! }
 type GuestRegistration { booked: BookedSchedule!, id: ID!, status: RegistrationStatus!, shift: Shift! }
 type GuestChoice { title: String!, eventDate: String!, displayName: String!, reference: String!, ticket: String! }
-type GuestPortal { emailVerified: Boolean!, reference: String!, displayName: String!, event: GuestEvent!, registrations: [GuestRegistration!]!, signupGuidance: [SignupGuidance!]! }
+type SeriesDate { id: ID!, eventDate: String! }
+type GuestPortal { dates: [SeriesDate!]!, emailVerified: Boolean!, reference: String!, displayName: String!, event: GuestEvent!, registrations: [GuestRegistration!]!, signupGuidance: [SignupGuidance!]! }

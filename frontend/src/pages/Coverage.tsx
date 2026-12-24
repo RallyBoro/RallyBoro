@@ -11,6 +11,8 @@ import {
   shiftOpen,
   useBookingRequests,
 } from "../ui";
+import { SharedContact } from "./Contacts";
+import { shiftStatus, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
 
 type Assignment = G.CoverageQuery["coverage"][number];
@@ -55,11 +57,19 @@ export function Coverage({
   refreshing,
   onChanged,
   submit,
+  guidance,
+  feedback,
+  onSignup,
+  onCancel,
 }: {
   event: G.EventFieldsFragment;
   now: number;
   refreshing?: boolean;
   onChanged: () => void;
+  guidance: Map<string, G.EventQuery["signupGuidance"][number]>;
+  feedback?: SignupFeedback;
+  onSignup: (id: string) => void;
+  onCancel: (id: string, job: string, range: string) => void;
   submit: ReturnType<typeof useBookingRequests>;
 }) {
   const [offset, setOffset] = useState(0);
@@ -113,8 +123,11 @@ export function Coverage({
       shift,
       job: job.name,
       eligibility: job.eligibility,
+      description: job.description,
+      status: shiftStatus(event, shift, guidance.get(shift.id), now),
+      own: guidance.get(shift.id)?.registrationId,
       range: shiftRange(shift, event.timezone),
-      ended: !shiftOpen(shift, now),
+      ended: !active.includes(shift),
     })),
   );
   const available = slots.filter((s) => !s.ended && s.shift.remaining > 0);
@@ -205,9 +218,7 @@ export function Coverage({
         <>
           {active.length > 0 && !event.signupOpen && (
             <p className="info">
-              Signup is closed.{" "}
-              <Link to={`/events/${event.id}/edit`}>Edit the event</Link> to
-              open signup and assign volunteers.
+              Open signups to volunteer or assign people to shifts.
             </p>
           )}
           {open && (
@@ -327,51 +338,105 @@ export function Coverage({
                   change={setOffset}
                 />
                 <div className="coverage-slots">
-                  {ordered.map(({ job, shift, range, ended }) => (
-                    <section key={shift.id} className="coverage-slot">
-                      <header>
-                        <div>
-                          <h3>{job}</h3>
-                          <span className="muted">{range}</span>
-                        </div>
-                        <span>
-                          {ended && "Ended · "}
-                          {shift.filled}/{shift.capacity} filled
-                        </span>
-                        {!ended && !!shift.remaining && open && (
-                          <button
-                            type="button"
-                            aria-label={`Assign to ${job}, ${range}`}
-                            disabled={
-                              updating || people.loading || !!people.error
-                            }
-                            onClick={() => {
-                              setShiftId(shift.id);
-                              clearFeedback();
-                              personSelect.current?.focus();
-                            }}
-                          >
-                            <UserPlus size={16} aria-hidden /> Assign
-                          </button>
-                        )}
-                      </header>
-                      {grouped.get(shift.id)?.map((row) => (
-                        <div className="shift-row" key={row.id}>
+                  {ordered.map(
+                    ({
+                      job,
+                      shift,
+                      range,
+                      ended,
+                      status,
+                      own,
+                      eligibility,
+                      description,
+                    }) => (
+                      <section key={shift.id} className="coverage-slot">
+                        <header>
                           <div>
-                            {row.participantName}{" "}
-                            <small className="muted">· {row.reference}</small>
+                            <h3>{job}</h3>
+                            <span className="muted">{range}</span>
+                            {description && <p>{description}</p>}
+                            {eligibility && <p>Please note · {eligibility}</p>}
                           </div>
-                          <button
-                            disabled={updating}
-                            onClick={() => remove(row, job + " · " + range)}
-                            aria-label={`Remove assignment for ${row.participantName} · ${job}, ${range}`}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                    </section>
-                  ))}
+                          <span>
+                            {ended && "Ended · "}
+                            {shift.filled}/{shift.capacity} filled
+                          </span>
+                          {own && shiftOpen(shift, now) ? (
+                            <button
+                              disabled={updating}
+                              onClick={() => onCancel(own, job, range)}
+                            >
+                              Cancel my shift
+                            </button>
+                          ) : (
+                            !ended &&
+                            open &&
+                            !!shift.remaining && (
+                              <button
+                                className="primary"
+                                disabled={updating || !!status}
+                                aria-label={
+                                  status ||
+                                  "Sign me up for " + job + ", " + range
+                                }
+                                onClick={() => onSignup(shift.id)}
+                              >
+                                {status || "Sign me up"}
+                              </button>
+                            )
+                          )}
+                          {!ended && !!shift.remaining && open && (
+                            <button
+                              type="button"
+                              aria-label={`Assign to ${job}, ${range}`}
+                              disabled={
+                                updating || people.loading || !!people.error
+                              }
+                              onClick={() => {
+                                setShiftId(shift.id);
+                                clearFeedback();
+                                personSelect.current?.focus();
+                              }}
+                            >
+                              <UserPlus size={16} aria-hidden /> Assign
+                            </button>
+                          )}
+                        </header>
+                        {feedback?.shiftId === shift.id &&
+                          (feedback.error ? (
+                            <Alert>{feedback.error}</Alert>
+                          ) : (
+                            <p className="success" role="status">
+                              You’re confirmed for {job} · {range}.
+                            </p>
+                          ))}
+                        {grouped.get(shift.id)?.map((row) => (
+                          <div className="shift-row" key={row.id}>
+                            <div>
+                              {row.guest ? (
+                                <strong>{row.participantName} · Guest</strong>
+                              ) : (
+                                <SharedContact
+                                  name={row.participantName}
+                                  target={{ registrationId: row.id }}
+                                />
+                              )}{" "}
+                              <small className="muted">· {row.reference}</small>
+                            </div>
+                            {row.id !== own && (
+                              <button
+                                disabled={updating}
+                                onClick={() => remove(row, job + " · " + range)}
+                                aria-label={`Remove assignment for ${row.participantName} · ${job}, ${range}`}
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </section>
+                    ),
+                  )}
                 </div>
               </>
             )

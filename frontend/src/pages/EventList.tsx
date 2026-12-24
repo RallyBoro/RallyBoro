@@ -15,6 +15,7 @@ import {
   availability,
   useNow,
 } from "../ui";
+import { OpenSignups } from "./EventActions";
 import * as G from "../generated";
 
 export function useListing(size: number, seriesId?: string | null) {
@@ -84,6 +85,8 @@ export function EventList({ invited = false }: { invited?: boolean }) {
             })
           ).events,
     [organization?.organizationId, offset, past, invited, seriesId],
+    true,
+    !past,
   );
   const organizer = !invited && organization?.canOrganize;
   return (
@@ -269,6 +272,9 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                           {count(event.jobs.length, "job")} ·{" "}
                           {count(shifts.length, "shift")}
                         </small>
+                        {!multiple && !past && (
+                          <OpenSignups event={event} onChanged={load.refresh} />
+                        )}
                       </div>
                       <ArrowRight
                         className="card-action"

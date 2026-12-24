@@ -1,5 +1,6 @@
 package org.rallyboro.staffing;
 
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -13,10 +14,33 @@ final class RallyCalendar {
 
   private RallyCalendar() {}
 
-  static String render(List<RegistrationEntity> registrations) {
-    var out =
-        new StringBuilder(
+  private static StringBuilder header() {
+    return new StringBuilder(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//RallyBoro//Volunteer shifts//EN\r\n");
+  }
+
+  static String schedule(Models.EventData event) {
+    var out = header();
+    var stamp = UTC.format(Instant.now());
+    for (var job : event.jobs()) {
+      for (var shift : job.shifts()) {
+        line(out, "BEGIN:VEVENT");
+        line(out, "UID:" + shift.id() + "@rallyboro.org");
+        line(out, "DTSTAMP:" + stamp);
+        line(out, "DTSTART:" + UTC.format(Instant.parse(shift.startsAt())));
+        line(out, "DTEND:" + UTC.format(Instant.parse(shift.endsAt())));
+        line(out, "SUMMARY:" + escape(job.name() + " — " + event.title()));
+        if (!event.location().isBlank()) line(out, "LOCATION:" + escape(event.location()));
+        line(out, "CLASS:PRIVATE");
+        line(out, "TRANSP:TRANSPARENT");
+        line(out, "END:VEVENT");
+      }
+    }
+    return out.append("END:VCALENDAR\r\n").toString();
+  }
+
+  static String render(List<RegistrationEntity> registrations) {
+    var out = header();
     for (var booking : registrations) {
       var event = booking.getShift().getJob().getEvent();
       line(out, "BEGIN:VEVENT");

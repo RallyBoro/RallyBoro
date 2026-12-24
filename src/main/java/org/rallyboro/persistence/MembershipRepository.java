@@ -9,6 +9,9 @@ public interface MembershipRepository extends LockedRepository<MembershipEntity,
 
   List<MembershipEntity> findByIdOrganizationId(UUID org, Pageable page);
 
+  List<MembershipEntity> findByIdOrganizationIdAndCanManageTrueOrIdOrganizationIdAndCanOrganizeTrueOrderByUserDisplayName(
+      UUID managing, UUID organizing);
+
   long countByIdUserIdAndCanManageTrue(UUID user);
 
   long countByIdOrganizationIdAndCanManageTrue(UUID org);

@@ -54,6 +54,7 @@ export function useLoad<T>(
   loader: () => Promise<T>,
   deps: unknown[],
   keepPrevious = false,
+  autoRefresh = false,
 ) {
   const [state, set] = useState<{
     data?: T;
@@ -86,6 +87,19 @@ export function useLoad<T>(
       live = false;
     };
   }, [...deps, version]);
+  useEffect(() => {
+    if (!autoRefresh || state.loading || state.refreshing || state.error)
+      return;
+    const update = () => {
+      if (document.visibilityState === "visible") bump((v) => v + 1);
+    };
+    const timer = setInterval(update, 15000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [autoRefresh, state]);
   return {
     ...state,
     refresh: () => {
@@ -210,16 +224,34 @@ export function useNow() {
   return now;
 }
 
+export function today(timezone: string, now = Date.now()) {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: supportedZone(timezone) ? timezone : "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  return ["year", "month", "day"]
+    .map((type) => parts.find((p) => p.type === type)?.value)
+    .join("-");
+}
+
 export function shiftOpen(shift: { endsAt: string }, now: number) {
   return Date.parse(shift.endsAt) > now;
 }
 
-type Schedule = Pick<G.EventFieldsFragment, "signupOpen" | "jobs"> & {
+type Schedule = Pick<
+  G.EventFieldsFragment,
+  "signupOpen" | "jobs" | "eventDate" | "timezone"
+> & {
   visibility?: string;
 };
 export function availability(event: Schedule, now: number) {
   const shifts = event.jobs.flatMap((job) => job.shifts);
-  const active = shifts.filter((s) => shiftOpen(s, now));
+  const active =
+    event.eventDate < today(event.timezone, now)
+      ? []
+      : shifts.filter((s) => shiftOpen(s, now));
   const openings = active.reduce((n, s) => n + s.remaining, 0);
   const label =
     event.visibility === "HIDDEN"

@@ -685,4 +685,78 @@ class GuestTest extends PostgresIntegrationTest {
     assertThat(guests.portal(one, 25, 0).registrations().getFirst().booked().jobName())
         .isEqualTo("Welcome team");
   }
+
+  @Test
+  void guestPortal_SeriesGrant_OpensVisibleDatesAndPreservesCancellation() {
+    var original = staffing.event(owner, event);
+    String key = guest("Series guest");
+    var copy = staffing.addEventDates(owner, event, original.revision(),
+        List.of(LocalDate.now().plusDays(14).toString())).getFirst();
+    assertThat(guests.portal(key, 10, 0).dates()).hasSize(1);
+    assertThatThrownBy(() -> guests.portal(key, copy.id(), 10, 0))
+        .isInstanceOf(DomainException.class);
+    assertThat(copy.title()).endsWith(copy.eventDate());
+    staffing.saveEvent(owner, new EventInput(copy.id(), org, copy.title(), "", "", copy.eventDate(),
+        "UTC", "PRIVATE", true, copy.revision()));
+    var portal = guests.portal(key, copy.id(), 10, 0);
+    assertThat(portal.dates()).hasSize(2);
+    assertThat(guests.portal(guest("New guest"), 10, 0).dates()).hasSize(2);
+    UUID shift = portal.event().jobs().getFirst().shifts().getFirst().id();
+    var booked = guests.signup(key, shift, UUID.randomUUID());
+    assertThat(guests.calendar(key, null)).contains(booked.id().toString());
+    assertThat(guests.eventCalendar(key, copy.id())).contains(shift.toString())
+        .doesNotContain("Series guest", key);
+    invitations.remove(owner, copy.id(), guestId(key));
+    assertThat(guests.portal(key, copy.id(), 10, 0).event().canParticipate()).isFalse();
+    assertThatThrownBy(() -> guests.eventCalendar(key, copy.id())).isInstanceOf(DomainException.class);
+    assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
+    assertThatThrownBy(() -> guests.signup(key, shift, UUID.randomUUID()))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void saveEvent_PastLocalDate_RejectsCreationCopyAndSignup() {
+    String past = LocalDate.now().minusDays(2).toString();
+    assertThatThrownBy(() -> staffing.saveEvent(owner,
+        new EventInput(null, org, "Past", "", "", past, "UTC", "PRIVATE", false, null)))
+        .isInstanceOf(DomainException.class);
+    var original = staffing.event(owner, event);
+    assertThatThrownBy(() -> staffing.addEventDates(owner, event, original.revision(), List.of(past)))
+        .isInstanceOf(DomainException.class);
+    db.update("update event set event_date = cast(? as date) where id = ?", past, event);
+    assertThatThrownBy(() -> staffing.signup(owner, shifts().getFirst(), owner.id(),
+        UUID.randomUUID(), false)).isInstanceOf(DomainException.class).hasMessageContaining("passed");
+  }
+
+  @Test
+  void eventManager_OrganizationOwner_RejectsBothGrantAndRemoval() {
+    for (boolean enabled : List.of(true, false))
+      assertThatThrownBy(() -> organizations.eventManager(owner, event, owner.id(), enabled))
+          .isInstanceOf(DomainException.class).hasMessageContaining("every event");
+  }
+
+  @Test
+  void beginGuestParticipation_SingleEventIssuer_DoesNotGrantOtherDates() {
+    var user = accounts.register("manager_" + UUID.randomUUID().toString().substring(0, 12),
+        "Event manager", PASSWORD, "test-accounts");
+    var manager = new Actor(user.id(), null, false, true);
+    organizations.accept(manager, organizations.invite(owner, org, false, false, event).token());
+    var original = staffing.event(owner, event);
+    var copy = staffing.addEventDates(owner, event, original.revision(),
+        List.of(LocalDate.now().plusDays(13).toString())).getFirst();
+    staffing.saveEvent(owner, new EventInput(copy.id(), org, copy.title(), "", "", copy.eventDate(),
+        "UTC", "PRIVATE", true, copy.revision()));
+    String key = Accounts.secret();
+    guests.begin(invitations.create(manager, event, true).token(), "Visitor", key, "tests");
+    assertThat(guests.portal(key, 10, 0).dates()).hasSize(1);
+    assertThatThrownBy(() -> guests.portal(key, copy.id(), 10, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.signup(key, copy.jobs().getFirst().shifts().getFirst().id(),
+        UUID.randomUUID())).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> organizations.overview(manager, org, 25, 0))
+        .isInstanceOf(DomainException.class);
+    var overview = organizations.overview(owner, org, 25, 0);
+    assertThat(overview.allEvents()).containsExactly("Synthetic owner");
+    assertThat(overview.items().getFirst().managers()).containsExactly("Event manager");
+    assertThat(overview.items().getLast().managers()).isEmpty();
+  }
 }

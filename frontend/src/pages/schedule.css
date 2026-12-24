@@ -279,3 +279,18 @@
 .series-panel form { display: grid; gap: 1rem; }
 .series-panel .action-row { align-items: end; }
 .series-panel input { max-width: 100%; }
+
+.event-access-details .invite-tabs {
+  margin-bottom: 1rem;
+  flex-wrap: nowrap;
+}
+.invite-tabs button {
+  min-height: 44px;
+  padding-inline: clamp(0.35rem, 2cqi, 1rem);
+}
+.event-access-details [role="tabpanel"] {
+  max-width: 66ch;
+}
+.event-access-details h3 {
+  margin-block: 1.25rem 0.5rem;
+}

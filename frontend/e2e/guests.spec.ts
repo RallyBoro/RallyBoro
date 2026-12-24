@@ -9,14 +9,18 @@ test("guests save a private return link, book without an account, return in a fr
   const title = `Guest volunteer event (${info.project.name})`;
   const name = `Guest attendee ${info.project.name}`;
   const eventUrl = await prepareEvent(page, title);
+  await page.getByRole("tab", { name: "Individual invites" }).click();
   await page
-    .getByLabel("Allow signup without an account", { exact: true })
+    .getByRole("checkbox", {
+      name: "Allow signup without an account",
+      exact: true,
+    })
     .check();
   await page
-    .getByRole("button", { name: "Create event invitation", exact: true })
+    .getByRole("button", { name: "Create individual invite", exact: true })
     .click();
   const invitation = await page
-    .getByLabel("Event invitation link")
+    .getByLabel("Individual invitation link")
     .inputValue();
   expect(
     await page.evaluate(
@@ -90,10 +94,21 @@ test("guests save a private return link, book without an account, return in a fr
     guest.getByRole("button", { name: "Registered", exact: true }),
   ).toBeDisabled();
   guest.once("dialog", (dialog) => dialog.accept());
-  await guest
-    .getByRole("button", { name: "Cancel registration", exact: true })
-    .click();
-  await expect(guest.locator(".registration-card")).toContainText("Cancelled");
+  await guest.getByText("Add to calendar", { exact: true }).click();
+  const google = await guest
+    .getByRole("link", { name: "Google Calendar" })
+    .getAttribute("href");
+  expect(google).toContain("calendar.google.com");
+  expect(google).not.toContain(new URL(returnLink).hash.slice(5));
+  await guest.getByText("Import a calendar").click();
+  const downloaded = guest.waitForEvent("download");
+  await guest.getByRole("button", { name: /Full event schedule/ }).click();
+  expect((await downloaded).suggestedFilename()).toBe("rallyboro-event.ics");
+  await guest.getByRole("button", { name: /^Cancel my shift/ }).click();
+  await expect(
+    guest.getByRole("status").filter({ hasText: "Cancelled" }),
+  ).toBeVisible();
+  await expect(guest.locator(".registration-card")).toHaveCount(0);
   await guest
     .getByRole("button", { name: /^Sign up for Welcome team, / })
     .click();
@@ -110,7 +125,10 @@ test("guests save a private return link, book without an account, return in a fr
     ),
   ).toBe(true);
   await guest
-    .getByRole("button", { name: "Forget guest access", exact: true })
+    .getByRole("button", {
+      name: "Clear guest link from this tab",
+      exact: true,
+    })
     .click();
   await expect(
     guest.getByLabel("Private return link or key", { exact: true }),
@@ -148,6 +166,7 @@ test("guests save a private return link, book without an account, return in a fr
   await page
     .getByRole("button", { name: "Invite volunteers", exact: true })
     .click();
+  await page.getByRole("tab", { name: "Attendees" }).click();
   await expect(
     page.locator(".event-access-details").getByText(name, { exact: true }),
   ).toBeVisible();
@@ -169,11 +188,12 @@ test("guests save a private return link, book without an account, return in a fr
   await returning
     .getByRole("button", { name: "Cancel registration", exact: true })
     .click();
-  await expect(
-    returning.locator(".registration-card").filter({ hasText: "Cancelled" }),
-  ).toHaveCount(2);
+  await expect(returning.locator(".registration-card")).toHaveCount(0);
   await returning
-    .getByRole("button", { name: "Forget guest access", exact: true })
+    .getByRole("button", {
+      name: "Clear guest link from this tab",
+      exact: true,
+    })
     .click();
   await returning
     .getByLabel("Private return link or key", { exact: true })
@@ -181,9 +201,7 @@ test("guests save a private return link, book without an account, return in a fr
   await returning
     .getByRole("button", { name: "Open guest access", exact: true })
     .click();
-  await expect(
-    returning.locator(".registration-card").filter({ hasText: "Cancelled" }),
-  ).toHaveCount(2);
+  await expect(returning.locator(".registration-card")).toHaveCount(0);
   await fresh.close();
 });
 
@@ -193,16 +211,21 @@ test("a group QR serves two guests and replacement stops new joins without cance
 }, info) => {
   const title = `Group event (${info.project.name})`;
   await prepareEvent(page, title);
-  await page.getByLabel("Invitation type").selectOption("group");
+  await expect(page.getByRole("tab", { name: "Group link" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(
-    page.getByLabel("Allow signup without an account"),
+    page.getByRole("checkbox", { name: "Allow signup without an account" }),
   ).not.toBeChecked();
   const preview = page.getByRole("region", { name: "Group link preview" });
   await expect(preview).toContainText(title);
   await expect(preview).toContainText("1 shift has openings.");
   await expect(preview).toContainText("Sign-in is required");
   await page.getByLabel("Link expires").selectOption("");
-  await page.getByLabel("Allow signup without an account").check();
+  await page
+    .getByRole("checkbox", { name: "Allow signup without an account" })
+    .check();
   await expect(preview).toContainText("join as a guest");
   await page.getByRole("button", { name: "Create group link" }).click();
   const field = page.getByLabel("Group signup link");
@@ -213,6 +236,13 @@ test("a group QR serves two guests and replacement stops new joins without cance
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole("tab", { name: "Group link" }).press("ArrowRight");
+  await expect(
+    page.getByRole("button", { name: "Create individual invite" }),
+  ).toBeVisible();
+  await expect(field).toBeHidden();
+  await page.getByRole("tab", { name: "Group link" }).click();
+  await expect(field).toHaveValue(url);
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download QR code" }).click();
   const png = await downloading;
@@ -255,7 +285,15 @@ test("a group QR serves two guests and replacement stops new joins without cance
       visitor.getByRole("button", { name: "Registered", exact: true }),
     ).toBeVisible();
   }
-  await page.getByLabel("Allow signup without an account").uncheck();
+  await page.getByRole("tab", { name: "Attendees" }).click();
+  await expect(
+    page.getByRole("tabpanel").getByText("Second volunteer"),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Group link" }).click();
+  await page.getByRole("button", { name: "Replace group link" }).click();
+  await page
+    .getByRole("checkbox", { name: "Allow signup without an account" })
+    .uncheck();
   await expect(preview).toContainText("Replacement link preview");
   await expect(preview).toContainText("Sign-in is required");
   await expect(page.getByText(/Guests or accounts · No expiry/)).toBeVisible();
@@ -263,10 +301,10 @@ test("a group QR serves two guests and replacement stops new joins without cance
   await page
     .getByRole("button", { name: "Invite volunteers", exact: true })
     .click();
-  await page.getByLabel("Invitation type").selectOption("group");
+  await page.getByRole("button", { name: "Replace group link" }).click();
   await expect(preview).toContainText("All remaining shifts are full.");
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Replace group link" }).click();
+  await page.getByRole("button", { name: "Confirm replacement" }).click();
   await expect
     .poll(async () =>
       new URL(await field.inputValue()).pathname.startsWith("/event-invite/"),

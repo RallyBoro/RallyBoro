@@ -2,10 +2,16 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { CalendarPlus } from "lucide-react";
 import { client, message } from "../api";
-import { Alert, dateLabel } from "../ui";
+import { Alert, dateLabel, today } from "../ui";
 import * as G from "../generated";
 
-export function AddDates({ event }: { event: G.EventFieldsFragment }) {
+export function AddDates({
+  event,
+  onChanged,
+}: {
+  event: G.EventFieldsFragment;
+  onChanged: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState([""]);
   const [busy, setBusy] = useState(false);
@@ -28,6 +34,7 @@ export function AddDates({ event }: { event: G.EventFieldsFragment }) {
         dates: days,
       });
       setCreated(result.addEventDates);
+      onChanged();
       setDays([""]);
     } catch (err) {
       setError(message(err));
@@ -46,8 +53,8 @@ export function AddDates({ event }: { event: G.EventFieldsFragment }) {
           {created.length ? (
             <>
               <p role="status">
-                Created {created.length} hidden{" "}
-                {created.length === 1 ? "draft" : "drafts"}. Review each date
+                Added {created.length} hidden{" "}
+                {created.length === 1 ? "date" : "dates"}. Review each date
                 before opening signup.
               </p>
               <ul>
@@ -66,8 +73,8 @@ export function AddDates({ event }: { event: G.EventFieldsFragment }) {
               <p>
                 Copy the {dateLabel(event.eventDate)} event, including its jobs,
                 capacities and local shift times ({event.timezone}). Each date
-                starts hidden with signup closed. People and invitations stay on
-                the original date.
+                starts hidden with signup closed. Bookings stay on the original
+                date. Series guests can join each date once it becomes visible.
               </p>
               {days.map((day, i) => (
                 <div className="action-row" key={i}>
@@ -76,6 +83,7 @@ export function AddDates({ event }: { event: G.EventFieldsFragment }) {
                     <input
                       required
                       type="date"
+                      min={today(event.timezone)}
                       value={day}
                       disabled={busy}
                       onChange={(e) =>
@@ -112,8 +120,8 @@ export function AddDates({ event }: { event: G.EventFieldsFragment }) {
                   {busy
                     ? "Creating…"
                     : days.length === 1
-                      ? "Create draft"
-                      : "Create " + days.length + " drafts"}
+                      ? "Add date"
+                      : "Add " + days.length + " dates"}
                 </button>
               </div>
             </form>

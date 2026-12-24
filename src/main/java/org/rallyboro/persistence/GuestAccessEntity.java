@@ -29,6 +29,13 @@ public class GuestAccessEntity {
   @Column(name = "expires_at")
   private Instant expiresAt;
 
+  @Column(name = "series_access")
+  private boolean seriesAccess;
+
+  public void enableSeries() {
+    seriesAccess = true;
+  }
+
   public void verifyEmail(String tag) {
     emailTag = tag;
     renew(tokenHash);

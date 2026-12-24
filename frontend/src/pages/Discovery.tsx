@@ -10,7 +10,6 @@ import * as G from "../generated";
 import {
   availability,
   useNow,
-  shiftOpen,
   count,
   Alert,
   Empty,
@@ -272,6 +271,8 @@ export function PublicEventView({
   const load = useLoad(
     () => client.request(G.PublicEventDocument, { id: id! }),
     [id],
+    true,
+    true,
   );
   const event = load.data?.publicEvent;
   const state = event && availability(event, now);
@@ -345,7 +346,7 @@ export function PublicEventView({
                   <div className="shift-row" key={shift.id}>
                     <span>{shiftRange(shift, event.timezone)}</span>
                     <strong>
-                      {!shiftOpen(shift, now)
+                      {!state?.active.includes(shift)
                         ? "Ended"
                         : !event.signupOpen
                           ? "Signup closed"

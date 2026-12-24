@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
+import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.ParticipantEntity;
@@ -25,6 +26,7 @@ import org.rallyboro.staffing.Models.BookedSchedule;
 import org.rallyboro.staffing.Models.EventData;
 import org.rallyboro.staffing.Models.JobData;
 import org.rallyboro.staffing.Models.RegistrationData;
+import org.rallyboro.staffing.Models.SeriesDate;
 import org.rallyboro.staffing.Models.ShiftData;
 import org.rallyboro.staffing.Models.SignupGuidance;
 import org.springframework.beans.factory.annotation.Value;
@@ -83,6 +85,7 @@ public class Guests {
       String displayName,
       String reference,
       GuestEvent event,
+      List<SeriesDate> dates,
       List<GuestRegistration> registrations,
       List<SignupGuidance> signupGuidance) {}
 
@@ -151,8 +154,14 @@ public class Guests {
     data.participants().persist(participant);
     var guest = new GuestAccessEntity(userId, event.getId(), hash);
     mail.ifPresent(provider -> guest.verifyEmail(provider.verifyGuest(email, code, token)));
+    boolean series = invitations.seriesAuthority(locked);
+    if (series) guest.enableSeries();
     data.guests().persist(guest);
-    data.attendees().persist(new EventAttendeeEntity(new EventAttendeeId(event.getId(), userId)));
+    var dates = series ? data.events().findBySeriesIdOrderByEventDate(event.getSeriesId())
+        : List.of(event);
+    for (var date : dates)
+      data.attendees().persist(new EventAttendeeEntity(new EventAttendeeId(date.getId(), userId)));
+    mail.ifPresent(provider -> provider.sendGuestLink(email, returnKey));
     invitations.claim(invitation, userId);
     var audit = new AccessAuditEntity(UUID.randomUUID());
     audit.setOrganizationId(event.getOrganizationId());
@@ -175,15 +184,20 @@ public class Guests {
     return true;
   }
 
-  private boolean canReturn(GuestAccessEntity guest) {
-    return (data.attendees().existsById(new EventAttendeeId(guest.getEventId(), guest.getUserId()))
-            && !data.events()
-                .findById(guest.getEventId())
-                .orElseThrow(Guests::unavailable)
-                .getVisibility()
-                .equals("HIDDEN"))
-        || data.registrations()
-            .existsByParticipantUserIdAndShiftJobEventId(guest.getUserId(), guest.getEventId());
+  // Explicit grants let managers remove individual dates without losing other bookings.
+  private List<SeriesDate> dates(GuestAccessEntity guest) {
+    var source = data.events().findById(guest.getEventId()).orElseThrow(Guests::unavailable);
+    return data.events()
+        .findAll(StaffingSpecifications.guestDates(guest.getUserId(), source.getSeriesId()),
+            Sort.by("eventDate"))
+        .stream()
+        .map(e -> new SeriesDate(e.getId(), e.getEventDate().toString()))
+        .toList();
+  }
+
+  private UUID defaultDate(GuestAccessEntity guest, List<SeriesDate> dates) {
+    return dates.stream().filter(d -> d.id().equals(guest.getEventId())).findFirst()
+        .or(() -> dates.stream().findFirst()).orElseThrow(Guests::unavailable).id();
   }
 
   // Proof of mailbox control permits choosing one guest, never merging participants or accounts.
@@ -191,16 +205,17 @@ public class Guests {
     throttle(address);
     String tag = provider().verifyGuest(email, code, null);
     return data.guests().findByEmailTagOrderByCreatedAtDesc(tag).stream()
-        .filter(this::canReturn)
-        .map(
-            guest -> {
+        .<GuestChoice>mapMulti(
+            (guest, choices) -> {
+              var available = dates(guest);
+              if (available.isEmpty()) return;
               var event =
-                  data.events().findById(guest.getEventId()).orElseThrow(Guests::unavailable);
+                  data.events().findById(defaultDate(guest, available)).orElseThrow(Guests::unavailable);
               String ticket = Accounts.secret();
               tickets.put(
                   SecurityConfig.digest(ticket),
                   new ReturnTicket(guest.getUserId(), guest.getTokenHash()));
-              return new GuestChoice(
+              choices.accept(new GuestChoice(
                   event.getTitle(),
                   event.getEventDate().toString(),
                   data.users()
@@ -208,7 +223,7 @@ public class Guests {
                       .orElseThrow(Guests::unavailable)
                       .getDisplayName(),
                   Access.reference(event.getId(), guest.getUserId()),
-                  ticket);
+                  ticket));
             })
         .toList();
   }
@@ -221,7 +236,7 @@ public class Guests {
     var proof = tickets.asMap().remove(digest(ticket));
     if (proof == null) throw unavailable();
     var guest = data.guests().lockById(proof.userId()).orElseThrow(Guests::unavailable);
-    if (!guest.getTokenHash().equals(proof.previousHash()) || !canReturn(guest))
+    if (!guest.getTokenHash().equals(proof.previousHash()) || dates(guest).isEmpty())
       throw unavailable();
     guest.renew(hash);
     return true;
@@ -229,33 +244,42 @@ public class Guests {
 
   public String calendar(String returnKey, UUID registrationId) {
     var guest = entry(returnKey);
-    var booking =
-        data.registrations()
-            .findById(registrationId)
-            .filter(
-                r ->
-                    r.getParticipant().getUserId().equals(guest.getUserId())
-                        && r.getShift().getJob().getEventId().equals(guest.getEventId())
-                        && "CONFIRMED".equals(r.getStatus())
-                        && r.getBookedEnd().isAfter(Instant.now()))
-            .orElseThrow(Guests::unavailable);
-    return RallyCalendar.render(List.of(booking));
+    var bookings = data.registrations()
+        .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
+            guest.getUserId(), "CONFIRMED", Instant.now());
+    if (registrationId == null) return RallyCalendar.render(bookings);
+    return RallyCalendar.render(List.of(bookings.stream()
+        .filter(r -> r.getId().equals(registrationId)).findFirst().orElseThrow(Guests::unavailable)));
+  }
+
+  public String eventCalendar(String returnKey, UUID eventId) {
+    var guest = entry(returnKey);
+    if (dates(guest).stream().noneMatch(d -> d.id().equals(eventId))) throw unavailable();
+    var event = staffing.event(actor(guest), eventId);
+    if (!event.canParticipate()) throw unavailable();
+    return RallyCalendar.schedule(event);
   }
 
   public Portal portal(String returnKey, int first, int offset) {
+    return portal(returnKey, null, first, offset);
+  }
+
+  public Portal portal(String returnKey, UUID eventId, int first, int offset) {
     if (first < 1 || first > 100 || offset < 0 || offset > 10000)
       throw new DomainException("INVALID_INPUT", "Use a page size of 1–100 and offset of 0–10000.");
     var guest = entry(returnKey);
     var actor = actor(guest);
-    if (!canReturn(guest)) throw unavailable();
-    var event = staffing.event(actor, guest.getEventId());
+    var dates = dates(guest);
+    UUID selected = eventId == null ? defaultDate(guest, dates) : eventId;
+    if (dates.stream().noneMatch(d -> d.id().equals(selected))) throw unavailable();
+    var event = staffing.event(actor, selected);
     var shifts = ScheduleReader.byShift(event);
     var registrations =
         data
             .registrations()
             .findByParticipantUserIdAndShiftJobEventId(
                 guest.getUserId(),
-                guest.getEventId(),
+                selected,
                 new OffsetPage(
                     first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))))
             .stream()
@@ -272,8 +296,9 @@ public class Guests {
         data.users().findById(guest.getUserId()).orElseThrow(Guests::unavailable).getDisplayName(),
         event.reference(),
         event(event),
+        dates,
         registrations,
-        staffing.signupGuidance(actor, guest.getEventId()));
+        staffing.signupGuidance(actor, selected));
   }
 
   @Transactional
@@ -281,7 +306,8 @@ public class Guests {
     var guest = entry(returnKey);
     data.shifts()
         .findById(shiftId)
-        .filter(s -> s.getJob().getEventId().equals(guest.getEventId()))
+        .filter(s -> data.attendees().existsById(
+            new EventAttendeeId(s.getJob().getEventId(), guest.getUserId())))
         .orElseThrow(Guests::unavailable);
     return registration(
         staffing.signup(actor(guest), shiftId, guest.getUserId(), requestId, false));
@@ -294,8 +320,7 @@ public class Guests {
         .findById(registrationId)
         .filter(
             r ->
-                r.getParticipant().getUserId().equals(guest.getUserId())
-                    && r.getShift().getJob().getEventId().equals(guest.getEventId()))
+                r.getParticipant().getUserId().equals(guest.getUserId()))
         .orElseThrow(Guests::unavailable);
     return registration(staffing.cancel(actor(guest), registrationId, false));
   }

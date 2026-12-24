@@ -6,7 +6,7 @@ An organizer can post one link in BAND or print one QR code for a group. Existin
 
 ## Organizer workflow
 
-Open **Invite volunteers**, select **Group** under **Invitation type**, choose a lifetime and optionally allow guests. The form defaults to seven days and requires an account. A manager can choose 24 hours, seven days, 30 days or no expiry.
+**Invite volunteers** opens on **Group link**. Choose a lifetime and optionally allow guests. **Individual invites** manages single-use links separately. **Attendees** shows accepted event access from either kind of invitation. The form defaults to seven days and requires an account. A manager can choose 24 hours, seven days, 30 days or no expiry.
 
 Before creating or replacing a link, review the event, sign-in requirement and shift availability. Availability reflects the last event load and may change. Replacement settings apply only after confirmation. Closed events can still be shared.
 

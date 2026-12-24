@@ -23,6 +23,7 @@ import {
   availability,
 } from "../ui";
 import * as G from "../generated";
+import { OpenSignups, SeriesLinks } from "./EventActions";
 import { AddDates } from "./AddDates";
 import { EventAccess } from "./EventAccess";
 import { Coverage } from "./Coverage";
@@ -45,19 +46,23 @@ function Schedule({ id }: { id: string }) {
       : from.startsWith("/public/events/")
         ? "Public event"
         : "Events";
+  const [busy, setBusy] = useState("");
   const load = useLoad(
     () => client.request(G.EventDocument, { id }),
     [id],
     true,
+    !busy,
   );
   const now = useNow();
-  const [volunteering, setVolunteering] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
   const [feedback, setFeedback] = useState<SignupFeedback>();
-  const [busy, setBusy] = useState("");
   const submit = useBookingRequests();
 
   async function signup(shiftId: string) {
     setBusy(shiftId);
+    setNotice("");
+    setError("");
     setFeedback(undefined);
     try {
       const { signup } = await submit(shiftId, (requestId) =>
@@ -74,6 +79,24 @@ function Schedule({ id }: { id: string }) {
       );
     } catch (error) {
       setFeedback({ shiftId, error: message(error) });
+    } finally {
+      setBusy("");
+      load.refresh();
+    }
+  }
+
+  async function cancel(id: string, job: string, range: string) {
+    if (!confirm("Cancel " + job + " on " + range + " and free your place?"))
+      return;
+    setBusy(id);
+    setNotice("");
+    setError("");
+    setFeedback(undefined);
+    try {
+      await client.request(G.CancelDocument, { id });
+      setNotice("Cancelled · " + job + " · " + range);
+    } catch (e) {
+      setError(message(e));
     } finally {
       setBusy("");
       load.refresh();
@@ -118,7 +141,7 @@ function Schedule({ id }: { id: string }) {
       const own = guidance.get(s.id);
       return s.remaining > 0 && !own?.registrationId && !own?.conflict;
     });
-  const showCoverage = event.canManage && !volunteering;
+  const showCoverage = event.canManage;
   const edit = "/events/" + id + "/edit";
   return (
     <article className="event-schedule">
@@ -148,12 +171,14 @@ function Schedule({ id }: { id: string }) {
           </span>
         </div>
       </header>
+      <SeriesLinks dates={load.data.seriesDates} id={id} from={from} />
       {event.canManage && (
         <div className="schedule-actions">
+          <OpenSignups event={event} onChanged={refresh} />
           <Link className="button" to={edit} state={{ from }}>
             <Pencil size={16} aria-hidden /> Edit event
           </Link>
-          {event.canAddDates && <AddDates event={event} />}
+          {event.canAddDates && <AddDates event={event} onChanged={refresh} />}
           <EventAccess event={event} onChanged={refresh} />
         </div>
       )}
@@ -173,24 +198,7 @@ function Schedule({ id }: { id: string }) {
       </div>
       {event.description && <p className="event-intro">{event.description}</p>}
       <div className="schedule-toolbar">
-        {event.canManage ? (
-          <div className="tabs" role="group" aria-label="Event view">
-            <button
-              aria-pressed={showCoverage}
-              onClick={() => setVolunteering(false)}
-            >
-              Coverage
-            </button>
-            <button
-              aria-pressed={!showCoverage}
-              onClick={() => setVolunteering(true)}
-            >
-              Volunteer signup
-            </button>
-          </div>
-        ) : (
-          <h2>Shifts</h2>
-        )}
+        <h2>Shifts</h2>
         <button
           className="refresh-event"
           onClick={refresh}
@@ -202,16 +210,24 @@ function Schedule({ id }: { id: string }) {
           <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
         </button>
       </div>
-      {event.canManage && (
-        <div hidden={!showCoverage}>
-          <Coverage
-            event={event}
-            now={now}
-            submit={submit}
-            onChanged={refresh}
-            refreshing={load.refreshing}
-          />
-        </div>
+      {error && <Alert>{error}</Alert>}
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      {showCoverage && (
+        <Coverage
+          event={event}
+          now={now}
+          submit={submit}
+          guidance={guidance}
+          feedback={feedback}
+          onSignup={signup}
+          onCancel={cancel}
+          onChanged={refresh}
+          refreshing={load.refreshing || !!busy}
+        />
       )}
       {!showCoverage && (
         <VolunteerSchedule
@@ -222,6 +238,7 @@ function Schedule({ id }: { id: string }) {
           refreshing={load.refreshing}
           feedback={feedback}
           onSignup={signup}
+          onCancel={cancel}
         />
       )}
     </article>

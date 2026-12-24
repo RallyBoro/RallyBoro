@@ -44,13 +44,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "spring.datasource.url=jdbc:tc:postgresql:18.7-bookworm:///staffing",
-      "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-      "spring.datasource.username=test",
-      "spring.datasource.password=test",
       "rallyboro.public-discovery=true"
     })
-class StaffingTest {
+class StaffingTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired StaffingService service;

@@ -4,7 +4,16 @@ if curl -sS --connect-timeout 1 --max-time 2 http://127.0.0.1:18080/actuator/hea
     echo 'Port 18080 is already serving an application; stop it before running isolated browser tests.' >&2
     exit 1
 fi
-./mvnw -B -ntp test-compile dependency:build-classpath -Dmdep.outputFile=target/test-classpath -DincludeScope=test
+# Reuse the Maven build only when its inputs and browser tooling are current.
+frontend_skip=false
+if [ -x target/frontend-tools/node/node ] && [ -x target/frontend-tools/node/npm ] &&
+   [ -x frontend/node_modules/.bin/playwright ] && [ -f frontend/dist/index.html ]; then
+    changed=$(find frontend/src frontend/index.html frontend/package*.json frontend/tsconfig.json \
+        frontend/vite.config.ts frontend/codegen.ts src/main/resources/graphql \
+        -newer frontend/dist/index.html -print -quit)
+    if [ -z "$changed" ]; then frontend_skip=true; fi
+fi
+./mvnw -B -ntp test-compile dependency:build-classpath -Dmdep.outputFile=target/test-classpath -DincludeScope=test -Dfrontend.skip=$frontend_skip
 java -cp "target/test-classes:target/classes:$(cat target/test-classpath)" org.rallyboro.PilotUiServer > target/ui-server.log 2>&1 &
 server_pid=$!
 cleanup() {

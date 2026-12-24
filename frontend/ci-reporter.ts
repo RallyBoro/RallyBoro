@@ -1,21 +1,34 @@
 import { appendFileSync } from "node:fs";
 import { basename } from "node:path";
 import type {
+  FullConfig,
+  FullResult,
   Reporter,
+  Suite,
   TestCase,
   TestResult,
   TestStep,
 } from "@playwright/test/reporter";
 
-// Public CI: never serialize error text, step titles, attachments, or page data.
-// Step locations let reviewers reconstruct progress from the checked-in test.
+// Standard reporter for local and CI runs: one line per test, then a final
+// summary. Failures reduce to step/error locations so reviewers can
+// reconstruct progress from the checked-in test. Never serialize error text,
+// step titles, attachments, or page data.
 export default class CiReporter implements Reporter {
+  private suite!: Suite;
+
+  onBegin(_config: FullConfig, suite: Suite) {
+    this.suite = suite;
+  }
+
   onTestEnd(test: TestCase, result: TestResult) {
     const file = basename(test.location.file);
     const location = /^[a-z-]+\.spec\.ts$/.test(file) ? file : "unknown";
     const project = test.parent.project()?.name;
     const device =
-      project === "mobile" || project === "desktop" ? project : "unknown";
+      project === "mobile" || project === "tablet" || project === "desktop"
+        ? project
+        : "unknown";
     console.log(
       `${device} ${location}:${test.location.line} ${result.status} (${result.duration}ms)`,
     );
@@ -54,5 +67,20 @@ export default class CiReporter implements Reporter {
 
   onError() {
     console.error("Playwright encountered a runner error outside a test.");
+  }
+
+  onEnd(result: FullResult) {
+    let passed = 0,
+      failed = 0,
+      skipped = 0;
+    for (const test of this.suite.allTests()) {
+      const outcome = test.outcome();
+      if (outcome === "skipped") skipped++;
+      else if (outcome === "unexpected") failed++;
+      else passed++;
+    }
+    console.log(
+      `Playwright: ${passed} passed, ${failed} failed, ${skipped} skipped (${result.status})`,
+    );
   }
 }

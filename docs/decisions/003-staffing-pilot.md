@@ -34,7 +34,7 @@ New events start closed. HIDDEN is organizer-only except that an existing partic
 
 Only counts and staffing descriptions appear on event pages. Names appear in one's own registrations or organizer-authorized coverage/member lists. A public event query cannot traverse into a roster because no such edge is exposed. The API does not expose contacts, credential hashes, or token hashes.
 
-Event metadata edits use a revision check to reject stale writes. Event date/timezone are fixed once shifts exist, preventing a mismatch between the advertised event date and saved shift instants; create a new event to reschedule. Job/shift structure edits are blocked while confirmed assignments exist. Organizers must first remove affected assignments. Closing signup and editing ordinary descriptive metadata remain possible. This intentionally small policy avoids silent rescheduling; notifications and richer change management follow later. Jobs/shifts can be added or edited; deletion/archival workflows are not included in this pilot.
+Event, job and shift edits use revision checks to reject stale writes. The event date and timezone are fixed while shifts exist. Organizers can add jobs and shifts even after signup. A confirmed assignment protects the job details and the booked shift’s times. Capacity cannot drop below the confirmed count. Organizers can edit or delete unbooked shifts and remove a job with all its shifts if none are booked. Removal preserves cancelled registration history.
 
 ## Staffing invariants
 

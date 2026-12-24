@@ -104,6 +104,20 @@ public class StaffingController {
   }
 
   @MutationMapping
+  public boolean deleteJob(
+      Principal principal,
+      @Argument UUID id,
+      @Argument int revision,
+      @Argument List<ShiftRevision> shifts) {
+    return service.deleteJob(access.actor(principal), id, revision, shifts);
+  }
+
+  @MutationMapping
+  public boolean deleteShift(Principal principal, @Argument UUID id, @Argument int revision) {
+    return service.deleteShift(access.actor(principal), id, revision);
+  }
+
+  @MutationMapping
   public RegistrationData signup(
       Principal principal, @Argument UUID shiftId, @Argument UUID requestId) {
     var actor = access.actor(principal);

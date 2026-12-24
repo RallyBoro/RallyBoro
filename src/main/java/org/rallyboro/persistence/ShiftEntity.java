@@ -13,6 +13,18 @@ import java.util.UUID;
 @Entity
 @Table(name = "shift")
 public class ShiftEntity {
+  @Column(name = "removed")
+  private boolean removed;
+
+  public boolean isRemoved() {
+    return removed;
+  }
+
+  public void remove() {
+    removed = true;
+    advanceRevision();
+  }
+
   @Column(name = "revision")
   private int revision;
 

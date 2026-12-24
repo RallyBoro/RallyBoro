@@ -52,10 +52,10 @@ class ScheduleReader {
   }
 
   List<JobData> schedule(UUID eventId) {
-    var jobs = data.jobs().findByEventIdOrderById(eventId);
+    var jobs = data.jobs().findByEventIdAndRemovedFalseOrderById(eventId);
     if (jobs.isEmpty()) return List.of();
     var shifts =
-        data.shifts().findByJobEventIdOrderByStartsAtAscIdAsc(eventId).stream()
+        data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(eventId).stream()
             .collect(Collectors.groupingBy(ShiftEntity::getJobId));
     var counts = data.counts().confirmed(eventId);
     return jobs.stream()
@@ -82,7 +82,7 @@ class ScheduleReader {
         Math.toIntExact(data.registrations().countByShiftIdAndStatus(shift.getId(), "CONFIRMED")));
   }
 
-  private ShiftData shiftData(ShiftEntity shift, int filled) {
+  private static ShiftData shiftData(ShiftEntity shift, int filled) {
     return new ShiftData(
         shift.getId(),
         shift.getJobId(),
@@ -108,6 +108,12 @@ class ScheduleReader {
         .collect(Collectors.toMap(ShiftData::id, shift -> shift));
   }
 
+  // A cancelled registration can outlive its shift on the active schedule.
+  static ShiftData registrationShift(Map<UUID, ShiftData> shifts, RegistrationEntity registration) {
+    var current = shifts.get(registration.getShiftId());
+    return current != null ? current : shiftData(registration.getShift(), 0);
+  }
+
   record Schedule(EventData event, Map<UUID, ShiftData> shifts) {
     Schedule(EventData event) {
       this(event, byShift(event));
@@ -120,7 +126,7 @@ class ScheduleReader {
           name,
           Access.reference(event.id(), user),
           event,
-          shifts.get(registration.getShiftId()),
+          registrationShift(shifts, registration),
           booked(registration));
     }
 

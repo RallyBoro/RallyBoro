@@ -307,6 +307,10 @@ class GuestTest extends PostgresIntegrationTest {
     assertThat(guests.portal(key, 25, 0).signupGuidance())
         .anySatisfy(g -> assertThat(g.registrationId()).isEqualTo(booked.id()));
     assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
+    staffing.deleteShift(owner, shift, booked.shift().revision());
+    var portal = guests.portal(key, 25, 0);
+    assertThat(portal.registrations().getFirst().shift().id()).isEqualTo(shift);
+    assertThat(portal.signupGuidance()).noneMatch(g -> g.shiftId().equals(shift));
     assertThat(guests.signup(key, shift, request).status()).isEqualTo("CANCELLED");
     assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
   }

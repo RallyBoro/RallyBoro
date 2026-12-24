@@ -28,7 +28,7 @@ Under **Account → API keys & integrations**, create a named key. Use `Authoriz
 | Public discovery | `publicEvents`, `publicEvent`, `appInfo` (no account required) |
 | Own identity | `viewer` (own identity and memberships) |
 | Events | `events`, `event`, `saveEvent`, `addEventDates` |
-| Staffing structure | `saveJob`, `saveShift` |
+| Staffing structure | `saveJob`, `saveShift`, `deleteJob`, `deleteShift` |
 | Participation | `signupGuidance`, `signup`, `myRegistrations`, `cancelRegistration`, `invitedEvents` |
 | Guest participation | `guestInvitation`, `beginGuestParticipation`, `guestPortal`, `guestSignup`, `guestCancel` (event-scoped guest capabilities; no account login) |
 | Event attendee invitations | `createEventInvitation`, `eventInvitation`, `acceptEventInvitation`, `eventInvitations`, `revokeEventInvitation`, `eventAttendees`, `removeEventAttendee` (browser sessions only) |
@@ -147,6 +147,8 @@ Use the same account or guest preview and acceptance operations described above.
 ## Staffing and account fields
 
 - Read `Job.revision` or `Shift.revision` and include that value in the corresponding input when updating an existing row. Omit it when creating a row. Missing or stale revisions on updates return `CONFLICT`. Refetch and review conflicting edits before resubmitting. Event, job and shift revisions are independent. Use a regional IANA timezone such as `America/Chicago` or `UTC` for events.
+- Organizers can add jobs and shifts after signup. A confirmed booking protects the job details and shift times. Capacity can change down to the confirmed count.
+- To remove an unbooked shift, call `deleteShift` with its ID and revision. For `deleteJob`, include the job ID, revision and a `shifts` list of every current `{id, revision}` pair (empty for a job without shifts). Removal fails if the list has changed or any shift has a confirmed booking. Cancelled registration history is retained.
 - `Registration.booked` and `GuestRegistration.booked` contain the original job name, start and end instants and timezone recorded at signup. Use `shift` for the live schedule.
 - Organization member and viewer membership references match within an organization. Event, guest portal, assignment candidate and registration references match within an event for the same participant. These short labels help distinguish people with identical names. They are neither credentials nor proof of identity. Keep using IDs for mutations.
 - `Member.canOrganize` includes organization management. `directOrganizer` reports the independent grant. Use it when editing permissions. `eventGrantCount` reports the number of independent event grants to organization managers.

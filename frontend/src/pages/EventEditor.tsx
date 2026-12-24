@@ -21,6 +21,7 @@ import {
   LockKeyhole,
   Pencil,
   Plus,
+  Trash2,
 } from "lucide-react";
 import { client, message } from "../api";
 import {
@@ -280,6 +281,7 @@ function ShiftFields({
           Start ({event.timezone})
           <input
             name="start"
+            readOnly={!!shift?.filled}
             type="datetime-local"
             min={event.eventDate + "T00:00"}
             max={event.eventDate + "T23:59"}
@@ -289,20 +291,32 @@ function ShiftFields({
         </label>
         <label>
           End ({event.timezone})
-          <input name="end" type="datetime-local" required defaultValue={end} />
+          <input
+            name="end"
+            type="datetime-local"
+            readOnly={!!shift?.filled}
+            required
+            defaultValue={end}
+          />
         </label>
         <label>
           Capacity
           <input
             name="capacity"
             type="number"
-            min={1}
+            min={shift?.filled || 1}
             max={1000}
             required
             defaultValue={shift?.capacity ?? 2}
           />
         </label>
       </div>
+      {!!shift?.filled && (
+        <p className="small muted">
+          This shift has {shift.filled} confirmed. You can change capacity, but
+          its times are fixed while people are booked.
+        </p>
+      )}
       {!event.jobs.some((j) => j.shifts.length) && (
         <p className="small muted">
           Saving the first shift locks the event date and timezone.
@@ -327,8 +341,10 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
       );
     }
   }
-  const start = instant("start"),
-    end = instant("end");
+  const start = shift?.filled
+      ? Temporal.Instant.from(shift.startsAt)
+      : instant("start"),
+    end = shift?.filled ? Temporal.Instant.from(shift.endsAt) : instant("end");
   if (
     end.epochMilliseconds <= start.epochMilliseconds ||
     end.epochMilliseconds - start.epochMilliseconds > 86400000
@@ -342,6 +358,7 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
   );
   if (
     duplicate &&
+    !shift?.filled &&
     !confirm(
       "This job already has a shift at those times. You can edit its capacity instead. Save a separate shift anyway?",
     )
@@ -479,12 +496,57 @@ export function EventEditor() {
     return result.saveJob.id;
   }
 
+  async function remove(job: Job, shift?: Shift) {
+    const target = shift
+      ? "the " +
+        time.formatRange(new Date(shift.startsAt), new Date(shift.endsAt)) +
+        " shift for " +
+        job.name
+      : job.name +
+        (job.shifts.length
+          ? " and all its shifts (" + job.shifts.length + ")"
+          : "");
+    if (
+      busy ||
+      !confirm("Delete " + target + " from this date? This cannot be undone.")
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      if (shift) {
+        await client.request(G.DeleteShiftDocument, {
+          id: shift.id,
+          revision: shift.revision,
+        });
+      } else {
+        await client.request(G.DeleteJobDocument, {
+          id: job.id,
+          revision: job.revision,
+          shifts: job.shifts.map(({ id, revision }) => ({ id, revision })),
+        });
+      }
+      if (editor.current) delete editor.current.dataset.unsaved;
+      setEditing("");
+      setSaved({
+        key: shift ? job.id : "schedule",
+        text: shift ? "Shift deleted." : "Job deleted.",
+      });
+      load.refresh();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function form(
     title: string,
     action: string,
     fields: ReactNode,
     send: (f: FormData) => Promise<string | undefined>,
     notice: string,
+    deletion?: { label: string; run: () => void },
   ) {
     async function submit(e: FormEvent<HTMLFormElement>) {
       e.preventDefault();
@@ -532,6 +594,15 @@ export function EventEditor() {
                 Cancel
               </button>
             )}
+            {deletion && (
+              <button
+                type="button"
+                className="editor-delete"
+                onClick={deletion.run}
+              >
+                <Trash2 size={16} aria-hidden /> {deletion.label}
+              </button>
+            )}
           </div>
         </fieldset>
       </form>
@@ -539,7 +610,7 @@ export function EventEditor() {
   }
 
   const shifts = event?.jobs.flatMap((j) => j.shifts) ?? [];
-  const locked = shifts.some((s) => s.filled > 0);
+  const hasBookings = shifts.some((s) => s.filled > 0);
   const zoneOk = !event || supportedZone(event.timezone);
   const time = new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
@@ -548,6 +619,7 @@ export function EventEditor() {
   });
 
   function schedule(event: Event, job: Job) {
+    const booked = job.shifts.some((s) => s.filled > 0);
     const adding = editing === "new-" + job.id;
     return (
       <section
@@ -557,28 +629,26 @@ export function EventEditor() {
       >
         <div className="editor-line">
           <h3 id={"job-" + job.id}>{job.name}</h3>
-          {!locked && (
-            <div className="editor-tools">
-              {editing !== job.id && (
-                <button
-                  type="button"
-                  aria-label={"Edit job " + job.name}
-                  onClick={() => change(job.id)}
-                >
-                  <Pencil size={15} aria-hidden /> Edit job
-                </button>
-              )}
-              {zoneOk && !adding && (
-                <button
-                  type="button"
-                  aria-label={"Add shift for " + job.name}
-                  onClick={() => change("new-" + job.id)}
-                >
-                  <Plus size={16} aria-hidden /> Add shift
-                </button>
-              )}
-            </div>
-          )}
+          <div className="editor-tools">
+            {!booked && editing !== job.id && (
+              <button
+                type="button"
+                aria-label={"Edit job " + job.name}
+                onClick={() => change(job.id)}
+              >
+                <Pencil size={15} aria-hidden /> Edit job
+              </button>
+            )}
+            {zoneOk && !adding && (
+              <button
+                type="button"
+                aria-label={"Add shift for " + job.name}
+                onClick={() => change("new-" + job.id)}
+              >
+                <Plus size={16} aria-hidden /> Add shift
+              </button>
+            )}
+          </div>
         </div>
         {savedHere(job.id)}
         {editing === job.id ? (
@@ -588,6 +658,7 @@ export function EventEditor() {
             <JobFields job={job} />,
             (f) => saveJob(f, job),
             "Job saved.",
+            { label: "Delete job", run: () => remove(job) },
           )
         ) : (
           <>
@@ -616,6 +687,9 @@ export function EventEditor() {
                   <ShiftFields event={event} job={job} shift={s} />,
                   (f) => saveShift(f, event, job, s),
                   "Shift saved.",
+                  s.filled
+                    ? undefined
+                    : { label: "Delete shift", run: () => remove(job, s) },
                 )
               ) : (
                 <div className="editor-slot-summary">
@@ -623,7 +697,7 @@ export function EventEditor() {
                   <span>
                     {s.filled} of {s.capacity} filled
                   </span>
-                  {!locked && zoneOk && (
+                  {zoneOk && (
                     <button
                       type="button"
                       aria-label={"Edit shift for " + job.name + " " + range}
@@ -711,7 +785,7 @@ export function EventEditor() {
                 {zoneOk ? event.timezone : "UTC"}
               </p>
             </div>
-            {!locked && editing !== "new-job" && (
+            {editing !== "new-job" && (
               <button
                 type="button"
                 className="primary"
@@ -721,11 +795,13 @@ export function EventEditor() {
               </button>
             )}
           </div>
-          {locked && (
+          {savedHere("schedule")}
+          {hasBookings && (
             <p className="info editor-lock">
               <LockKeyhole size={18} aria-hidden />
-              Confirmed assignments lock jobs and shifts. You can still edit
-              event details or close signup.
+              You can add jobs and shifts or change capacity. To edit a booked
+              job or move or delete a booked shift, remove its registrations
+              first.
             </p>
           )}
           {!zoneOk && (

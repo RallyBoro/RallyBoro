@@ -48,6 +48,8 @@ public final class Models {
     }
   }
 
+  public record ShiftRevision(UUID id, int revision) {}
+
   public record JobInput(
       UUID id,
       UUID eventId,

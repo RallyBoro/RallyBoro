@@ -225,7 +225,7 @@ public class StaffingService {
 
   public List<SignupGuidance> signupGuidance(Actor actor, UUID eventId) {
     visible(actor, eventRow(eventId));
-    var shifts = data.shifts().findByJobEventIdOrderByStartsAtAscIdAsc(eventId);
+    var shifts = data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(eventId);
     if (shifts.isEmpty()) return List.of();
     Instant first = shifts.getFirst().getStartsAt(),
         last = shifts.stream().map(ShiftEntity::getEndsAt).max(Instant::compareTo).orElseThrow();
@@ -267,7 +267,7 @@ public class StaffingService {
     require(
         !data.registrations().existsByShiftJobEventIdAndStatus(event, "CONFIRMED"),
         "CONFLICT",
-        "Remove confirmed assignments before changing event timing or staffing structure.");
+        "Remove confirmed assignments before changing event timing.");
   }
 
   @Transactional
@@ -321,7 +321,7 @@ public class StaffingService {
       if (!event.getEventDate().equals(date) || !event.getTimezone().equals(input.timezone())) {
         noAssignments(event.getId());
         require(
-            data.shifts().countByJobEventId(event.getId()) == 0,
+            data.shifts().countByJobEventIdAndRemovedFalse(event.getId()) == 0,
             "CONFLICT",
             "Event date and timezone are fixed after shifts are added. Create a new event to"
                 + " reschedule.");
@@ -364,9 +364,9 @@ public class StaffingService {
           !data.events().existsBySeriesIdAndEventDate(series.getId(), day),
           "CONFLICT",
           "This series already includes " + day + ".");
-    var jobs = data.jobs().findByEventIdOrderById(sourceId);
+    var jobs = data.jobs().findByEventIdAndRemovedFalseOrderById(sourceId);
     var shifts =
-        data.shifts().findByJobEventIdOrderByStartsAtAscIdAsc(sourceId).stream()
+        data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(sourceId).stream()
             .collect(Collectors.groupingBy(ShiftEntity::getJobId));
     var created = new ArrayList<EventData>();
     for (var day : requested) {
@@ -422,28 +422,83 @@ public class StaffingService {
     return wall.toInstant(offsets.getFirst());
   }
 
+  // The event lock serializes all schedule changes and signups. Refresh rows looked up
+  // before acquiring it so concurrent removals or edits cannot be overwritten.
+  private JobEntity activeJob(UUID id) {
+    return data.jobs()
+        .lockById(id)
+        .filter(job -> !job.isRemoved())
+        .orElseThrow(StaffingService::unavailable);
+  }
+
+  private ShiftEntity activeShift(UUID id) {
+    return data.shifts()
+        .lockById(id)
+        .filter(shift -> !shift.isRemoved())
+        .orElseThrow(StaffingService::unavailable);
+  }
+
+  private void requireUnbookedJob(UUID jobId) {
+    require(
+        !data.registrations().existsByShiftJobIdAndStatus(jobId, "CONFIRMED"),
+        "CONFLICT",
+        "Remove confirmed registrations before changing this job.");
+  }
+
+  @Transactional
+  public boolean deleteShift(Actor actor, UUID id, int revision) {
+    editable(actor, shiftRow(id).getJob().getEventId());
+    var shift = activeShift(id);
+    require(shift.getRevision() == revision, "CONFLICT", "Shift changed. Reload before deleting.");
+    require(
+        data.registrations().countByShiftIdAndStatus(id, "CONFIRMED") == 0,
+        "CONFLICT",
+        "Remove confirmed registrations before deleting this shift.");
+    shift.remove();
+    return true;
+  }
+
+  @Transactional
+  public boolean deleteJob(Actor actor, UUID id, int revision, List<ShiftRevision> shifts) {
+    editable(actor, jobRow(id).getEventId());
+    var job = activeJob(id);
+    var current = data.shifts().findByJobIdAndRemovedFalseOrderByStartsAtAscIdAsc(id);
+    var expected = Set.copyOf(shifts);
+    require(
+        job.getRevision() == revision
+            && current.size() == shifts.size()
+            && current.stream()
+                .allMatch(s -> expected.contains(new ShiftRevision(s.getId(), s.getRevision()))),
+        "CONFLICT",
+        "Job or shifts changed. Reload before deleting.");
+    requireUnbookedJob(id);
+    current.forEach(ShiftEntity::remove);
+    job.remove();
+    return true;
+  }
+
   @Transactional
   public JobData saveJob(Actor actor, JobInput input) {
     editable(actor, input.eventId());
-    noAssignments(input.eventId());
     String name = text(input.name(), 120, true),
         description = text(input.description(), 1000, false),
         eligibility = text(input.eligibility(), 1000, false);
     JobEntity job;
     if (input.id() == null) {
       require(
-          data.jobs().countByEventId(input.eventId()) < 20,
+          data.jobs().countByEventIdAndRemovedFalse(input.eventId()) < 20,
           "LIMIT_EXCEEDED",
           "Pilot events support at most 20 jobs.");
       job = new JobEntity(UUID.randomUUID());
       job.setEventId(input.eventId());
     } else {
-      job = jobRow(input.id());
+      job = activeJob(input.id());
       require(job.getEventId().equals(input.eventId()), "NOT_FOUND", "Job unavailable.");
       require(
           input.revision() != null && input.revision() == job.getRevision(),
           "CONFLICT",
           "Job changed. Copy your edits and reload before saving.");
+      requireUnbookedJob(job.getId());
       job.advanceRevision();
     }
     job.setName(name);
@@ -452,7 +507,7 @@ public class StaffingService {
     if (input.id() == null) data.jobs().persist(job);
     return reader.jobData(
         job,
-        data.shifts().findByJobIdOrderByStartsAtAscIdAsc(job.getId()),
+        data.shifts().findByJobIdAndRemovedFalseOrderByStartsAtAscIdAsc(job.getId()),
         data.counts().confirmed(input.eventId()));
   }
 
@@ -460,7 +515,7 @@ public class StaffingService {
   public ShiftData saveShift(Actor actor, ShiftInput input) {
     UUID eventId = jobRow(input.jobId()).getEventId();
     var event = editable(actor, eventId);
-    noAssignments(eventId);
+    activeJob(input.jobId());
     Instant start = Instant.parse(input.startsAt()), end = Instant.parse(input.endsAt());
     require(
         end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)),
@@ -477,18 +532,27 @@ public class StaffingService {
     ShiftEntity shift;
     if (input.id() == null) {
       require(
-          data.shifts().countByJobId(input.jobId()) < 100,
+          data.shifts().countByJobIdAndRemovedFalse(input.jobId()) < 100,
           "LIMIT_EXCEEDED",
           "Pilot jobs support at most 100 shifts.");
       shift = new ShiftEntity(UUID.randomUUID());
       shift.setJobId(input.jobId());
     } else {
-      shift = shiftRow(input.id());
+      shift = activeShift(input.id());
       require(shift.getJobId().equals(input.jobId()), "NOT_FOUND", "Shift unavailable.");
       require(
           input.revision() != null && input.revision() == shift.getRevision(),
           "CONFLICT",
           "Shift changed. Copy your edits and reload before saving.");
+      long filled = data.registrations().countByShiftIdAndStatus(shift.getId(), "CONFIRMED");
+      require(
+          input.capacity() >= filled,
+          "CONFLICT",
+          "Capacity cannot be lower than the number of confirmed volunteers.");
+      require(
+          filled == 0 || (start.equals(shift.getStartsAt()) && end.equals(shift.getEndsAt())),
+          "CONFLICT",
+          "Remove confirmed registrations before moving this shift.");
       shift.advanceRevision();
     }
     shift.setStartsAt(start);
@@ -605,6 +669,7 @@ public class StaffingService {
         "CLOSED",
         "Signup is closed for this event.");
     shift = data.shifts().lockById(shiftId).orElseThrow(StaffingService::unavailable);
+    if (shift.isRemoved()) throw unavailable();
     require(shift.getEndsAt().isAfter(Instant.now()), "CLOSED", "This shift has ended.");
     var previous =
         data.registrations()

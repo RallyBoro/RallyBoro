@@ -119,6 +119,10 @@ type Mutation {
   saveJob(input: JobInput!): Job!
   "Event managers with write access. Supply UTC instants and the current revision when editing."
   saveShift(input: ShiftInput!): Shift!
+  "Event managers with write access. Remove an unbooked shift at its current revision."
+  deleteShift(id: ID!, revision: Int!): Boolean!
+  "Event managers with write access. Remove a job and all its unbooked shifts. Supply every current shift ID and revision."
+  deleteJob(id: ID!, revision: Int!, shifts: [ShiftRevisionInput!]!): Boolean!
   "Book your own shift with write access. Generate a UUID per action and reuse it for retries."
   signup(shiftId: ID!, requestId: ID!): Registration!
   "Cancel your own active registration with write access."
@@ -162,6 +166,7 @@ input EventInput {
   visibility: Visibility!, signupOpen: Boolean!, revision: Int, latitude: Float, longitude: Float, discoverable: Boolean! = false
 }
 input JobInput { revision: Int, id: ID, eventId: ID!, name: String!, description: String!, eligibility: String! }
+input ShiftRevisionInput { id: ID!, revision: Int! }
 input ShiftInput { revision: Int, id: ID, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int! }
 
 type AccountCreated { id: ID!, recoveryKey: String! }

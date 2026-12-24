@@ -173,3 +173,7 @@
     padding-left: 0.6rem;
   }
 }
+.editor-form .editor-delete {
+  color: var(--brand);
+  margin-inline-start: auto;
+}

@@ -5,9 +5,9 @@ fragment Booked on BookedSchedule {jobName startsAt endsAt timezone}
 fragment RegistrationFields on Registration {id status reference event {id title location organizationName} booked {...Booked}}
 query Viewer {viewer {id displayName memberships {reference organizationId organizationName canManage canOrganize}}}
 query Events($organizationId:ID!,$offset:Int!,$past:Boolean!,$group:Boolean!,$seriesId:ID) {events(organizationId:$organizationId,past:$past,first:12,offset:$offset,groupSeries:$group,seriesId:$seriesId){total series{id title dates} items {...EventFields}}}
-query Event($id:ID!) {event(id:$id) {...EventFields} signupGuidance(eventId:$id) {shiftId registrationId conflict}}
+query Event($id:ID!) {seriesDates(eventId:$id){id eventDate} event(id:$id) {...EventFields} signupGuidance(eventId:$id) {shiftId registrationId conflict}}
 query Registrations($offset:Int!,$past:Boolean!) {myRegistrations(first:26,past:$past,offset:$offset) {...RegistrationFields}}
-query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id participantName reference shift{id}}}
+query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id participantName guest reference shift{id}}}
 query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt lastUsedAt revoked expired}}
 mutation AddEventDates($sourceId:ID!,$revision:Int!,$dates:[String!]!){addEventDates(sourceId:$sourceId,revision:$revision,dates:$dates){id seriesId eventDate}}
 mutation SaveEvent($input:EventInput!) {saveEvent(input:$input) {...EventFields}}
@@ -37,13 +37,13 @@ query OrganizationInvitations($organizationId:ID!,$offset:Int!) {organizationInv
 mutation CreateInvitation($organizationId:ID!,$canManage:Boolean!,$canOrganize:Boolean!,$eventId:ID) {createInvitation(organizationId:$organizationId,canManage:$canManage,canOrganize:$canOrganize,eventId:$eventId){token invitation{...InvitationFields}}}
 mutation AcceptInvitation($token:String!) {acceptInvitation(token:$token){id name}}
 mutation RevokeInvitation($organizationId:ID!,$id:ID!) {revokeInvitation(organizationId:$organizationId,id:$id)}
-query OrganizationMembers($organizationId:ID!,$offset:Int!) {members(organizationId:$organizationId,first:25,offset:$offset){id displayName reference directOrganizer eventGrantCount canManage canOrganize}}
+query OrganizationMembers($organizationId:ID!,$offset:Int!) {members(organizationId:$organizationId,first:25,offset:$offset){id displayName reference owner directOrganizer eventGrantCount canManage canOrganize}}
 mutation SetPermissions($organizationId:ID!,$userId:ID!,$canManage:Boolean!,$canOrganize:Boolean!) {setMembershipPermissions(organizationId:$organizationId,userId:$userId,canManage:$canManage,canOrganize:$canOrganize)}
 mutation RemoveMember($organizationId:ID!,$userId:ID!) {removeMember(organizationId:$organizationId,userId:$userId)}
-query EventManagers($eventId:ID!,$offset:Int!) {eventManagers(eventId:$eventId,first:25,offset:$offset){id displayName reference}}
+query EventManagers($eventId:ID!,$offset:Int!) {eventManagers(eventId:$eventId,first:25,offset:$offset){id displayName reference owner}}
 mutation SetEventManager($eventId:ID!,$userId:ID!,$enabled:Boolean!) {setEventManager(eventId:$eventId,userId:$userId,enabled:$enabled)}
 query OrganizationAudit($organizationId:ID!,$offset:Int!) {organizationAudit(organizationId:$organizationId,first:25,offset:$offset){id actorName action targetId createdAt}}
-query OrganizationEvents($organizationId:ID!,$offset:Int!) {events(organizationId:$organizationId,first:25,offset:$offset){total items{id title eventDate}}}
+query OrganizationEvents($organizationId:ID!,$offset:Int!) {events:eventAccessOverview(organizationId:$organizationId,first:25,offset:$offset){total allEvents items{id title eventDate managers}}}
 
 mutation RotateRecoveryKey($currentPassword:String!) {rotateRecoveryKey(currentPassword:$currentPassword)}
 
@@ -68,7 +68,7 @@ mutation BeginGuestParticipation($token:String!,$displayName:String!,$returnKey:
 mutation RequestGuestCode($email:String!,$invitation:String) {requestGuestCode(email:$email,invitation:$invitation)}
 mutation GuestChoices($email:String!,$verificationCode:String!) {guestChoices(email:$email,verificationCode:$verificationCode){title eventDate displayName reference ticket}}
 mutation ResumeGuest($ticket:String!,$returnKey:String!) {resumeGuest(ticket:$ticket,returnKey:$returnKey)}
-query GuestPortal($returnKey:String!,$offset:Int!) {guestPortal(returnKey:$returnKey,first:25,offset:$offset){emailVerified displayName reference event{id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} registrations{id status booked{...Booked}} signupGuidance{shiftId registrationId conflict}}}
+query GuestPortal($returnKey:String!,$eventId:ID) {guestPortal(returnKey:$returnKey,eventId:$eventId){dates{id eventDate} emailVerified displayName reference event{id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} signupGuidance{shiftId registrationId conflict}}}
 mutation GuestSignup($returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignup(returnKey:$returnKey,shiftId:$shiftId,requestId:$requestId){id status}}
 mutation GuestCancel($returnKey:String!,$id:ID!) {guestCancel(returnKey:$returnKey,id:$id){id status}}
 query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInvitationFields}}
@@ -77,7 +77,13 @@ mutation CreateEventShareLink($eventId:ID!,$allowGuests:Boolean!,$expiresInDays:
 query NextRegistration {myRegistrations(first:1,past:false) {...RegistrationFields}}
 
 query PersonalCalendar($id:ID){personalCalendar(registrationId:$id)}
-query GuestCalendar($key:String!,$id:ID!){guestCalendar(returnKey:$key,registrationId:$id)}
+query GuestEventCalendar($key:String!,$eventId:ID!){guestEventCalendar(returnKey:$key,eventId:$eventId)}
+query GuestCalendar($key:String!,$id:ID){guestCalendar(returnKey:$key,registrationId:$id)}
 query CalendarStatus { calendarSubscriptionId }
 mutation SubscribeCalendar($id:ID){subscribeCalendar(replaceId:$id)}
 mutation RevokeCalendar($id:ID!){revokeCalendar(id:$id)}
+
+query ContactProfile {contactProfile{revision contact{phone email} sharing{organizationId organizationName phone email}}}
+mutation SaveContact($revision:Int!,$phone:String,$email:String,$sharePhone:[ID!]!,$shareEmail:[ID!]!){saveContact(revision:$revision,phone:$phone,email:$email,sharePhone:$sharePhone,shareEmail:$shareEmail)}
+query MemberContact($organizationId:ID!,$userId:ID!){contact:memberContact(organizationId:$organizationId,userId:$userId){phone email}}
+query AssignmentContact($registrationId:ID!){contact:assignmentContact(registrationId:$registrationId){phone email}}

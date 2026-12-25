@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { SharedContact } from "./Contacts";
 import { client, message } from "../api";
 import {
   Alert,
@@ -79,6 +81,10 @@ function PermissionFields({
 export function Organization() {
   const { organization, viewer, reload } = useSession();
   const org = organization.organizationId;
+  const tabs = ["Members & invitations", "Event access", "Access history"];
+  const [tab, setTab] = useState(tabs[0]);
+  const [scope, setScope] = useState("volunteer");
+  const showEvents = tab === tabs[1] || (tab === tabs[0] && scope === "event");
   const [memberOffset, setMemberOffset] = useState(0),
     [inviteOffset, setInviteOffset] = useState(0),
     [auditOffset, setAuditOffset] = useState(0),
@@ -103,11 +109,13 @@ export function Organization() {
   );
   const events = useLoad(
     () =>
-      client.request(G.OrganizationEventsDocument, {
-        organizationId: org,
-        offset: eventOffset,
-      }),
-    [org, eventOffset],
+      showEvents
+        ? client.request(G.OrganizationEventsDocument, {
+            organizationId: org,
+            offset: eventOffset,
+          })
+        : Promise.resolve(null),
+    [org, eventOffset, showEvents],
   );
   const selected = events.data?.events.items.find(
     (event) => event.id === eventId,
@@ -116,32 +124,34 @@ export function Organization() {
     selected && `${selected.title} · ${dateLabel(selected.eventDate)}`;
   const audit = useLoad(
     () =>
-      client.request(G.OrganizationAuditDocument, {
-        organizationId: org,
-        offset: auditOffset,
-      }),
-    [org, auditOffset],
+      tab === tabs[2]
+        ? client.request(G.OrganizationAuditDocument, {
+            organizationId: org,
+            offset: auditOffset,
+          })
+        : Promise.resolve(null),
+    [org, auditOffset, tab],
   );
   const managers = useLoad(
     () =>
-      eventId
+      tab === tabs[1] && eventId
         ? client.request(G.EventManagersDocument, {
             eventId,
             offset: managerOffset,
           })
         : Promise.resolve(null),
-    [org, eventId, managerOffset],
+    [org, eventId, managerOffset, tab],
   );
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [link, setLink] = useState("");
-  const [busy, setBusy] = useState(false),
-    [scope, setScope] = useState("volunteer");
+  const [busy, setBusy] = useState(false);
   function refresh() {
     members.refresh();
     invitations.refresh();
     audit.refresh();
     managers.refresh();
+    events.refresh();
   }
   async function run(action: () => Promise<unknown>, success: string) {
     setBusy(true);
@@ -199,308 +209,441 @@ export function Organization() {
           <p className="muted">{organization.organizationName}</p>
         </div>
       </div>
+      <div
+        className="tabs org-tabs"
+        role="group"
+        aria-label="Organization sections"
+      >
+        {tabs.map((name) => (
+          <button
+            key={name}
+            disabled={busy}
+            aria-pressed={tab === name}
+            onClick={() => {
+              if (name === tab) return;
+              setTab(name);
+              setNotice("");
+              setError("");
+              setEventId("");
+              setEventOffset(0);
+              setManagerOffset(0);
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       {error && <Alert>{error}</Alert>}
       {notice && (
         <p className="success" role="status">
           {notice}
         </p>
       )}
-      {link && (
-        <section className="panel">
-          <h2>Share invitation</h2>
-          <p>
-            This single-use link expires in seven days. Share it only with the
-            intended recipient. It is shown once.
-          </p>
-          <textarea
-            aria-label="Invitation link"
-            value={link}
-            readOnly
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          <CopyButton value={link} label="Copy invitation link" />
-          <button onClick={() => setLink("")}>Dismiss invitation link</button>
-        </section>
-      )}
-      <form className="panel" onSubmit={invite}>
-        <h2>Invite to this organization</h2>
-        <label>
-          Invitation permissions
-          <select value={scope} onChange={(e) => setScope(e.target.value)}>
-            <option value="volunteer">Participate as a volunteer</option>
-            <option value="organize">Create and manage all events</option>
-            <option value="event">Manage one event</option>
-            <option value="manage">
-              Manage organization, members, and events
-            </option>
-          </select>
-        </label>
-        {scope === "event" && (
-          <p className="small muted">
-            {selected
-              ? `Manage ${eventLabel}`
-              : "Choose the event in Event access below before creating this invitation."}
-          </p>
-        )}
-        <button
-          className="primary"
-          disabled={busy || (scope === "event" && !selected)}
-        >
-          Create invitation
-        </button>
-      </form>
-      <section className="panel">
-        <h2>Members</h2>
-        {members.loading ? (
-          <Loader />
-        ) : members.error ? (
-          <LoadError error={members.error} retry={members.refresh} />
-        ) : (
-          members.data?.members.map((person) => (
-            <form
-              className="member-row"
-              key={person.id + person.canManage + person.directOrganizer}
-              onSubmit={(e) => permissions(e, person.id)}
-            >
-              <h3>
-                {person.displayName}
-                {person.id === viewer.id ? " (you)" : ""}
-              </h3>
-              <small>Member reference · {person.reference}</small>
-              <p className="member-role">
-                {person.canManage
-                  ? "Organization manager"
-                  : person.canOrganize
-                    ? "Event organizer"
-                    : "Volunteer"}
-                {person.eventGrantCount
-                  ? " · " + person.eventGrantCount + " individual event grants"
-                  : ""}
-              </p>
-              <details className="permission-editor">
-                <summary>Edit permissions</summary>
-                <PermissionFields person={person} />
-                <div className="action-row">
-                  <button disabled={busy} className="primary">
-                    Save permissions
-                  </button>
-                </div>
-              </details>
-              <div className="member-remove">
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Remove " +
-                          person.displayName +
-                          " (" +
-                          person.reference +
-                          ")" +
-                          " from this organization? Separately accepted event invitations and existing registrations remain.",
-                      )
-                    )
-                      void run(async () => {
-                        await client.request(G.RemoveMemberDocument, {
-                          organizationId: org,
-                          userId: person.id,
-                        });
-                        if (person.id === viewer.id) reload();
-                      }, "Member removed.");
-                  }}
+      {tab === tabs[0] && (
+        <>
+          <section className="panel">
+            <h2>Members</h2>
+            <p className="small muted">
+              Select a name to see contact details shared with this
+              organization.
+            </p>
+            {members.loading ? (
+              <Loader />
+            ) : members.error ? (
+              <LoadError error={members.error} retry={members.refresh} />
+            ) : (
+              members.data?.members.map((person) => (
+                <form
+                  className="member-row"
+                  key={person.id + person.canManage + person.directOrganizer}
+                  onSubmit={(e) => permissions(e, person.id)}
                 >
-                  Remove member
+                  <SharedContact
+                    heading
+                    name={
+                      person.displayName +
+                      (person.id === viewer.id ? " (you)" : "")
+                    }
+                    target={{ organizationId: org, userId: person.id }}
+                  />
+                  <small>Member reference · {person.reference}</small>
+                  <p className="member-role">
+                    {person.owner
+                      ? "Organization owner"
+                      : person.canManage
+                        ? "Organization manager"
+                        : person.canOrganize
+                          ? "Event organizer"
+                          : "Volunteer"}
+                    {person.eventGrantCount
+                      ? " · " +
+                        person.eventGrantCount +
+                        " individual event grants"
+                      : ""}
+                  </p>
+                  <details className="permission-editor">
+                    <summary>Edit permissions</summary>
+                    <PermissionFields person={person} />
+                    <div className="action-row">
+                      <button disabled={busy} className="primary">
+                        Save permissions
+                      </button>
+                    </div>
+                  </details>
+                  <div className="member-remove">
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Remove " +
+                              person.displayName +
+                              " (" +
+                              person.reference +
+                              ")" +
+                              " from this organization? Separately accepted event invitations and existing registrations remain.",
+                          )
+                        )
+                          void run(async () => {
+                            await client.request(G.RemoveMemberDocument, {
+                              organizationId: org,
+                              userId: person.id,
+                            });
+                            if (person.id === viewer.id) reload();
+                          }, "Member removed.");
+                      }}
+                    >
+                      Remove member
+                    </button>
+                  </div>
+                </form>
+              ))
+            )}
+            <Pager
+              offset={memberOffset}
+              count={members.data?.members.length ?? 0}
+              onChange={setMemberOffset}
+              label="members"
+            />
+          </section>
+          <section className="panel">
+            <h2>Invitations</h2>
+            {link && (
+              <section className="info">
+                <h2>Share invitation</h2>
+                <p>
+                  This single-use link expires in seven days. Share it only with
+                  the intended recipient. It is shown once.
+                </p>
+                <textarea
+                  aria-label="Invitation link"
+                  value={link}
+                  readOnly
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <CopyButton value={link} label="Copy invitation link" />
+                <button onClick={() => setLink("")}>
+                  Dismiss invitation link
                 </button>
-              </div>
-            </form>
-          ))
-        )}
-        <Pager
-          offset={memberOffset}
-          count={members.data?.members.length ?? 0}
-          onChange={setMemberOffset}
-          label="members"
-        />
-      </section>
-      <section className="panel">
-        <h2>Event access</h2>
-        {events.error && <Alert>{events.error}</Alert>}
-        <label>
-          Event
-          <select
-            value={eventId}
-            onChange={(e) => {
-              setEventId(e.target.value);
-              setManagerOffset(0);
-            }}
-          >
-            <option value="">Choose an event</option>
-            {events.data?.events.items.map((event) => (
-              <option key={event.id} value={event.id}>
-                {event.title} · {dateLabel(event.eventDate)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Pager
-          offset={eventOffset}
-          count={events.data?.events.items.length ?? 0}
-          onChange={(next) => {
-            setEventId("");
-            setManagerOffset(0);
-            setEventOffset(next);
-          }}
-          label="events"
-        />
-        {selected && (
-          <>
-            <h3>{eventLabel}</h3>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const data = new FormData(e.currentTarget);
-                void run(
-                  () =>
-                    client.request(G.SetEventManagerDocument, {
-                      eventId: selected.id,
-                      userId: String(data.get("user")),
-                      enabled: true,
-                    }),
-                  "Event access granted.",
-                );
-              }}
-            >
+              </section>
+            )}
+            <form className="invitation-form" onSubmit={invite}>
+              <h3>Invite to this organization</h3>
+              <p>
+                Each link adds one member with the permissions you choose. To
+                invite volunteers to an event without adding members, open the
+                event and choose <strong>Invite volunteers</strong>.
+              </p>
               <label>
-                Member to organize this event
-                <select name="user" required>
-                  <option value="">Choose a member</option>
-                  {members.data?.members.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.displayName} · {p.reference}
-                    </option>
-                  ))}
+                Invitation permissions
+                <select
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value)}
+                >
+                  <option value="volunteer">Participate as a volunteer</option>
+                  <option value="organize">Create and manage all events</option>
+                  <option value="event">Manage one event</option>
+                  <option value="manage">
+                    Manage organization, members, and events
+                  </option>
                 </select>
               </label>
-              <p className="small muted">
-                The member picker uses the current Members page. This grant
-                applies only to the selected event.
-              </p>
-              <button disabled={busy}>Grant event access</button>
+              {scope === "event" && (
+                <>
+                  {events.error && <Alert>{events.error}</Alert>}
+                  <label>
+                    Event
+                    <select
+                      value={eventId}
+                      onChange={(e) => {
+                        setEventId(e.target.value);
+                        setManagerOffset(0);
+                      }}
+                    >
+                      <option value="">Choose an event</option>
+                      {events.data?.events.items.map((event) => (
+                        <option key={event.id} value={event.id}>
+                          {event.title} · {dateLabel(event.eventDate)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Pager
+                    offset={eventOffset}
+                    count={events.data?.events.items.length ?? 0}
+                    onChange={(next) => {
+                      setEventId("");
+                      setManagerOffset(0);
+                      setEventOffset(next);
+                    }}
+                    label="events"
+                  />
+                </>
+              )}
+              <button
+                className="primary"
+                disabled={busy || (scope === "event" && !selected)}
+              >
+                Create invitation
+              </button>
             </form>
-            {managers.loading ? (
+            {invitations.data?.organizationInvitations.length === 0 && (
+              <p className="muted">No invitations yet.</p>
+            )}
+            {invitations.loading ? (
               <Loader />
-            ) : managers.error ? (
-              <LoadError error={managers.error} retry={managers.refresh} />
+            ) : invitations.error ? (
+              <LoadError
+                error={invitations.error}
+                retry={invitations.refresh}
+              />
             ) : (
-              managers.data?.eventManagers.map((p) => (
-                <div className="shift-row" key={p.id}>
-                  <strong>{p.displayName}</strong> · {p.reference}
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      void run(
-                        () =>
-                          client.request(G.SetEventManagerDocument, {
-                            eventId: selected.id,
-                            userId: p.id,
-                            enabled: false,
-                          }),
-                        "Event grant removed.",
-                      )
-                    }
-                  >
-                    Remove event grant
-                  </button>
+              invitations.data?.organizationInvitations.map((invitation) => (
+                <div className="shift-row invitation-row" key={invitation.id}>
+                  <div>
+                    <strong>
+                      {invitation.canManage
+                        ? "Organization management"
+                        : invitation.canOrganize
+                          ? "All events"
+                          : invitation.eventId
+                            ? "One event"
+                            : "Volunteer"}
+                    </strong>
+                    <span className="small muted">
+                      {invitation.status} · Expires{" "}
+                      {new Date(invitation.expiresAt).toLocaleString()}
+                    </span>
+                  </div>
+                  {invitation.status === "AVAILABLE" && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          () =>
+                            client.request(G.RevokeInvitationDocument, {
+                              organizationId: org,
+                              id: invitation.id,
+                            }),
+                          "Invitation revoked.",
+                        )
+                      }
+                    >
+                      Revoke invitation
+                    </button>
+                  )}
                 </div>
               ))
             )}
-            <p className="small muted">
-              Organization managers and all-event organizers retain their
-              organization-wide access.
-            </p>
             <Pager
-              offset={managerOffset}
-              count={managers.data?.eventManagers.length ?? 0}
-              onChange={setManagerOffset}
-              label="event grants"
+              offset={inviteOffset}
+              count={invitations.data?.organizationInvitations.length ?? 0}
+              onChange={setInviteOffset}
+              label="invitations"
             />
-          </>
-        )}
-      </section>
-      <section className="panel">
-        <h2>Invitations</h2>
-        {invitations.loading ? (
-          <Loader />
-        ) : invitations.error ? (
-          <LoadError error={invitations.error} retry={invitations.refresh} />
-        ) : (
-          invitations.data?.organizationInvitations.map((invitation) => (
-            <div className="shift-row" key={invitation.id}>
-              <div>
-                <strong>
-                  {invitation.canManage
-                    ? "Organization management"
-                    : invitation.canOrganize
-                      ? "All events"
-                      : invitation.eventId
-                        ? "One event"
-                        : "Volunteer"}
-                </strong>
-                <span>
-                  {invitation.status} · Expires{" "}
-                  {new Date(invitation.expiresAt).toLocaleString()}
-                </span>
-              </div>
-              <button
-                disabled={busy || invitation.status !== "AVAILABLE"}
-                onClick={() =>
-                  void run(
-                    () =>
-                      client.request(G.RevokeInvitationDocument, {
-                        organizationId: org,
-                        id: invitation.id,
-                      }),
-                    "Invitation revoked.",
-                  )
-                }
-              >
-                Revoke invitation
-              </button>
-            </div>
-          ))
-        )}
-        <Pager
-          offset={inviteOffset}
-          count={invitations.data?.organizationInvitations.length ?? 0}
-          onChange={setInviteOffset}
-          label="invitations"
-        />
-      </section>
-      <section className="panel">
-        <h2>Access history</h2>
-        {audit.loading ? (
-          <Loader />
-        ) : audit.error ? (
-          <LoadError error={audit.error} retry={audit.refresh} />
-        ) : (
-          audit.data?.organizationAudit.map((entry) => (
-            <div className="member-row" key={entry.id}>
-              <strong>{entry.action.toLowerCase().replaceAll("_", " ")}</strong>
-              <p className="small muted">
-                {entry.actorName} · {new Date(entry.createdAt).toLocaleString()}
+          </section>
+        </>
+      )}
+      {tab === tabs[1] && (
+        <section className="panel">
+          <h2>Event access</h2>
+          {events.error && <Alert>{events.error}</Alert>}
+          {events.loading && <Loader />}
+          {events.data && (
+            <>
+              <p>
+                <strong>All events</strong> ·{" "}
+                {events.data.events.allEvents.join(", ")}
               </p>
-            </div>
-          ))
-        )}
-        <Pager
-          offset={auditOffset}
-          count={audit.data?.organizationAudit.length ?? 0}
-          onChange={setAuditOffset}
-          label="history"
-        />
-      </section>
+              {!events.data.events.items.length && <p>No events yet.</p>}
+              {events.data.events.items.map((event) => (
+                <div key={event.id} className="shift-row access-row">
+                  <div>
+                    <Link to={"/events/" + event.id}>{event.title}</Link>
+                    <span className="small muted">
+                      {dateLabel(event.eventDate)}
+                    </span>
+                    <span>
+                      {event.managers.length
+                        ? "Individual grants · " + event.managers.join(", ")
+                        : "No individual grants"}
+                    </span>
+                  </div>
+                  <button
+                    aria-expanded={eventId === event.id}
+                    onClick={() => {
+                      setEventId(eventId === event.id ? "" : event.id);
+                      setManagerOffset(0);
+                    }}
+                  >
+                    {eventId === event.id ? "Close" : "Manage access"}
+                  </button>
+                  {eventId === event.id && (
+                    <div className="grant-editor">
+                      {selected && (
+                        <>
+                          <h3>{eventLabel}</h3>
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const data = new FormData(e.currentTarget);
+                              void run(
+                                () =>
+                                  client.request(G.SetEventManagerDocument, {
+                                    eventId: selected.id,
+                                    userId: String(data.get("user")),
+                                    enabled: true,
+                                  }),
+                                "Event access granted.",
+                              );
+                            }}
+                          >
+                            <label>
+                              Member to organize this event
+                              <select name="user" required>
+                                <option value="">Choose a member</option>
+                                {members.data?.members
+                                  .filter((p) => !p.owner)
+                                  .map((p) => (
+                                    <option value={p.id} key={p.id}>
+                                      {p.displayName} · {p.reference}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                            <p className="small muted">
+                              This grant applies only to this event. The
+                              organization owner already has access.
+                            </p>
+                            <button disabled={busy}>Grant event access</button>
+                          </form>
+                          {members.error && (
+                            <LoadError
+                              error={members.error}
+                              retry={members.refresh}
+                            />
+                          )}
+                          <Pager
+                            offset={memberOffset}
+                            count={members.data?.members.length ?? 0}
+                            onChange={setMemberOffset}
+                            label="members"
+                          />
+                          {managers.loading ? (
+                            <Loader />
+                          ) : managers.error ? (
+                            <LoadError
+                              error={managers.error}
+                              retry={managers.refresh}
+                            />
+                          ) : (
+                            managers.data?.eventManagers.map((p) => (
+                              <div className="shift-row" key={p.id}>
+                                <strong>{p.displayName}</strong> · {p.reference}
+                                {!p.owner && (
+                                  <button
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void run(
+                                        () =>
+                                          client.request(
+                                            G.SetEventManagerDocument,
+                                            {
+                                              eventId: selected.id,
+                                              userId: p.id,
+                                              enabled: false,
+                                            },
+                                          ),
+                                        "Event grant removed.",
+                                      )
+                                    }
+                                  >
+                                    Remove event grant
+                                  </button>
+                                )}
+                              </div>
+                            ))
+                          )}
+                          <p className="small muted">
+                            Organization managers and all-event organizers
+                            retain their organization-wide access.
+                          </p>
+                          <Pager
+                            offset={managerOffset}
+                            count={managers.data?.eventManagers.length ?? 0}
+                            onChange={setManagerOffset}
+                            label="event grants"
+                          />
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
+          <Pager
+            offset={eventOffset}
+            count={events.data?.events.items.length ?? 0}
+            onChange={(next) => {
+              setEventId("");
+              setManagerOffset(0);
+              setEventOffset(next);
+            }}
+            label="events"
+          />
+        </section>
+      )}
+      {tab === tabs[2] && (
+        <section className="panel">
+          <h2>Access history</h2>
+          {audit.loading ? (
+            <Loader />
+          ) : audit.error ? (
+            <LoadError error={audit.error} retry={audit.refresh} />
+          ) : (
+            audit.data?.organizationAudit.map((entry) => (
+              <div className="member-row" key={entry.id}>
+                <strong>
+                  {entry.action.toLowerCase().replaceAll("_", " ")}
+                </strong>
+                <p className="small muted">
+                  {entry.actorName} ·{" "}
+                  {new Date(entry.createdAt).toLocaleString()}
+                </p>
+              </div>
+            ))
+          )}
+          <Pager
+            offset={auditOffset}
+            count={audit.data?.organizationAudit.length ?? 0}
+            onChange={setAuditOffset}
+            label="history"
+          />
+        </section>
+      )}
     </>
   );
 }

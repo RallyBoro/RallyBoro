@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import java.net.URI;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
@@ -14,9 +13,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
-import javax.crypto.Cipher;
 import javax.crypto.Mac;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -32,7 +29,7 @@ import org.rallyboro.staffing.DomainException;
 @ConditionalOnProperty("spring.mail.host")
 public class AccountMail {
   private final ApplicationEventPublisher events;
-  private final SecretKeySpec key;
+  private final ContactCipher key;
   private final String origin;
   private final SecretKeySpec guestIndex;
   private final SecureRandom random = new SecureRandom();
@@ -64,9 +61,9 @@ public class AccountMail {
     byte[] bytes = Base64.getDecoder().decode(encoded);
     if (bytes.length != 32)
       throw new IllegalArgumentException("Email encryption requires a 32-byte key.");
-    key = new SecretKeySpec(deriveKey(bytes, "RallyBoro account email v1"), "AES");
+    key = new ContactCipher(bytes, "RallyBoro account email v1");
     guestIndex =
-        new SecretKeySpec(deriveKey(bytes, "RallyBoro guest email index v1"), "HmacSHA256");
+        new SecretKeySpec(ContactCipher.deriveKey(bytes, "RallyBoro guest email index v1"), "HmacSHA256");
     URI uri = URI.create(origin);
     if (uri.getHost() == null
         || uri.getUserInfo() != null
@@ -80,18 +77,16 @@ public class AccountMail {
     this.origin = origin;
   }
 
-  private static byte[] deriveKey(byte[] master, String label) {
-    try {
-      Mac mac = Mac.getInstance("HmacSHA256");
-      mac.init(new SecretKeySpec(master, "HmacSHA256"));
-      return mac.doFinal(label.getBytes(StandardCharsets.UTF_8));
-    } catch (GeneralSecurityException ex) {
-      throw new IllegalStateException(ex);
-    }
-  }
-
   public void sendGuestCode(String input, String invitation) {
     sendCode(guestPurpose(invitation), input);
+  }
+
+  public void sendGuestLink(String input, String returnKey) {
+    events.publishEvent(new Delivery(address(input), "Your private RallyBoro guest link",
+        "Use this private link to manage your guest shifts for up to 24 hours. "
+            + "Anyone with this link can manage your bookings. Do not forward it.\n\n"
+            + origin + "/guest#key=" + returnKey
+            + "\n\nAfter it expires, verify your email again at " + origin + "/guest."));
   }
 
   private static String guestPurpose(String invitation) {
@@ -166,35 +161,11 @@ public class AccountMail {
   void verify(CredentialEntity credential, String purpose, String input, String code) {
     String email = address(input);
     consumeCode(purpose, email, code);
-    byte[] nonce = new byte[12];
-    random.nextBytes(nonce);
-    byte[] ciphertext =
-        crypt(
-            Cipher.ENCRYPT_MODE, credential.getId(), nonce, email.getBytes(StandardCharsets.UTF_8));
-    credential.setVerifiedEmail(
-        ByteBuffer.allocate(nonce.length + ciphertext.length).put(nonce).put(ciphertext).array());
+    credential.setVerifiedEmail(key.encrypt(credential.getId(), email));
   }
 
   String email(CredentialEntity credential) {
-    if (credential.getVerifiedEmail() == null) return null;
-    ByteBuffer buffer = ByteBuffer.wrap(credential.getVerifiedEmail());
-    byte[] nonce = new byte[12];
-    buffer.get(nonce);
-    byte[] ciphertext = new byte[buffer.remaining()];
-    buffer.get(ciphertext);
-    return new String(
-        crypt(Cipher.DECRYPT_MODE, credential.getId(), nonce, ciphertext), StandardCharsets.UTF_8);
-  }
-
-  private byte[] crypt(int mode, UUID id, byte[] nonce, byte[] input) {
-    try {
-      Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-      cipher.init(mode, key, new GCMParameterSpec(128, nonce));
-      cipher.updateAAD(id.toString().getBytes(StandardCharsets.UTF_8));
-      return cipher.doFinal(input);
-    } catch (GeneralSecurityException e) {
-      throw new IllegalStateException("Cannot process recovery email.", e);
-    }
+    return key.decrypt(credential.getId(), credential.getVerifiedEmail());
   }
 
   // Compare after acquiring the credential lock so any intervening credential change wins.

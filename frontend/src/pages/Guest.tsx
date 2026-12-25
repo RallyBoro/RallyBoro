@@ -1,4 +1,5 @@
-import { CalendarDownload } from "./Calendar";
+import { SeriesLinks } from "./EventActions";
+import { CalendarDownload, ShiftCalendar } from "./Calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -14,7 +15,6 @@ import { VolunteerSchedule, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
 import {
   Alert,
-  BookingTime,
   CopyButton,
   dateLabel,
   Loader,
@@ -178,7 +178,7 @@ function Invitation({
           <>
             <p>
               Keep this link private. Anyone holding it can manage your
-              registrations for this event.
+              registrations for this event and any included series dates.
             </p>
             <label>
               Private return link
@@ -221,7 +221,13 @@ function Invitation({
         ) : (
           <>
             {emailEnabled && !email ? (
-              <EmailRequest guestInvitation={token} onSent={setEmail} />
+              <>
+                <p>
+                  Verify your email to join. We’ll send a private link to manage
+                  your shifts for 24 hours.
+                </p>
+                <EmailRequest guestInvitation={token} onSent={setEmail} />
+              </>
             ) : (
               <form onSubmit={prepare}>
                 {emailEnabled && <EmailCode email={email} />}
@@ -385,10 +391,12 @@ export function GuestAccess({ emailEnabled }: { emailEnabled: boolean }) {
 
   // A different private link must never reuse the previous guest’s data or pending requests.
   const key = fragment ?? stored;
+  const eventId = new URLSearchParams(location.search).get("date");
   return (
     <GuestPortal
       emailEnabled={emailEnabled}
-      key={key}
+      key={key + ":" + eventId}
+      eventId={eventId}
       returnKey={key}
       changeKey={changeKey}
     />
@@ -396,16 +404,17 @@ export function GuestAccess({ emailEnabled }: { emailEnabled: boolean }) {
 }
 
 function GuestPortal({
+  eventId,
   emailEnabled,
   returnKey,
   changeKey,
 }: {
   emailEnabled: boolean;
+  eventId: string | null;
   returnKey: string;
   changeKey: (key: string) => void;
 }) {
   const now = useNow();
-  const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
@@ -415,10 +424,11 @@ function GuestPortal({
   const load = useLoad(
     () =>
       returnKey
-        ? client.request(G.GuestPortalDocument, { returnKey, offset })
+        ? client.request(G.GuestPortalDocument, { returnKey, eventId })
         : Promise.resolve(null),
-    [returnKey, offset],
+    [returnKey, eventId],
     true,
+    !!returnKey && !busy,
   );
   const portal = load.data?.guestPortal;
   useEffect(() => {
@@ -514,15 +524,17 @@ function GuestPortal({
     }
   }
 
-  const forget = returnKey && (
-    <button onClick={() => changeKey("")}>Forget guest access</button>
+  const clearLink = returnKey && (
+    <button onClick={() => changeKey("")}>
+      Clear guest link from this tab
+    </button>
   );
   if (!returnKey || load.error)
     return (
       <>
         <div className="page-heading">
           <h1>Guest access</h1>
-          {forget}
+          {clearLink}
         </div>
         {emailEnabled && <GuestReturn onOpen={changeKey} />}
         <section className="panel">
@@ -535,6 +547,7 @@ function GuestPortal({
                   : load.error)}
             </Alert>
           )}
+          {eventId && <Link to="/guest">Return to my guest event</Link>}
           {returnKey && load.error && (
             <button onClick={refresh}>Try again</button>
           )}
@@ -561,7 +574,7 @@ function GuestPortal({
     );
   if (load.loading || !portal) return <Loader />;
   const event = portal.event;
-  // Guidance covers every shift, including bookings outside this page of history.
+  // Guidance covers every shift without paging through registration history.
   const guidance = new Map(
     portal.signupGuidance.map((item) => [item.shiftId, item]),
   );
@@ -577,10 +590,6 @@ function GuestPortal({
     .sort(
       (a, b) => Date.parse(a.shift.startsAt) - Date.parse(b.shift.startsAt),
     );
-  const history = portal.registrations.filter(
-    (r) => r.status === "CANCELLED" || !shiftOpen(r.booked, now),
-  );
-  const hasMore = portal.registrations.length === 25;
   return (
     <article className="event-schedule">
       <header className="schedule-heading">
@@ -603,9 +612,11 @@ function GuestPortal({
           </span>
         </div>
       </header>
+      {event.description && <p className="event-intro">{event.description}</p>}
+      <SeriesLinks dates={portal.dates} id={event.id} guest />
       <div className="schedule-path">
         <span className="small muted">Guest · {portal.displayName}</span>
-        {forget}
+        {clearLink}
       </div>
       <div className="schedule-links">
         <a href="#guest-shifts">
@@ -618,10 +629,28 @@ function GuestPortal({
       </div>
       <p className="small muted">
         {portal.emailVerified
-          ? "This session lasts up to 24 hours. Use Guest access and verify your email to return."
+          ? "Your private link lasts up to 24 hours. Verify your email again to return after it expires."
           : "Save your private link for another device."}{" "}
-        Choose Forget guest access on a shared device.
+        Clearing this tab leaves your bookings and saved link intact.
       </p>
+      <details className="guest-calendar">
+        <summary>Import a calendar</summary>
+        <p>
+          Download a one-time copy for Apple Calendar, Google Calendar or
+          Outlook.
+        </p>
+        <div className="action-row">
+          {event.canParticipate && (
+            <CalendarDownload guestKey={returnKey} eventId={event.id} />
+          )}
+          <CalendarDownload guestKey={returnKey} />
+        </div>
+        <p className="small muted">
+          The event schedule includes every shift on this date, marked as free
+          time. The personal file includes confirmed bookings across dates on
+          this link.
+        </p>
+      </details>
       <h2 id="guest-registrations" tabIndex={-1}>
         My registrations
       </h2>
@@ -648,7 +677,13 @@ function GuestPortal({
               </div>
             </div>
             <div className="action-row">
-              <CalendarDownload id={id} guestKey={returnKey} />
+              <ShiftCalendar
+                id={id}
+                guestKey={returnKey}
+                title={job + " — " + event.title}
+                location={event.location}
+                shift={shift}
+              />
               <button
                 disabled={!!busy || load.refreshing}
                 aria-describedby={"booking-" + id}
@@ -660,7 +695,6 @@ function GuestPortal({
           </article>
         );
       })}
-      {event.description && <p className="event-intro">{event.description}</p>}
       <div className="schedule-toolbar">
         <h2 id="guest-shifts" tabIndex={-1}>
           Shifts
@@ -684,44 +718,9 @@ function GuestPortal({
         refreshing={load.refreshing}
         feedback={feedback}
         onSignup={signup}
+        onCancel={cancel}
         guest
       />
-      {(history.length > 0 || offset > 0 || hasMore) && (
-        <section>
-          <h2>Registration history</h2>
-          {history.map((registration) => (
-            <article className="registration-card" key={registration.id}>
-              <div>
-                <span className="badge closed">
-                  {registration.status === "CONFIRMED" ? "Ended" : "Cancelled"}
-                </span>
-                <div>
-                  <BookingTime booked={registration.booked} />
-                </div>
-              </div>
-            </article>
-          ))}
-          {!history.length && (
-            <p className="muted">No past registrations on this page.</p>
-          )}
-          {!!(offset || hasMore) && (
-            <div className="pagination">
-              <button
-                disabled={!offset || !!busy || load.refreshing}
-                onClick={() => setOffset(offset - 25)}
-              >
-                Previous registrations
-              </button>
-              <button
-                disabled={!hasMore || !!busy || load.refreshing}
-                onClick={() => setOffset(offset + 25)}
-              >
-                Next registrations
-              </button>
-            </div>
-          )}
-        </section>
-      )}
     </article>
   );
 }

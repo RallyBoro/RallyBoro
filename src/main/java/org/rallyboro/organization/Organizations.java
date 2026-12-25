@@ -4,6 +4,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.rallyboro.persistence.EventEntity_;
+import org.springframework.data.jpa.domain.Specification;
+import org.rallyboro.persistence.EventEntity;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -106,6 +110,7 @@ public class Organizations {
     organization.setName(name.strip());
     data.organizations().persist(organization);
     var membership = new MembershipEntity(new MembershipId(actor.id(), organization.getId()));
+    membership.markCreator();
     membership.setCanManage(true);
     membership.setCanOrganize(true);
     data.memberships().persist(membership);
@@ -215,7 +220,7 @@ public class Organizations {
       membership.setCanManage(membership.isCanManage() || invitation.isCanManage());
       membership.setCanOrganize(membership.isCanOrganize() || invitation.isCanOrganize());
       if (existing.isEmpty()) data.memberships().persist(membership);
-      if (invitation.getEventId() != null) {
+      if (invitation.getEventId() != null && !membership.isOwner()) {
         var grant = new EventManagerId(invitation.getEventId(), actor.id());
         if (!data.managers().existsById(grant))
           data.managers().persist(new EventManagerEntity(grant));
@@ -293,10 +298,12 @@ public class Organizations {
     UUID org = eventOrganization(event);
     organization(org, true);
     manager(actor, org);
+    var member = data.memberships().findById(new MembershipId(user, org))
+        .orElseThrow(() -> new DomainException("NOT_FOUND", "Select an organization member."));
     require(
-        access.member(new Actor(user, null, false, true), org),
-        "NOT_FOUND",
-        "Select an organization member.");
+        !member.isOwner(),
+        "CONFLICT",
+        "The organization owner already manages every event.");
     var key = new EventManagerId(event, user);
     if (enabled) {
       if (!data.managers().existsById(key)) data.managers().persist(new EventManagerEntity(key));
@@ -304,6 +311,26 @@ public class Organizations {
     eventInvitations.invalidateIssuer(org, user);
     audit(actor, org, enabled ? "EVENT_MANAGER_GRANTED" : "EVENT_MANAGER_REMOVED", user);
     return true;
+  }
+
+  public record AccessRow(UUID id, String title, String eventDate, List<String> managers) {}
+
+  public record AccessOverview(List<AccessRow> items, int total, List<String> allEvents) {}
+
+  public AccessOverview overview(Actor actor, UUID org, int first, int offset) {
+    manager(actor, org);
+    Specification<EventEntity> filter = (e, q, cb) -> cb.equal(e.get(EventEntity_.organizationId), org);
+    var events = data.events().findAll(filter, page(first, offset, Sort.by("eventDate", "id")));
+    var ids = events.stream().map(EventEntity::getId).toList();
+    var names = data.managers().findByIdEventIdInOrderByUserDisplayName(ids).stream()
+        .collect(Collectors.groupingBy(g -> g.getId().getEventId(),
+            Collectors.mapping(g -> g.getUser().getDisplayName(), Collectors.toList())));
+    var rows = events.stream().map(e -> new AccessRow(e.getId(), e.getTitle(),
+        e.getEventDate().toString(), names.getOrDefault(e.getId(), List.of()))).toList();
+    var all = data.memberships()
+        .findByIdOrganizationIdAndCanManageTrueOrIdOrganizationIdAndCanOrganizeTrueOrderByUserDisplayName(org, org)
+        .stream().map(m -> m.getUser().getDisplayName()).toList();
+    return new AccessOverview(rows, Math.toIntExact(events.getTotalElements()), all);
   }
 
   public List<Member> eventManagers(Actor actor, UUID event, int first, int offset) {
@@ -325,6 +352,7 @@ public class Organizations {
               Access.reference(org, g.getId().getUserId()),
               member.isCanManage(),
               member.isCanManage() || member.isCanOrganize(),
+              member.isOwner(),
               member.isCanOrganize(),
               grants.getOrDefault(g.getId().getUserId(), 0));
         })

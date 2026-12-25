@@ -294,27 +294,6 @@ export function App() {
       <header className="masthead">
         <div className="topline">
           <Brand />
-          {organization &&
-            (viewer.memberships.length > 1 ? (
-              <select
-                className="org-picker"
-                aria-label="Organization"
-                value={organization.organizationId}
-                onChange={(e) =>
-                  navigate("/", { state: { organization: e.target.value } })
-                }
-              >
-                {viewer.memberships.map((m) => (
-                  <option key={m.organizationId} value={m.organizationId}>
-                    {m.organizationName}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="organization-name">
-                {organization.organizationName}
-              </span>
-            ))}
           <nav aria-label="Main navigation" className="main-nav">
             {organization && (
               <NavLink
@@ -337,13 +316,6 @@ export function App() {
               <span className="wide">My registrations</span>
               <span className="compact">My shifts</span>
             </NavLink>
-            {organization?.canManage && (
-              <NavLink to="/organizations">
-                <UsersRound />
-                <span className="wide">Organization</span>
-                <span className="compact">Team</span>
-              </NavLink>
-            )}
             {discoveryEnabled && (
               <NavLink to="/discover" aria-label="Browse public events">
                 <Compass />
@@ -383,12 +355,58 @@ export function App() {
               </button>
               <small>
                 On a shared device, also{" "}
-                <Link to="/guest">forget guest access</Link> if you used a
+                <Link to="/guest">clear your guest link</Link> if you used a
                 private return link.
               </small>
             </div>
           </details>
         </div>
+        {organization && (
+          <div className="organization-bar">
+            <div className="organization-switcher">
+              <UsersRound size={18} aria-hidden />
+              <span className="org-label">
+                {viewer.memberships.length > 1
+                  ? "Switch organization"
+                  : "Current organization"}
+              </span>
+              {viewer.memberships.length > 1 ? (
+                <select
+                  className="org-picker"
+                  aria-label="Organization"
+                  value={organization.organizationId}
+                  onChange={(e) =>
+                    navigate(
+                      location.pathname === "/organizations" &&
+                        viewer.memberships.find(
+                          (m) => m.organizationId === e.target.value,
+                        )?.canManage
+                        ? "/organizations"
+                        : "/",
+                      { state: { organization: e.target.value } },
+                    )
+                  }
+                >
+                  {viewer.memberships.map((m) => (
+                    <option key={m.organizationId} value={m.organizationId}>
+                      {m.organizationName}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="organization-name">
+                  {organization.organizationName}
+                </span>
+              )}
+
+              {organization.canManage && (
+                <NavLink aria-label="Organization" to="/organizations">
+                  Manage organization
+                </NavLink>
+              )}
+            </div>
+          </div>
+        )}
       </header>
       <main className="content" id="main" tabIndex={-1}>
         {logoutError && <Alert>{logoutError}</Alert>}

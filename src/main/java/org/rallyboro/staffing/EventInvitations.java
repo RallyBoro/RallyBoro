@@ -330,6 +330,11 @@ public class EventInvitations {
     return new LockedInvitation(event, invitation);
   }
 
+  boolean seriesAuthority(LockedInvitation locked) {
+    return access.organizer(new Actor(locked.invitation().getCreatedBy(), null, false, true),
+        locked.event().getOrganizationId());
+  }
+
   void requireGuestAvailable(LockedInvitation locked) {
     require(
         locked.invitation().isAllowGuests()

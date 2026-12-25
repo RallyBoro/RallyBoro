@@ -13,9 +13,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.rallyboro.persistence.EventAttendeeEntity;
+import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.EventEntity_;
 import org.rallyboro.persistence.EventSeriesEntity;
+import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
 import org.rallyboro.persistence.OffsetPage;
@@ -23,6 +26,7 @@ import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.ReceiptId;
 import org.rallyboro.persistence.RegistrationEntity;
 import org.rallyboro.persistence.ShiftEntity;
+import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SecurityConfig;
@@ -202,18 +206,17 @@ public class StaffingService {
       Actor actor, UUID eventId, int first, int offset) {
     var event = eventRow(eventId);
     access.requireEvent(actor, eventId, event.getOrganizationId());
-    return data
-        .users()
-        .findAll(
-            eventCandidates(eventId, event.getOrganizationId()),
-            page(first, offset, Sort.by("displayName", "id")))
-        .stream()
+    var users = data.users().findAll(
+        eventCandidates(eventId, event.getOrganizationId()),
+        page(first, offset, Sort.by("displayName", "id")));
+    var guests = guestParticipants(users.stream().map(UserEntity::getId).toList());
+    return users.stream()
         .map(user ->
             new AssignmentCandidate(
                 user.getId(),
                 user.getDisplayName(),
                 Access.reference(eventId, user.getId()),
-                data.guests().existsById(user.getId())))
+                guests.contains(user.getId())))
         .toList();
   }
 
@@ -221,6 +224,25 @@ public class StaffingService {
     var event = eventRow(id);
     visible(actor, event);
     return reader.eventData(actor, event);
+  }
+
+  public List<SeriesDate> seriesDates(Actor actor, UUID eventId) {
+    var source = eventRow(eventId);
+    visible(actor, source);
+    var org = source.getOrganizationId();
+    var allowed = access.member(actor, org)
+        ? visibleEvents(org, actor.personalKey() ? null : actor.id(), access.organizer(actor, org))
+        : invitedEventFilter(actor.id(), org);
+    return data.events()
+        .findAll(allowed.and((e, q, cb) ->
+            cb.equal(e.get(EventEntity_.seriesId), source.getSeriesId())), Sort.by("eventDate"))
+        .stream().map(e -> new SeriesDate(e.getId(), e.getEventDate().toString())).toList();
+  }
+
+  public Set<UUID> guestParticipants(List<UUID> ids) {
+    return data.guests().findAllById(ids).stream()
+        .map(GuestAccessEntity::getUserId)
+        .collect(Collectors.toSet());
   }
 
   public List<SignupGuidance> signupGuidance(Actor actor, UUID eventId) {
@@ -270,6 +292,11 @@ public class StaffingService {
         "Remove confirmed assignments before changing event timing.");
   }
 
+  private static void requireCurrentDate(LocalDate day, String zone) {
+    require(!day.isBefore(LocalDate.now(ZoneId.of(zone))), "INVALID_INPUT",
+        "Choose today or a future date in the event timezone.");
+  }
+
   @Transactional
   public EventData saveEvent(Actor actor, EventInput input) {
     access.write(actor);
@@ -300,6 +327,7 @@ public class StaffingService {
         "Only public events can be listed in discovery.");
     EventEntity event;
     if (input.id() == null) {
+      requireCurrentDate(date, input.timezone());
       require(!input.signupOpen(), "INVALID_INPUT", "New events start with signup closed.");
       event = new EventEntity(UUID.randomUUID());
       event.setOrganizationId(input.organizationId());
@@ -315,6 +343,9 @@ public class StaffingService {
           input.revision() != null && input.revision() == event.getRevision(),
           "CONFLICT",
           "This event changed. Reload before saving.");
+      if (!event.getEventDate().equals(date) || !event.getTimezone().equals(input.timezone())
+          || (input.signupOpen() && !event.isSignupOpen()))
+        requireCurrentDate(date, input.timezone());
       if (!event.getEventDate().equals(date)
           && data.events().existsBySeriesIdAndEventDate(event.getSeriesId(), date))
         throw new DomainException("CONFLICT", "This series already has an event on that date.");
@@ -359,6 +390,7 @@ public class StaffingService {
     require(source.getRevision() == revision, "CONFLICT", "Event changed. Refresh and try again.");
     var series = data.series().lockById(source.getSeriesId()).orElseThrow();
     if (series.getTitle() == null) series.setTitle(source.getTitle());
+    requireCurrentDate(requested.getFirst(), source.getTimezone());
     for (var day : requested)
       require(
           !data.events().existsBySeriesIdAndEventDate(series.getId(), day),
@@ -368,12 +400,19 @@ public class StaffingService {
     var shifts =
         data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(sourceId).stream()
             .collect(Collectors.groupingBy(ShiftEntity::getJobId));
+    var guests = data.guests().findAll(activeSeriesGuests(series.getId()));
     var created = new ArrayList<EventData>();
     for (var day : requested) {
       var event = new EventEntity(UUID.randomUUID());
       event.setOrganizationId(org);
       event.setSeriesId(series.getId());
-      event.setTitle(source.getTitle());
+      String suffix = " · " + day;
+      String base = source.getTitle();
+      String previousSuffix = " · " + source.getEventDate();
+      if (base.endsWith(previousSuffix)) base = base.substring(0, base.length() - previousSuffix.length());
+      int titleEnd = Math.min(base.length(), 120 - suffix.length());
+      if (titleEnd > 0 && Character.isHighSurrogate(base.charAt(titleEnd - 1))) titleEnd--;
+      event.setTitle(base.substring(0, titleEnd).stripTrailing() + suffix);
       event.setDescription(source.getDescription());
       event.setLocation(source.getLocation());
       event.setLatitude(source.getLatitude());
@@ -381,6 +420,9 @@ public class StaffingService {
       event.setTimezone(source.getTimezone());
       event.setEventDate(day);
       data.events().persist(event);
+      for (var guest : guests)
+        data.attendees().persist(new EventAttendeeEntity(
+            new EventAttendeeId(event.getId(), guest.getUserId())));
       for (var original : jobs) {
         var job = new JobEntity(UUID.randomUUID());
         job.setEventId(event.getId());
@@ -629,6 +671,7 @@ public class StaffingService {
                 Access.reference(org, m.getId().getUserId()),
                 m.isCanManage(),
                 m.isCanManage() || m.isCanOrganize(),
+                m.isOwner(),
                 m.isCanOrganize(),
                 manager ? grants.getOrDefault(m.getId().getUserId(), 0) : null))
         .toList();
@@ -670,6 +713,8 @@ public class StaffingService {
         "Signup is closed for this event.");
     shift = data.shifts().lockById(shiftId).orElseThrow(StaffingService::unavailable);
     if (shift.isRemoved()) throw unavailable();
+    require(!event.getEventDate().isBefore(LocalDate.now(ZoneId.of(event.getTimezone()))),
+        "CLOSED", "This event date has passed.");
     require(shift.getEndsAt().isAfter(Instant.now()), "CLOSED", "This shift has ended.");
     var previous =
         data.registrations()

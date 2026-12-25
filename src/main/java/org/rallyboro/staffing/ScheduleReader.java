@@ -123,6 +123,7 @@ class ScheduleReader {
       return new RegistrationData(
           registration.getId(),
           registration.getStatus(),
+          user,
           name,
           Access.reference(event.id(), user),
           event,

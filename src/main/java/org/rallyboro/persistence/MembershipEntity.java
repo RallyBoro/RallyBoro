@@ -7,8 +7,10 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @Table(name = "membership")
 public class MembershipEntity {
   @EmbeddedId private MembershipId id;
@@ -26,6 +28,36 @@ public class MembershipEntity {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "organization_id", insertable = false, updatable = false)
   private OrganizationEntity organization;
+
+  @Column(name = "creator")
+  private boolean creator;
+
+  public boolean isOwner() {
+    return creator && canManage;
+  }
+
+  public void markCreator() {
+    creator = true;
+  }
+
+  @Column(name = "share_phone")
+  private boolean sharePhone;
+
+  @Column(name = "share_email")
+  private boolean shareEmail;
+
+  public boolean isSharePhone() {
+    return sharePhone;
+  }
+
+  public boolean isShareEmail() {
+    return shareEmail;
+  }
+
+  public void setSharing(boolean phone, boolean email) {
+    sharePhone = phone;
+    shareEmail = email;
+  }
 
   protected MembershipEntity() {}
 

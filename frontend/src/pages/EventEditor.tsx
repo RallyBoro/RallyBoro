@@ -23,10 +23,12 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { OpenSignups } from "./EventActions";
 import { client, message } from "../api";
 import {
   useSession,
   supportedZone,
+  today,
   dateLabel,
   Alert,
   useLoad,
@@ -70,6 +72,9 @@ function shiftDefaults(event: Event, job: Job, shift?: Shift) {
 
 function DetailsFields({ event }: { event?: Event }) {
   const { publicDiscoveryEnabled } = useSession();
+  const [zone, setZone] = useState(
+    event?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
   const [visibility, setVisibility] = useState<string>(
     event?.visibility ?? "HIDDEN",
   );
@@ -96,6 +101,13 @@ function DetailsFields({ event }: { event?: Event }) {
           <input
             name="date"
             type="date"
+            min={
+              scheduled ||
+              !supportedZone(zone) ||
+              (event && event.eventDate < today(zone))
+                ? undefined
+                : today(zone)
+            }
             defaultValue={event?.eventDate}
             required
             readOnly={scheduled}
@@ -105,6 +117,7 @@ function DetailsFields({ event }: { event?: Event }) {
           Timezone
           <input
             name="timezone"
+            onChange={(e) => setZone(e.target.value)}
             defaultValue={
               event?.timezone ??
               Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -762,6 +775,7 @@ export function EventEditor() {
               {" · "}
               {event.signupOpen ? "Signup open" : "Signup closed"}
             </p>
+            {!editing && <OpenSignups event={event} onChanged={load.refresh} />}
             {savedHere(event.id)}
           </>
         ) : (

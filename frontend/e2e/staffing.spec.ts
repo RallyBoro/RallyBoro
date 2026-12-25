@@ -160,10 +160,10 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await login(second, "volunteer");
   const firstCard = second.locator(".event-card").first();
   await expect(
-    firstCard.getByRole("link", { name: "View event" }),
+    firstCard.getByRole("link", { name: /^View (event|dates) ·/ }),
   ).toBeInViewport();
   const actionBounds = await firstCard
-    .getByRole("link", { name: "View event" })
+    .getByRole("link", { name: /^View (event|dates) ·/ })
     .boundingBox();
   expect(actionBounds!.y + actionBounds!.height).toBeLessThanOrEqual(
     info.project.use.viewport!.height,
@@ -213,8 +213,15 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
       .locator(".signup-guidance")
       .filter({ hasText: "You already have a shift" }),
   ).toContainText("View My registrations");
-  await page.getByRole("button", { name: "Refresh availability" }).click();
+  // Returning to the tab refreshes availability without a manual reload.
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
   await expect(page.locator(".coverage .shift-row")).toHaveCount(1);
+  await page.locator(".coverage .shared-contact summary").click();
+  await expect(page.locator(".coverage .contact-details")).toContainText(
+    "No contact details shared",
+  );
 
   // A live booking protects its times while the organizer expands the schedule.
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
@@ -263,7 +270,8 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   const card = second.locator(".registration-card").filter({ hasText: title });
   await expect(card).toContainText("Confirmed");
   const download = second.waitForEvent("download");
-  await card.getByRole("button", { name: "Add to calendar" }).click();
+  await card.getByText("Add to calendar", { exact: true }).click();
+  await card.getByRole("button", { name: "Download shift (.ics)" }).click();
   expect((await download).suggestedFilename()).toBe("rallyboro-shift.ics");
   await second.getByText("Calendar export & subscription").click();
   await second.getByRole("button", { name: "Create private link" }).click();
@@ -277,10 +285,11 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   expect((await second.request.get(url)).status()).toBe(404);
   second.once("dialog", (dialog) => dialog.accept());
   await card.getByRole("button", { name: "Cancel registration" }).click();
-  await second.getByRole("button", { name: "View history" }).click();
   await expect(
-    second.locator(".registration-card").filter({ hasText: title }),
-  ).toContainText("Cancelled");
+    second.getByRole("status").filter({ hasText: "Cancelled" }),
+  ).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(second.getByRole("button", { name: "History" })).toHaveCount(0);
   await page.getByRole("button", { name: "Refresh availability" }).click();
   await expect(page.locator(".coverage")).toContainText(
     "No confirmed assignments yet.",
@@ -330,8 +339,10 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
     .click();
   second.once("dialog", (dialog) => dialog.accept());
   await card.getByRole("button", { name: "Cancel registration" }).click();
-  await second.getByRole("button", { name: "View history" }).click();
-  await expect(card.filter({ hasText: "Cancelled" })).toHaveCount(2);
+  await expect(
+    second.getByRole("status").filter({ hasText: "Cancelled" }),
+  ).toBeVisible();
+  await expect(card).toHaveCount(0);
   await assign.click();
   await expect(page.getByRole("alert")).toContainText(
     "earlier assignment was cancelled",
@@ -416,10 +427,13 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
           id: "event" + (i + variables.offset),
           title: "Event " + (i + variables.offset),
           eventDate: "2030-03-01",
+          managers: ["Test organizer"],
         }),
       );
       return route.fulfill({
-        json: { data: { events: { total: 26, items } } },
+        json: {
+          data: { events: { total: 26, items, allEvents: ["Test owner"] } },
+        },
       });
     }
     if (query.includes("EventManagers"))
@@ -427,6 +441,19 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
     return route.continue();
   });
   await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
+  await page.getByRole("button", { name: "Event access", exact: true }).click();
+  await expect(
+    page.getByText("Individual grants · Test organizer"),
+  ).toHaveCount(25);
+  await page.getByRole("button", { name: "Manage access" }).first().click();
+  await expect(
+    page.getByRole("button", { name: "Grant event access" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next events" }).click();
+  await expect(
+    page.getByRole("button", { name: "Grant event access" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Members & invitations" }).click();
   const picker = page.locator("select").filter({ hasText: "Choose an event" });
   await page.getByLabel("Invitation permissions").selectOption("event");
   await picker.selectOption("event1");

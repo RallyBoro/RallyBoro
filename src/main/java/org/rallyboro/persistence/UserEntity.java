@@ -25,6 +25,33 @@ public class UserEntity {
   @Column(name = "calendar_hash", length = 64)
   private String calendarHash;
 
+  @Column(name = "contact_phone")
+  private byte[] contactPhone;
+
+  @Column(name = "contact_email")
+  private byte[] contactEmail;
+
+  @Column(name = "contact_revision")
+  private int contactRevision;
+
+  public byte[] getContactPhone() {
+    return contactPhone;
+  }
+
+  public byte[] getContactEmail() {
+    return contactEmail;
+  }
+
+  public int getContactRevision() {
+    return contactRevision;
+  }
+
+  public void setContact(byte[] phone, byte[] email) {
+    contactPhone = phone;
+    contactEmail = email;
+    contactRevision++;
+  }
+
   public UUID getCalendarId() {
     return calendarId;
   }

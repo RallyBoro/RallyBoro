@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -15,10 +16,13 @@ import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.AccountMail;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.AgentTokens;
+import org.rallyboro.security.Contacts;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
 import org.rallyboro.staffing.Models.EventInput;
+import org.rallyboro.staffing.Models.JobInput;
+import org.rallyboro.staffing.Models.ShiftInput;
 import org.rallyboro.staffing.StaffingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -293,6 +297,7 @@ class AccountEmailTest extends PostgresIntegrationTest {
     assertThat(guests.begin(invitation, "Visitor", key, email, join, "local")).isTrue();
     assertThat(guests.begin(invitation, "Visitor", key, email, join, "local")).isTrue();
     assertThat(guests.portal(key, 10, 0).emailVerified()).isTrue();
+    assertThat(inbox.read(email)).contains("/guest#key=" + key);
     guests.requestCode(email, null, "local");
     String proof = inbox.read(email).split("code is ")[1].split("\\s")[0];
     var choices = guests.choices(email, proof, "local");
@@ -309,5 +314,59 @@ class AccountEmailTest extends PostgresIntegrationTest {
         "update guest_access set expires_at=now() where event_id=? and email_tag is not null",
         event.id());
     assertThatThrownBy(() -> guests.portal(next, 10, 0)).isInstanceOf(DomainException.class);
+  }
+
+  @Autowired Contacts contacts;
+
+  @Test
+  void saveContact_DifferentOrganizations_EncryptsAndHonorsFieldPermissions() throws Exception {
+    var person = accounts.register("contactowner", "Volunteer", PASSWORD, "owner@test.example",
+        code(null, "owner@test.example"), "local");
+    var actor = new Actor(person.id(), null, false, true);
+    var first = organizations.create(actor, "First").id();
+    var second = organizations.create(actor, "Second").id();
+    contacts.save(actor, 0, "555-0100", "share@example.test", List.of(first), List.of(second));
+    assertThat(contacts.profile(actor).contact().phone()).isEqualTo("555-0100");
+    assertThat(contacts.member(actor, first, actor.id())).isEqualTo(new Contacts.Contact("555-0100", null));
+    assertThat(contacts.member(actor, second, actor.id())).isEqualTo(new Contacts.Contact(null, "share@example.test"));
+    assertThat(new String(db.queryForObject("select contact_email from app_user where id = ?",
+        byte[].class, actor.id()), StandardCharsets.UTF_8)).doesNotContain("share@example.test");
+    var api = new Actor(actor.id(), first, true, true);
+    assertThatThrownBy(() -> contacts.member(api, first, actor.id())).isInstanceOf(DomainException.class);
+    contacts.save(actor, 1, "555-0100", null, List.of(), List.of());
+    assertThat(contacts.member(actor, first, actor.id()).phone()).isNull();
+    assertThatThrownBy(() -> contacts.save(actor, 0, "555-0100", null, List.of(first), List.of()))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void assignment_ConfirmedMember_RestrictsContactToManagingSessionUntilCancellation() throws Exception {
+    String host = "host-contact@example.test", member = "member-contact@example.test";
+    var account = accounts.register("contacthost", "Host", PASSWORD, host, code(null, host), "local");
+    var person = accounts.register("contactmember", "Member", PASSWORD, member, code(null, member), "local");
+    var organizer = new Actor(account.id(), null, false, true);
+    var volunteer = new Actor(person.id(), null, false, true);
+    UUID org = organizations.create(organizer, "First").id();
+    organizations.accept(volunteer, organizations.invite(organizer, org, false, false, null).token());
+    contacts.save(volunteer, 0, "555-0100", member, List.of(org), List.of());
+    String date = LocalDate.now().plusDays(7).toString();
+    var event = staffing.saveEvent(organizer,
+        new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
+    var job = staffing.saveJob(organizer, new JobInput(null, event.id(), "Welcome team", "", ""));
+    var shift = staffing.saveShift(organizer,
+        new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 2));
+    staffing.saveEvent(organizer, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC",
+        "PRIVATE", true, event.revision()));
+    var booking = staffing.signup(volunteer, shift.id(), volunteer.id(), UUID.randomUUID(), false);
+    assertThat(contacts.assignment(organizer, booking.id()))
+        .isEqualTo(new Contacts.Contact("555-0100", null));
+    assertThatThrownBy(() -> contacts.assignment(volunteer, booking.id()))
+        .isInstanceOf(DomainException.class);
+    staffing.cancel(volunteer, booking.id(), false);
+    assertThatThrownBy(() -> contacts.assignment(organizer, booking.id()))
+        .isInstanceOf(DomainException.class);
+    organizations.membership(organizer, org, volunteer.id(), false, false, true);
+    organizations.accept(volunteer, organizations.invite(organizer, org, false, false, null).token());
+    assertThat(contacts.member(organizer, org, volunteer.id()).phone()).isNull();
   }
 }

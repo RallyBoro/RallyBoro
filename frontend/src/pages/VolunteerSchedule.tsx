@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Empty, availability, shiftRange, shiftOpen } from "../ui";
+import { today, Empty, availability, shiftRange, shiftOpen } from "../ui";
 import type * as G from "../generated";
 import "./schedule.css";
 
@@ -8,14 +8,15 @@ type Schedule = G.GuestPortalQuery["guestPortal"]["event"];
 type Guidance = G.EventQuery["signupGuidance"];
 export type SignupFeedback = { shiftId: string; error?: string };
 
-function shiftStatus(
+export function shiftStatus(
   event: Schedule,
   shift: G.SlotFragment,
   own: Guidance[number] | undefined,
   now: number,
 ) {
   if (own?.registrationId) return "Registered";
-  if (!shiftOpen(shift, now)) return "Ended";
+  if (event.eventDate < today(event.timezone, now) || !shiftOpen(shift, now))
+    return "Ended";
   if (!event.signupOpen) return "Closed";
   if (!event.canParticipate) return "Invitation required";
   if (own?.conflict) return "Time conflict";
@@ -31,6 +32,7 @@ export function VolunteerSchedule({
   refreshing,
   feedback,
   onSignup,
+  onCancel,
   guest = false,
 }: {
   event: Schedule;
@@ -40,15 +42,16 @@ export function VolunteerSchedule({
   refreshing?: boolean;
   feedback?: SignupFeedback;
   onSignup: (shiftId: string) => void;
+  onCancel: (id: string, job: string, range: string) => void;
   guest?: boolean;
 }) {
   const result = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!refreshing && feedback && result.current) {
+    if (feedback && result.current) {
       result.current.focus({ preventScroll: true });
       result.current.scrollIntoView({ block: "nearest" });
     }
-  }, [feedback, refreshing]);
+  }, [feedback]);
 
   const { shifts, active } = availability(event, now);
   const byShift = new Map(guidance.map((item) => [item.shiftId, item]));
@@ -91,6 +94,7 @@ export function VolunteerSchedule({
             </p>
           )}
           {job.shifts.map((shift) => {
+            const registrationId = byShift.get(shift.id)?.registrationId;
             const status = shiftStatus(
               event,
               shift,
@@ -110,7 +114,7 @@ export function VolunteerSchedule({
                   <strong>{range}</strong>
                   {event.signupOpen &&
                     event.canParticipate &&
-                    shiftOpen(shift, now) && (
+                    active.includes(shift) && (
                       <span className="muted">
                         {shift.remaining} of {shift.capacity}{" "}
                         {shift.capacity === 1 ? "place" : "places"} available
@@ -144,6 +148,15 @@ export function VolunteerSchedule({
                 >
                   {busy === shift.id ? "Confirming…" : status || "Sign up"}
                 </button>
+                {registrationId && shiftOpen(shift, now) && (
+                  <button
+                    disabled={!!busy || refreshing}
+                    aria-label={"Cancel my shift · " + job.name + ", " + range}
+                    onClick={() => onCancel(registrationId, job.name, range)}
+                  >
+                    Cancel my shift
+                  </button>
+                )}
                 {response && (
                   <div
                     className={problem ? "alert" : "success"}

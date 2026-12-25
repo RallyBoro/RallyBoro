@@ -3,13 +3,16 @@ package org.rallyboro.staffing;
 import static org.rallyboro.staffing.Models.*;
 
 import java.security.Principal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.AgentTokens;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.stereotype.Controller;
 
 @Controller
@@ -45,6 +48,19 @@ public class StaffingController {
   @QueryMapping
   public EventData event(Principal principal, @Argument UUID id) {
     return service.event(access.actor(principal), id);
+  }
+
+  @BatchMapping(typeName = "Registration", field = "guest")
+  public Map<RegistrationData, Boolean> guest(List<RegistrationData> rows) {
+    var guests = service.guestParticipants(rows.stream().map(RegistrationData::participantUser).toList());
+    var result = new HashMap<RegistrationData, Boolean>();
+    for (var row : rows) result.put(row, guests.contains(row.participantUser()));
+    return result;
+  }
+
+  @QueryMapping
+  public List<SeriesDate> seriesDates(Principal principal, @Argument UUID eventId) {
+    return service.seriesDates(access.actor(principal), eventId);
   }
 
   @QueryMapping

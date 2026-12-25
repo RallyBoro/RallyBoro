@@ -93,10 +93,18 @@ public class GuestController {
   }
 
   @QueryMapping
-  public Portal guestPortal(
-      Principal principal, @Argument String returnKey, @Argument int first, @Argument int offset) {
+  public String guestEventCalendar(
+      Principal principal, @Argument String returnKey, @Argument UUID eventId) {
     separateAgentCredentials(principal);
-    return guests.portal(returnKey, first, offset);
+    return guests.eventCalendar(returnKey, eventId);
+  }
+
+  @QueryMapping
+  public Portal guestPortal(
+      Principal principal, @Argument String returnKey, @Argument UUID eventId,
+      @Argument int first, @Argument int offset) {
+    separateAgentCredentials(principal);
+    return guests.portal(returnKey, eventId, first, offset);
   }
 
   @MutationMapping

@@ -1,4 +1,4 @@
-import { CalendarTools, CalendarDownload } from "./Calendar";
+import { CalendarTools, ShiftCalendar } from "./Calendar";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { client, message } from "../api";
@@ -17,12 +17,12 @@ import * as G from "../generated";
 import { useListing } from "./EventList";
 
 export function Registrations() {
-  const { past, offset, change } = useListing(25);
+  const { offset, change } = useListing(25);
   const location = useLocation();
   const now = useNow();
   const load = useLoad(
-    () => client.request(G.RegistrationsDocument, { offset, past }),
-    [offset, past],
+    () => client.request(G.RegistrationsDocument, { offset, past: false }),
+    [offset],
   );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -61,23 +61,10 @@ export function Registrations() {
         <h1>My registrations</h1>
       </div>
       <CalendarTools />
-      <div className="list-tools">
-        <div className="tabs" role="group" aria-label="Show registrations">
-          <button aria-pressed={!past} onClick={() => change(false)}>
-            Upcoming
-          </button>
-          <button aria-pressed={past} onClick={() => change(true)}>
-            History
-          </button>
-        </div>
-      </div>
       {error && <Alert>{error}</Alert>}
-      {notice && !past && (
+      {notice && (
         <p role="status" className="success">
-          {notice}.{" "}
-          <button className="text-button" onClick={() => change(true)}>
-            View history
-          </button>
+          {notice}
         </p>
       )}
       {load.loading ? (
@@ -88,11 +75,7 @@ export function Registrations() {
         load.data && (
           <>
             {!load.data.myRegistrations.length && (
-              <Empty
-                title={
-                  past ? "No previous registrations" : "No upcoming shifts"
-                }
-              >
+              <Empty title="No upcoming shifts">
                 <Link to="/">View events</Link>
               </Empty>
             )}
@@ -125,7 +108,12 @@ export function Registrations() {
                   </div>
                   {active && (
                     <div className="action-row">
-                      <CalendarDownload id={r.id} />
+                      <ShiftCalendar
+                        id={r.id}
+                        title={r.booked.jobName + " — " + r.event.title}
+                        location={r.event.location}
+                        shift={r.booked}
+                      />
                       <button disabled={!!busy} onClick={() => cancel(r)}>
                         {busy === r.id ? "Cancelling…" : "Cancel registration"}
                       </button>
@@ -138,13 +126,13 @@ export function Registrations() {
               <div className="pagination">
                 <button
                   disabled={!offset}
-                  onClick={() => change(past, offset - 25)}
+                  onClick={() => change(false, offset - 25)}
                 >
                   Previous
                 </button>
                 <button
                   disabled={load.data.myRegistrations.length <= 25}
-                  onClick={() => change(past, offset + 25)}
+                  onClick={() => change(false, offset + 25)}
                 >
                   Next
                 </button>

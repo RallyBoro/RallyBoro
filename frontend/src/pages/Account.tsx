@@ -1,3 +1,4 @@
+import { ContactSettings } from "./Contacts";
 import { useState, type FormEvent } from "react";
 import { client, csrf, message } from "../api";
 import { CopyButton, Alert, passwordError } from "../ui";
@@ -62,6 +63,7 @@ export function Account({
       <div className="page-heading">
         <h1>Account</h1>
       </div>
+      <ContactSettings />
       {emailEnabled && <RecoveryEmail required={externalMessagingRequired} />}
       {error && <Alert>{error}</Alert>}
       <form className="panel" onSubmit={change}>

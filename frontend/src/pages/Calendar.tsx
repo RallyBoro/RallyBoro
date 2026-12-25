@@ -7,9 +7,11 @@ import * as G from "../generated";
 export function CalendarDownload({
   id,
   guestKey,
+  eventId,
 }: {
   id?: string;
   guestKey?: string;
+  eventId?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -18,17 +20,28 @@ export function CalendarDownload({
     setBusy(true);
     try {
       const text =
-        guestKey && id
+        guestKey && eventId
           ? (
-              await client.request(G.GuestCalendarDocument, {
+              await client.request(G.GuestEventCalendarDocument, {
                 key: guestKey,
-                id,
+                eventId,
               })
-            ).guestCalendar
-          : (await client.request(G.PersonalCalendarDocument, { id }))
-              .personalCalendar;
+            ).guestEventCalendar
+          : guestKey
+            ? (
+                await client.request(G.GuestCalendarDocument, {
+                  key: guestKey,
+                  id,
+                })
+              ).guestCalendar
+            : (await client.request(G.PersonalCalendarDocument, { id }))
+                .personalCalendar;
       const link = document.createElement("a");
-      link.download = id ? "rallyboro-shift.ics" : "rallyboro-shifts.ics";
+      link.download = eventId
+        ? "rallyboro-event.ics"
+        : id
+          ? "rallyboro-shift.ics"
+          : "rallyboro-shifts.ics";
       link.href = URL.createObjectURL(
         new Blob([text], { type: "text/calendar;charset=utf-8" }),
       );
@@ -49,11 +62,76 @@ export function CalendarDownload({
         {busy
           ? "Preparing…"
           : id
-            ? "Add to calendar"
-            : "Download upcoming shifts (.ics)"}
+            ? "Download shift (.ics)"
+            : eventId
+              ? "Full event schedule (.ics)"
+              : guestKey
+                ? "My shifts (.ics)"
+                : "Download upcoming shifts (.ics)"}
       </button>
       {error && <Alert>{error}</Alert>}
     </>
+  );
+}
+
+export function ShiftCalendar({
+  id,
+  guestKey,
+  title,
+  location,
+  shift,
+}: {
+  id: string;
+  guestKey?: string;
+  title: string;
+  location: string;
+  shift: { startsAt: string; endsAt: string };
+}) {
+  const start = new Date(shift.startsAt).toISOString();
+  const end = new Date(shift.endsAt).toISOString();
+  const compact = (time: string) =>
+    time.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const google = new URLSearchParams({
+    action: "TEMPLATE",
+    text: title,
+    location,
+    dates: compact(start) + "/" + compact(end),
+  });
+  const outlook = new URLSearchParams({
+    path: "/calendar/action/compose",
+    rru: "addevent",
+    subject: title,
+    location,
+    startdt: start,
+    enddt: end,
+  });
+  return (
+    <details className="shift-calendar">
+      <summary>Add to calendar</summary>
+      <div className="calendar-options">
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href={"https://calendar.google.com/calendar/render?" + google}
+        >
+          Google Calendar
+        </a>
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href={
+            "https://outlook.live.com/calendar/0/deeplink/compose?" + outlook
+          }
+        >
+          Outlook
+        </a>
+        <CalendarDownload id={id} guestKey={guestKey} />
+        <small>
+          Use the file for Apple Calendar. Opening a provider shares the shift
+          title, time and location with it.
+        </small>
+      </div>
+    </details>
   );
 }
 
@@ -116,7 +194,11 @@ function CalendarSettings() {
   }
   return (
     <>
-      <p>Get a one-time copy of your upcoming confirmed shifts.</p>
+      <p>
+        Downloads and subscriptions include your upcoming confirmed shifts
+        across all organizations and invited events. Guest bookings are
+        separate.
+      </p>
       <CalendarDownload />
       <h2>Subscribe for updates</h2>
       <p>

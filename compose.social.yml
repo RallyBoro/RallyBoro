@@ -1,0 +1,24 @@
+# Optional overlay enabling all three social providers. Remove unused provider
+# profiles, IDs and secret entries together when running a subset.
+services:
+  app:
+    environment:
+      SPRING_PROFILES_ACTIVE: production,google,microsoft,facebook
+      RALLYBORO_PUBLIC_URL: ${RALLYBORO_PUBLIC_URL:?Set the public HTTPS origin without a trailing slash}
+      RALLYBORO_GOOGLE_CLIENT_ID: ${RALLYBORO_GOOGLE_CLIENT_ID:?Set Google web client ID}
+      RALLYBORO_MICROSOFT_CLIENT_ID: ${RALLYBORO_MICROSOFT_CLIENT_ID:?Set Microsoft application ID}
+      RALLYBORO_FACEBOOK_CLIENT_ID: ${RALLYBORO_FACEBOOK_CLIENT_ID:?Set Facebook app ID}
+    secrets:
+      - source: google_secret
+        target: RALLYBORO_GOOGLE_CLIENT_SECRET
+      - source: microsoft_secret
+        target: RALLYBORO_MICROSOFT_CLIENT_SECRET
+      - source: facebook_secret
+        target: RALLYBORO_FACEBOOK_CLIENT_SECRET
+secrets:
+  google_secret:
+    file: ${RALLYBORO_GOOGLE_CLIENT_SECRET_FILE:?Set the Google client secret file path}
+  microsoft_secret:
+    file: ${RALLYBORO_MICROSOFT_CLIENT_SECRET_FILE:?Set the Microsoft client secret file path}
+  facebook_secret:
+    file: ${RALLYBORO_FACEBOOK_CLIENT_SECRET_FILE:?Set the Facebook app secret file path}

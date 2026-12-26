@@ -11,6 +11,13 @@ import java.util.UUID;
 public class ExternalIdentityEntity {
   @EmbeddedId private ExternalIdentityId id;
 
+  @Column(name = "link_id", updatable = false)
+  private UUID linkId = UUID.randomUUID();
+
+  public UUID getLinkId() {
+    return linkId;
+  }
+
   @Column(name = "user_id")
   private UUID userId;
 

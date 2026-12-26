@@ -4,6 +4,7 @@ import { client, csrf, message } from "../api";
 import { Brand, CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
 import { EmailRequest, EmailCode } from "./RecoveryEmail";
+import { Enrollment, ProviderButtons, type LoginOptions } from "./SocialLogin";
 export function Login({
   guestEmail,
   externalMessagingRequired,
@@ -24,8 +25,10 @@ export function Login({
   sessionError?: string;
 }) {
   const { pathname } = useLocation();
+  const social = new URLSearchParams(window.location.search).get("social");
+  const enrolling = social === "enroll" && !resetToken;
   const invitation = /^\/(event-)?invite\//.test(pathname);
-  const [options, setOptions] = useState<{ local: boolean; oidc: boolean }>();
+  const [options, setOptions] = useState<LoginOptions>();
   const [mode, setMode] = useState<
     "login" | "register" | "recover" | "forgot" | "reset"
   >(resetToken ? "reset" : "login");
@@ -132,21 +135,23 @@ export function Login({
         </div>
         <section className="login-panel">
           <h1>
-            {key
-              ? externalMessagingRequired
-                ? mode === "reset"
-                  ? "Password reset"
-                  : "Account created"
-                : "Save your recovery key"
-              : mode === "forgot"
-                ? "Forgot password?"
-                : mode === "reset"
-                  ? "Choose a new password"
-                  : mode === "register"
-                    ? "Create account"
-                    : mode === "recover"
-                      ? "Recover account"
-                      : "Sign in"}
+            {enrolling
+              ? "Create account"
+              : key
+                ? externalMessagingRequired
+                  ? mode === "reset"
+                    ? "Password reset"
+                    : "Account created"
+                  : "Save your recovery key"
+                : mode === "forgot"
+                  ? "Forgot password?"
+                  : mode === "reset"
+                    ? "Choose a new password"
+                    : mode === "register"
+                      ? "Create account"
+                      : mode === "recover"
+                        ? "Recover account"
+                        : "Sign in"}
           </h1>
           {(error ||
             (mode === "login" &&
@@ -160,7 +165,9 @@ export function Login({
               continue to your invitation.
             </p>
           )}
-          {key && externalMessagingRequired ? (
+          {enrolling ? (
+            <Enrollment />
+          ) : key && externalMessagingRequired ? (
             <>
               <p>
                 Sign in with your password. Use your verified email if you need
@@ -221,13 +228,19 @@ export function Login({
             </>
           ) : (
             <>
-              {mode === "login" && options?.oidc && (
-                <a
-                  className="button primary"
-                  href="/oauth2/authorization/google"
-                >
-                  Continue with Google
-                </a>
+              {mode === "login" && social === "failed" && (
+                <Alert>
+                  Sign-in was canceled or could not be completed. Please try
+                  again.
+                </Alert>
+              )}
+              {mode === "login" && !!options?.providers.length && (
+                <>
+                  <ProviderButtons providers={options.providers} />
+                  {options.local && (
+                    <p className="small muted">Or sign in with your username</p>
+                  )}
+                </>
               )}
               {options?.local && (
                 <>
@@ -410,7 +423,7 @@ export function Login({
                   )}
                 </>
               )}
-              {options && !options.local && !options.oidc && (
+              {options && !options.local && !options.providers.length && (
                 <Alert>
                   Sign-in has not been configured by the deployment operator.
                 </Alert>

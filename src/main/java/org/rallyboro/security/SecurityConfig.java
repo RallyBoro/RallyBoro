@@ -17,12 +17,16 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -60,6 +64,7 @@ public class SecurityConfig {
       HttpSecurity http,
       AgentTokens tokens,
       RequestGuard guard,
+      SocialLogin social,
       @Value("${rallyboro.local-accounts:true}") boolean local,
       ObjectProvider<ClientRegistrationRepository> registrations)
       throws Exception {
@@ -67,6 +72,7 @@ public class SecurityConfig {
         a.requestMatchers(
                 "/auth/csrf",
                 "/auth/options",
+                "/auth/social/**",
                 "/login",
                 "/discover",
                 "/public/events/**",
@@ -135,10 +141,31 @@ public class SecurityConfig {
       http.formLogin(f ->
           f.loginPage("/login")
               .loginProcessingUrl("/auth/login")
-              .successHandler((r, s, a) -> s.setStatus(204))
+              .successHandler((r, s, a) -> {
+                SocialLogin.signedIn(r.getSession());
+                s.setStatus(204);
+              })
               .failureHandler((r, s, e) -> s.sendError(401)));
-    if (registrations.getIfAvailable() != null)
-      http.oauth2Login(o -> o.loginPage("/login").defaultSuccessUrl("/", true));
+    if (registrations.getIfAvailable() != null) {
+      // The validated ID token provides issuer and subject. No profile request is needed.
+      var oidc = new OidcUserService();
+      oidc.setRetrieveUserInfo(request -> false);
+      http.oauth2Login(o -> o.loginPage("/login")
+          .userInfoEndpoint(u -> u.oidcUserService(oidc))
+          .authorizationEndpoint(a -> a.authorizationRequestRepository(social.requests))
+          .authorizedClientRepository(social.clients)
+          // Spring applies its shared context repository during filter configuration.
+          // Keep provider authentication transient, preserving the original session for linking.
+          .withObjectPostProcessor(new ObjectPostProcessor<OAuth2LoginAuthenticationFilter>() {
+            @Override
+            public <T extends OAuth2LoginAuthenticationFilter> T postProcess(T filter) {
+              filter.setSecurityContextRepository(new NullSecurityContextRepository());
+              return filter;
+            }
+          })
+          .successHandler(social::completed)
+          .failureHandler(social::failed));
+    }
     http.logout(
         l -> l.logoutUrl("/auth/logout").logoutSuccessHandler((r, s, a) -> s.setStatus(204)));
     http.exceptionHandling(e -> e.authenticationEntryPoint((r, s, x) -> s.sendError(401)));
@@ -155,13 +182,13 @@ public class SecurityConfig {
   @RestController
   static class AuthSupport {
     private final boolean local;
-    private final ObjectProvider<ClientRegistrationRepository> registrations;
+    private final SocialProviders providers;
 
     AuthSupport(
         @Value("${rallyboro.local-accounts:true}") boolean local,
-        ObjectProvider<ClientRegistrationRepository> registrations) {
+        SocialProviders providers) {
       this.local = local;
-      this.registrations = registrations;
+      this.providers = providers;
     }
 
     @GetMapping("/auth/csrf")
@@ -171,7 +198,7 @@ public class SecurityConfig {
 
     @GetMapping("/auth/options")
     Object options() {
-      return Map.of("local", local, "oidc", registrations.getIfAvailable() != null);
+      return Map.of("local", local, "providers", providers.enabled());
     }
   }
 }

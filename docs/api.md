@@ -8,7 +8,9 @@ The staffing API is schema-first GraphQL at **POST `/graphql`**, shared by brows
 
 ## Authentication
 
-Browser clients sign in through Spring Security local username/password login or optional configured OIDC. Local accounts and organization creation require no external provider or enrollment file. Fetch `GET /auth/csrf` with same-origin credentials, then send its returned header name/token on login, logout, and GraphQL POST requests. Refetch the token after login/logout; sessions rotate. Never copy browser session cookies into agents. `GET /auth/options` reports enabled login options without credentials.
+Browser clients sign in through Spring Security local username/password login or configured Google, Microsoft and Facebook sign-in. Local accounts and organization creation require no external provider or enrollment file. Fetch `GET /auth/csrf` with same-origin credentials, then send its returned header name/token on login, logout, and GraphQL POST requests. Refetch the token after login/logout; sessions rotate. Never copy browser session cookies into agents. `GET /auth/options` returns `local` and the enabled `providers` list (each with `id` and `name`).
+
+Browser-only authentication endpoints accept CSRF-protected form posts. Start with `POST /auth/social/start/{provider}` using `link=false` and an optional invitation `path`, then navigate to the returned `url`. Spring handles the callback. For an unrecognized identity, `GET /auth/social/pending` returns the provider name and a session-bound nonce. Confirm with `POST /auth/social/enroll` using `name` and `nonce`, then navigate to the returned `path`. Signed-in users can list `GET /auth/social/methods`, start a connection with `link=true`, or remove a non-current link with `POST /auth/social/disconnect` using its `id`. Link changes require a sign-in within ten minutes. Provider tokens grant no API or organization permissions.
 
 Under **Account → API keys & integrations**, create a named key. Use `Authorization: Bearer <key>` over HTTPS with POST /graphql. Omit browser cookies and CSRF tokens when using a key. Store the one-time secret in a credential manager.
 

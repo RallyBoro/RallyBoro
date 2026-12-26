@@ -5,12 +5,10 @@ import java.util.UUID;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventManagerId;
-import org.rallyboro.persistence.ExternalIdentityId;
 import org.rallyboro.persistence.MembershipId;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.staffing.DomainException;
@@ -54,14 +52,11 @@ public class Access {
         throw new DomainException("UNAUTHENTICATED", "Please sign in again.");
       return new Actor(user.id(), null, false, true, user.version());
     }
-    if (principal instanceof Authentication auth && auth.getPrincipal() instanceof OidcUser oidc) {
-      var identity =
-          data.identities()
-              .findById(new ExternalIdentityId(oidc.getIssuer().toString(), oidc.getSubject()));
-      if (identity.isEmpty() || data.guests().existsById(identity.get().getUserId()))
-        throw new DomainException(
-            "FORBIDDEN", "This sign-in identity has not been linked to an account.");
-      return new Actor(identity.get().getUserId(), null, false, true);
+    if (principal instanceof Authentication auth
+        && auth.getPrincipal() instanceof SocialAccounts.Session social) {
+      var identity = data.identities().findByLinkId(social.linkId());
+      if (identity.isPresent() && !data.guests().existsById(identity.get().getUserId()))
+        return new Actor(identity.get().getUserId(), null, false, true);
     }
     throw new DomainException("UNAUTHENTICATED", "Please sign in.");
   }

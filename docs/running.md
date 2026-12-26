@@ -148,9 +148,23 @@ Organization managers create single-use seven-day invitations, shared manually t
 
 The organization page lists members, invitations, event grants, and access history in pages of 25. Event and member selection uses the current corresponding page. Use the switcher beside **Manage organization** to change organizations. The event access tab lists managers for all events and extra grants per date. The creator retains automatic access while managing the organization. See [decision 004](decisions/004-local-accounts-and-scoped-access.md) for scope and limits.
 
-### Optional OIDC
+### Optional Google, Microsoft and Facebook sign-in
 
-Google OIDC requires the standard Spring client ID, secret and redirect configuration. The exact issuer and subject must already be linked to a user in `external_identity`. Login cannot enroll users, grant memberships or link accounts based on their name or email. There is no self-service linking flow yet. Keep local accounts enabled on new installations. Provider setup is tracked in [issue #19](https://github.com/RallyBoro/RallyBoro/issues/19).
+Local login remains enabled by default. Add any combination of the `google`, `microsoft` and `facebook` Spring profiles alongside the existing deployment profile. Set `RALLYBORO_PUBLIC_URL` to the browser-facing HTTPS origin without a trailing slash. Each provider needs its own web application registration and exact redirect URI.
+
+| Profile | Registration | Redirect path | Settings |
+| --- | --- | --- | --- |
+| `google` | Google OAuth web client | `/login/oauth2/code/google` | `RALLYBORO_GOOGLE_CLIENT_ID`, `RALLYBORO_GOOGLE_CLIENT_SECRET` |
+| `microsoft` | Microsoft web application supporting any organizational directory and personal accounts | `/login/oauth2/code/microsoft` | `RALLYBORO_MICROSOFT_CLIENT_ID`, `RALLYBORO_MICROSOFT_CLIENT_SECRET` |
+| `facebook` | Facebook Login for web | `/login/oauth2/code/facebook` | `RALLYBORO_FACEBOOK_CLIENT_ID`, `RALLYBORO_FACEBOOK_CLIENT_SECRET` |
+
+For example, register `https://rallyboro.com/login/oauth2/code/google` for Google on the main deployment. Use separate registrations for development. Keep secrets outside the checkout. The optional [Compose overlay](../compose.social.yml) enables all three profiles and reads secrets from absolute paths supplied through the corresponding `_CLIENT_SECRET_FILE` settings. Include `-f compose.social.yml` after `-f compose.yml` in the normal Compose command. Keep the existing production profile and database settings. Configure the proxy to forward the callback paths and exclude callback query strings from access logs.
+
+Google and Microsoft request only `openid`. Microsoft uses the common authorization endpoint and validates the tenant-specific issuer and signing keys. Facebook requests `public_profile` and reads only the app-scoped ID using Graph API v27.0. Review the version before Meta retires it. Preserve the original app registrations when rotating secrets. Changing app IDs can change the identity assigned to a user.
+
+On first sign-in, choose a display name and explicitly create an account. To keep existing bookings, sign in with the original method and use **Account → Sign-in methods** to connect another identity. The same account can have several identities from one provider. Sign in within the last ten minutes to connect or disconnect a method. To remove the current method, first sign in using another one. Disconnecting revokes sessions using that link. Names and emails never merge accounts or grant access to organizations or events. Provider-only accounts use provider recovery, so connect a backup identity before losing access. The local password recovery email policy applies to local credentials only.
+
+Before enabling a provider publicly, verify registration, canceled consent, returning sign-in, invitation return, connection to an existing account and disconnection with test identities. Verify personal and work/school Microsoft accounts separately. Keep local login available until existing users have a working alternative.
 
 ## Frontend and browser verification
 

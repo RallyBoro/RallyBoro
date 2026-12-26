@@ -4,6 +4,7 @@ import { client, csrf, message } from "../api";
 import { CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
 import { RecoveryEmail } from "./RecoveryEmail";
+import { SignInMethods } from "./SocialLogin";
 export function Account({
   externalMessagingRequired,
   emailEnabled,
@@ -15,6 +16,7 @@ export function Account({
   minimum: number;
   onChanged: () => void;
 }) {
+  const [password, setPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState("");
@@ -63,72 +65,81 @@ export function Account({
       <div className="page-heading">
         <h1>Account</h1>
       </div>
+      <SignInMethods onPassword={setPassword} />
       <ContactSettings />
-      {emailEnabled && <RecoveryEmail required={externalMessagingRequired} />}
-      {error && <Alert>{error}</Alert>}
-      <form className="panel" onSubmit={change}>
-        <h2>Change password</h2>
-        <label>
-          Current password
-          <input
-            name="current"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <label>
-          New password
-          <input
-            name="new"
-            type="password"
-            autoComplete="new-password"
-            required
-          />
-        </label>
-        <p className="small muted">
-          Use at least {minimum} characters. Changing your password signs out
-          existing local sessions and revokes your API keys and calendar link.{" "}
-          {!externalMessagingRequired && "Your saved recovery key stays valid."}
-        </p>
-        <button className="primary" disabled={busy}>
-          {busy ? "Saving…" : "Change password and sign out"}
-        </button>
-      </form>
-      {!externalMessagingRequired && (
-        <form className="panel" onSubmit={rotate}>
-          <h2>Replace recovery key</h2>
-          <p>
-            Use this if you lost your saved key or haven’t saved one yet. The
-            previous key will stop working.
-          </p>
-          <label>
-            Password to replace recovery key
-            <input
-              name="current"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
-          <button disabled={busy}>Replace recovery key</button>
-        </form>
-      )}
-      {recoveryKey && (
-        <section className="panel">
-          <h2>Save your recovery key</h2>
-          <p>Shown once. Store it privately before leaving this page.</p>
-          <textarea
-            aria-label="New recovery key"
-            readOnly
-            value={recoveryKey}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          <CopyButton value={recoveryKey} label="Copy recovery key" />
-          <button onClick={() => setRecoveryKey("")}>
-            Dismiss recovery key
-          </button>
-        </section>
+      {password && (
+        <>
+          {emailEnabled && (
+            <RecoveryEmail required={externalMessagingRequired} />
+          )}
+          {error && <Alert>{error}</Alert>}
+          <form className="panel" onSubmit={change}>
+            <h2>Change password</h2>
+            <label>
+              Current password
+              <input
+                name="current"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            <label>
+              New password
+              <input
+                name="new"
+                type="password"
+                autoComplete="new-password"
+                required
+              />
+            </label>
+            <p className="small muted">
+              Use at least {minimum} characters. Changing your password signs
+              out existing local sessions and revokes your API keys and calendar
+              link.{" "}
+              {!externalMessagingRequired &&
+                "Your saved recovery key stays valid."}
+            </p>
+            <button className="primary" disabled={busy}>
+              {busy ? "Saving…" : "Change password and sign out"}
+            </button>
+          </form>
+          {!externalMessagingRequired && (
+            <form className="panel" onSubmit={rotate}>
+              <h2>Replace recovery key</h2>
+              <p>
+                Use this if you lost your saved key or haven’t saved one yet.
+                The previous key will stop working.
+              </p>
+              <label>
+                Password to replace recovery key
+                <input
+                  name="current"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button disabled={busy}>Replace recovery key</button>
+            </form>
+          )}
+          {recoveryKey && (
+            <section className="panel">
+              <h2>Save your recovery key</h2>
+              <p>Shown once. Store it privately before leaving this page.</p>
+              <textarea
+                aria-label="New recovery key"
+                readOnly
+                value={recoveryKey}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <CopyButton value={recoveryKey} label="Copy recovery key" />
+              <button onClick={() => setRecoveryKey("")}>
+                Dismiss recovery key
+              </button>
+            </section>
+          )}
+        </>
       )}
     </>
   );

@@ -18,6 +18,12 @@ public class RequestGuard extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     String path = request.getServletPath();
+    // OAuth flows must begin with the CSRF-protected browser POST.
+    if (path.startsWith("/oauth2/") || ((path.startsWith("/auth/social/") || path.startsWith("/login/oauth2/"))
+        && request.getHeader("Authorization") != null)) {
+      response.sendError(403);
+      return;
+    }
     if (path.startsWith("/calendar/")
         && !attempts.allow("calendar:" + request.getRemoteAddr(), 120)) {
       response.setStatus(429);

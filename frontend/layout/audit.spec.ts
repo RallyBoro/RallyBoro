@@ -20,7 +20,7 @@ const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true });
 const text = (page: Page, name: string) =>
   page.getByText(name, { exact: true });
-type Sample = Awaited<ReturnType<typeof measure>>;
+type Sample = Awaited<ReturnType<typeof measure>> & { scheme: string };
 
 async function audit(
   page: Page,
@@ -31,29 +31,35 @@ async function audit(
   await expect(ready).toBeVisible();
   await expect(page.locator(".loading:visible")).toHaveCount(0);
   const samples: Sample[] = [];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    const sample = await page.evaluate(measure);
-    expect(sample.width).toBe(width);
-    const before = previous?.find((s) => s.width === width);
-    for (const panel of sample.panels) {
-      const old = before?.panels.find((p) => p.target === panel.target);
-      if (
-        old &&
-        (Math.abs(old.left - panel.left) > 1 ||
-          Math.abs(old.right - panel.right) > 1)
-      ) {
-        sample.findings.push({
-          rule: "panel-resize",
-          targets: [panel.target],
-          pixels: [old.left, old.right, panel.left, panel.right],
-        });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expect(page.locator("html")).toHaveCSS("color-scheme", scheme);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      const sample = { scheme, ...(await page.evaluate(measure)) };
+      expect(sample.width).toBe(width);
+      const before = previous?.find(
+        (s) => s.width === width && s.scheme === scheme,
+      );
+      for (const panel of sample.panels) {
+        const old = before?.panels.find((p) => p.target === panel.target);
+        if (
+          old &&
+          (Math.abs(old.left - panel.left) > 1 ||
+            Math.abs(old.right - panel.right) > 1)
+        ) {
+          sample.findings.push({
+            rule: "panel-resize",
+            targets: [panel.target],
+            pixels: [old.left, old.right, panel.left, panel.right],
+          });
+        }
       }
+      appendFileSync(report(), JSON.stringify({ state, ...sample }) + "\n");
+      if (process.env.RALLYBORO_LAYOUT_STRICT === "true")
+        expect.soft(sample.findings, [state, scheme, width].join(" ")).toEqual([]);
+      samples.push(sample);
     }
-    appendFileSync(report(), JSON.stringify({ state, ...sample }) + "\n");
-    if (process.env.RALLYBORO_LAYOUT_STRICT === "true")
-      expect.soft(sample.findings, state + " at " + width).toEqual([]);
-    samples.push(sample);
   }
   return samples;
 }

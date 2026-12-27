@@ -1,0 +1,74 @@
+/* Shared by the app, API guide and independent static pages. */
+:root {
+  color-scheme: light;
+  --canvas: #fbf9f6;
+  --paper: #fff;
+  --ink: #32282c;
+  --muted: #6c6064;
+  --line: #e5ddda;
+  --brand: #800020;
+  --on-brand: #fff;
+  --brand-hover: #62021d;
+  --tint: #f8edef;
+  --focus: #ab435e;
+  --input-line: #99838c;
+  --button-text: #722039;
+  --button-line: #cdbdbf;
+  --button-hover-line: #b1858e;
+  --card-hover-line: #b98591;
+  --tabs: #eee9e6;
+  --track: #f3e8ea;
+  --error-text: #8c2a22;
+  --error-bg: #fff1eb;
+  --error-line: #ecbaaa;
+  --success-text: #1c594a;
+  --success-bg: #eaf5ee;
+  --success-line: #badcca;
+  --open-text: #256148;
+  --open-bg: #e6f3e9;
+  --closed-text: #65562f;
+  --closed-bg: #f3ede1;
+  --guide-bg: #fffcf8;
+  --guide-text: #302828;
+  --guide-muted: #655655;
+  --guide-line: #ded6d3;
+  --code-bg: #30232a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #1c1719;
+    --paper: #292225;
+    --ink: #f5edef;
+    --muted: #c2b3b8;
+    --line: #514449;
+    --brand: #f09ab1;
+    --on-brand: #39101e;
+    --brand-hover: #ffc1d1;
+    --tint: #402932;
+    --focus: #ffb4c8;
+    --input-line: #ac939c;
+    --button-text: #f8bdcd;
+    --button-line: #98808a;
+    --button-hover-line: var(--brand);
+    --card-hover-line: var(--brand);
+    --tabs: #382e32;
+    --track: #59434b;
+    --error-text: #ffc4b8;
+    --error-bg: #482521;
+    --error-line: #99574f;
+    --success-text: #aeebcf;
+    --success-bg: #18382e;
+    --success-line: #477d67;
+    --open-text: var(--success-text);
+    --open-bg: var(--success-bg);
+    --closed-text: #f4d698;
+    --closed-bg: #40331f;
+    --guide-bg: var(--canvas);
+    --guide-text: var(--ink);
+    --guide-muted: var(--muted);
+    --guide-line: var(--line);
+    --code-bg: #100d0f;
+  }
+}

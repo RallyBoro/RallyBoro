@@ -17,7 +17,7 @@ fi
 frontend_skip=false
 if [ -x target/frontend-tools/node/node ] && [ -x target/frontend-tools/node/npm ] &&
    [ -x frontend/node_modules/.bin/playwright ] && [ -f frontend/dist/index.html ]; then
-    changed=$(find frontend/src frontend/index.html frontend/package*.json frontend/tsconfig.json \
+    changed=$(find frontend/src frontend/public frontend/index.html frontend/package*.json frontend/tsconfig.json \
         frontend/vite.config.ts frontend/codegen.ts src/main/resources/graphql \
         -newer frontend/dist/index.html -print -quit)
     if [ -z "$changed" ]; then frontend_skip=true; fi

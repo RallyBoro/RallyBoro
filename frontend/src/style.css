@@ -1,10 +1,4 @@
 :root {
-  --brand: #800020;
-  --ink: #32282c;
-  --muted: #6c6064;
-  --line: #e5ddda;
-  --paper: #fff;
-  --tint: #f8edef;
   --serif: "Fraunces Variable", Georgia, serif;
   --shadow: 0 2px 4px #34172006;
   font:
@@ -12,7 +6,7 @@
     system-ui,
     sans-serif;
   color: var(--ink);
-  background: #fbf9f6;
+  background: var(--canvas);
   font-synthesis: none;
   accent-color: var(--brand);
 }
@@ -89,10 +83,10 @@ button,
   justify-content: center;
   min-height: 44px;
   padding: 0.58rem 1rem;
-  border: 1px solid #cdbdbf;
+  border: 1px solid var(--button-line);
   border-radius: 0.6rem;
   background: var(--paper);
-  color: #722039;
+  color: var(--button-text);
   font-weight: 700;
   cursor: pointer;
   font-size: 0.94rem;
@@ -109,17 +103,17 @@ button:hover:not(:disabled),
 .button:hover,
 .account-menu summary:hover {
   background: var(--tint);
-  border-color: #b1858e;
+  border-color: var(--button-hover-line);
 }
 .primary {
-  color: white;
+  color: var(--on-brand);
   background: var(--brand);
   border-color: var(--brand);
 }
 .primary:hover:not(:disabled),
 a.primary:hover {
-  background: #62021d;
-  border-color: #62021d;
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
 }
 button:disabled,
 fieldset:disabled button {
@@ -134,7 +128,7 @@ button.text-button {
   text-underline-offset: 0.21em;
 }
 :focus-visible {
-  outline: 3px solid #ab435e;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 :where(main, h1, h2)[tabindex="-1"]:focus {
@@ -146,13 +140,18 @@ textarea {
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  border: 1px solid #99838c;
+  border: 1px solid var(--input-line);
   border-radius: 0.5rem;
-  background: #fff;
+  background: var(--paper);
   padding: 0.62rem 0.75rem;
   color: var(--ink);
   font-size: 1rem;
   font-weight: 400;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 textarea {
   resize: vertical;
@@ -230,14 +229,14 @@ form > button + .form-grid,
   left: 1rem;
   top: -10rem;
   padding: 1rem;
-  background: white;
+  background: var(--paper);
   z-index: 30;
 }
 .skip:focus {
   top: 1rem;
 }
 .masthead {
-  background: white;
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 .topline {
@@ -263,7 +262,7 @@ form > button + .form-grid,
 }
 .brand span {
   color: #fff;
-  background: var(--brand);
+  background: #800020;
   display: grid;
   place-items: center;
   border-radius: 50% 50% 50% 18%;
@@ -359,7 +358,7 @@ form > button + .form-grid,
   top: calc(100% + 0.5rem);
   width: min(19rem, calc(100vw - 2rem));
   padding: 1.15rem;
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 1rem;
   box-shadow: 0 12px 36px #3c2b331c;
@@ -551,14 +550,14 @@ form.member-row {
   background: var(--tint);
 }
 .alert {
-  color: #8c2a22;
-  background: #fff1eb;
-  border-color: #ecbaaa;
+  color: var(--error-text);
+  background: var(--error-bg);
+  border-color: var(--error-line);
 }
 .success {
-  color: #1c594a;
-  background: #eaf5ee;
-  border-color: #badcca;
+  color: var(--success-text);
+  background: var(--success-bg);
+  border-color: var(--success-line);
 }
 .loading {
   padding: 2rem 1rem;
@@ -607,12 +606,12 @@ form.member-row {
   border-radius: 50%;
 }
 .badge.open {
-  background: #e6f3e9;
-  color: #256148;
+  background: var(--open-bg);
+  color: var(--open-text);
 }
 .badge.closed {
-  background: #f3ede1;
-  color: #65562f;
+  background: var(--closed-bg);
+  color: var(--closed-text);
 }
 .list-tools {
   margin: 1.35rem 0 1rem;
@@ -621,7 +620,7 @@ form.member-row {
   display: inline-flex;
   max-width: 100%;
   flex-wrap: wrap;
-  background: #eee9e6;
+  background: var(--tabs);
   border-radius: 0.72rem;
   padding: 4px;
   gap: 2px;
@@ -640,7 +639,7 @@ form.member-row {
 .tabs button[aria-pressed="true"],
 .tabs button[aria-pressed="true"]:hover {
   color: var(--brand);
-  background: white;
+  background: var(--paper);
   box-shadow: 0 1px 4px #34172019;
 }
 .next-shift {
@@ -732,7 +731,7 @@ form.member-row {
 .event-card:has(a:hover),
 .event-card:focus-within {
   box-shadow: 0 3px 12px #7220390d;
-  border-color: #b98591;
+  border-color: var(--card-hover-line);
 }
 .event-card h2 a:hover,
 .event-card:focus-within h2 a {
@@ -777,12 +776,12 @@ progress {
   height: 6px;
   border: 0;
   border-radius: 1rem;
-  background: #f3e8ea;
+  background: var(--track);
   overflow: hidden;
   margin: 0.25rem 0;
 }
 progress::-webkit-progress-bar {
-  background: #f3e8ea;
+  background: var(--track);
 }
 progress::-webkit-progress-value {
   background: var(--brand);
@@ -806,7 +805,7 @@ progress::-moz-progress-bar {
 .login-frame {
   display: grid;
   grid-template-columns: 1.12fr 1fr;
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--line);
   box-shadow: 0 12px 44px #5125330d;
   max-width: 65rem;
@@ -838,7 +837,7 @@ progress::-moz-progress-bar {
 }
 .login-caption .brand span {
   background: #fff6e4;
-  color: var(--brand);
+  color: #800020;
 }
 .login-caption p {
   margin: 2.1rem 0 0.5rem;
@@ -1130,7 +1129,7 @@ progress::-moz-progress-bar {
   .login {
     display: block;
     padding: 0;
-    background: white;
+    background: var(--paper);
   }
   .public-browse-link + .login {
     min-height: calc(100svh - 50px);
@@ -1206,7 +1205,7 @@ progress::-moz-progress-bar {
 .organization-switcher .org-picker {
   min-height: 42px;
   border-color: var(--brand);
-  background-color: white;
+  background-color: var(--paper);
 }
 .organization-switcher a {
   margin-left: auto;

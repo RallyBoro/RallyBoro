@@ -7,5 +7,5 @@ export default defineConfig({
   ...base,
   testDir: "./layout",
   projects: [{ name: "desktop" }],
-  timeout: 120000,
+  timeout: 240000,
 });

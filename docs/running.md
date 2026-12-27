@@ -135,7 +135,12 @@ Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exer
 
 V16 adds encrypted account contact fields and per-membership sharing. Back up the database before upgrading. With the email overlay, the existing encryption key also derives separate keys for contact phone numbers and email addresses. To enable contacts independently, configure `rallyboro.contact.key` (environment variable `RALLYBORO_CONTACT_KEY` or a Spring config-tree secret) with a base64-encoded 32-byte random key. Back it up securely outside the database. Keep the same key across restarts and changes to mail configuration. If no key is available, the app disables contact collection.
 
-In **Account → Contact information**, save optional details and select organizations separately for each field. Organization managers can open shared details on the member list. Event managers can open them from confirmed assignments. The recovery email remains private. Removing a membership clears sharing for that organization.
+V20 adds event permissions without copying contact details or granting any new access. In **Account → Contact information**, select phone and email separately by organization or by event, then save. The recovery email remains private.
+
+- Select an organization to share with its managers on the member list and its event managers on confirmed assignments. Removing membership clears the organization selection.
+- Select an event after signing up to share only on that event’s confirmed assignments. No organization membership is needed. Canceling the last confirmed shift clears the event selection.
+
+Either selection allows access on an assignment. To revoke access there, clear the field for both the event and its organization and save.
 
 ## Local accounts, invitations, and optional identity providers
 

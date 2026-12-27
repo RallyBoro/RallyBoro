@@ -1,23 +1,34 @@
 package org.rallyboro.security;
 
+import static org.rallyboro.persistence.StaffingSpecifications.confirmedEvents;
+
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.persistence.EventEntity_;
 import org.rallyboro.persistence.MembershipEntity;
 import org.rallyboro.persistence.MembershipId;
+import org.rallyboro.persistence.ParticipantEntity.Consent;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
 public class Contacts {
+  private static final Consent PRIVATE = new Consent(false, false);
+
   public record Contact(String phone, String email) {}
   public record Sharing(UUID organizationId, String organizationName, boolean phone, boolean email) {}
-  public record Profile(int revision, Contact contact, List<Sharing> sharing) {}
+  public record EventSharing(UUID eventId, String title, String date, String organizationName,
+      boolean phone, boolean email) {}
+  public record Profile(int revision, Contact contact, List<Sharing> sharing,
+      List<EventSharing> events) {}
 
   private final PersistenceRepositories data;
   private final Access access;
@@ -40,14 +51,22 @@ public class Contacts {
     var sharing = data.memberships().findByIdUserId(actor.id()).stream()
         .map(m -> new Sharing(m.getId().getOrganizationId(), m.getOrganization().getName(),
             m.isSharePhone(), m.isShareEmail())).toList();
+    var permissions = data.participants().findByUserId(actor.id()).orElseThrow().getEventConsent();
+    var events = data.events().findAll(confirmedEvents(actor.id()),
+        Sort.by("eventDate", "title", "id")).stream().map(event -> {
+      var consent = permissions.getOrDefault(event.getId(), PRIVATE);
+      return new EventSharing(event.getId(), event.getTitle(), event.getEventDate().toString(),
+          event.getOrganization().getName(), consent.phone(), consent.email());
+    }).toList();
     return new Profile(user.getContactRevision(),
         new Contact(phones.decrypt(actor.id(), user.getContactPhone()),
-            emails.decrypt(actor.id(), user.getContactEmail())), sharing);
+            emails.decrypt(actor.id(), user.getContactEmail())), sharing, events);
   }
 
   @Transactional
   public boolean save(Actor actor, int revision, String phone, String email,
-      List<UUID> sharePhone, List<UUID> shareEmail) {
+      List<UUID> sharePhone, List<UUID> shareEmail,
+      List<UUID> eventPhone, List<UUID> eventEmail) {
     Access.requireSession(actor);
     if (phones == null) throw new DomainException("FEATURE_DISABLED", "Contact storage is disabled.");
     String number = phone == null || phone.isBlank() ? null : phone.strip();
@@ -58,6 +77,22 @@ public class Contacts {
     var user = data.users().lockById(actor.id()).orElseThrow();
     if (user.getContactRevision() != revision)
       throw new DomainException("CONFLICT", "Your contact details changed. Reload before saving.");
+    var participant = data.participants().findByUserId(actor.id()).orElseThrow();
+    participant = data.participants().lockById(participant.getId()).orElseThrow();
+    var selected = new HashSet<>(eventPhone);
+    selected.addAll(eventEmail);
+    if (!selected.isEmpty()) {
+      var eligible = confirmedEvents(actor.id()).and(
+          (event, query, cb) -> event.get(EventEntity_.id).in(selected));
+      if (data.events().count(eligible) != selected.size()) Access.denied();
+    }
+    var permissions = participant.getEventConsent();
+    permissions.clear();
+    for (UUID event : selected) {
+      boolean phoneAllowed = number != null && eventPhone.contains(event);
+      boolean emailAllowed = address != null && eventEmail.contains(event);
+      if (phoneAllowed || emailAllowed) permissions.put(event, new Consent(phoneAllowed, emailAllowed));
+    }
     var memberships = data.memberships().findByIdUserId(actor.id());
     var ids = memberships.stream().map(m -> m.getId().getOrganizationId()).toList();
     if (!ids.containsAll(shareEmail) || !ids.containsAll(sharePhone)) Access.denied();
@@ -74,7 +109,7 @@ public class Contacts {
   public Contact member(Actor actor, UUID org, UUID user) {
     Access.requireSession(actor);
     if (!access.manageOrganization(actor, org)) Access.denied();
-    return shared(org, user);
+    return shared(org, user, PRIVATE);
   }
 
   public Contact assignment(Actor actor, UUID registrationId) {
@@ -84,14 +119,20 @@ public class Contacts {
         .orElseThrow(() -> new DomainException("NOT_FOUND", "Assignment unavailable."));
     var event = row.getShift().getJob().getEvent();
     access.requireEvent(actor, event.getId(), event.getOrganizationId());
-    return shared(event.getOrganizationId(), row.getParticipant().getUserId());
+    var participant = row.getParticipant();
+    return shared(event.getOrganizationId(), participant.getUserId(),
+        participant.getEventConsent().getOrDefault(event.getId(), PRIVATE));
   }
 
-  private Contact shared(UUID org, UUID id) {
+  private Contact shared(UUID org, UUID id, Consent event) {
+    if (phones == null) return new Contact(null, null);
     MembershipEntity member = data.memberships().findById(new MembershipId(id, org)).orElse(null);
-    if (phones == null || member == null) return new Contact(null, null);
+    boolean phone = event.phone() || (member != null && member.isSharePhone());
+    boolean email = event.email() || (member != null && member.isShareEmail());
+    if (!phone && !email) return new Contact(null, null);
+    var user = data.users().findById(id).orElseThrow();
     return new Contact(
-        member.isSharePhone() ? phones.decrypt(id, member.getUser().getContactPhone()) : null,
-        member.isShareEmail() ? emails.decrypt(id, member.getUser().getContactEmail()) : null);
+        phone ? phones.decrypt(id, user.getContactPhone()) : null,
+        email ? emails.decrypt(id, user.getContactEmail()) : null);
   }
 }

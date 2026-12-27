@@ -83,7 +83,7 @@ query CalendarStatus { calendarSubscriptionId }
 mutation SubscribeCalendar($id:ID){subscribeCalendar(replaceId:$id)}
 mutation RevokeCalendar($id:ID!){revokeCalendar(id:$id)}
 
-query ContactProfile {contactProfile{revision contact{phone email} sharing{organizationId organizationName phone email}}}
-mutation SaveContact($revision:Int!,$phone:String,$email:String,$sharePhone:[ID!]!,$shareEmail:[ID!]!){saveContact(revision:$revision,phone:$phone,email:$email,sharePhone:$sharePhone,shareEmail:$shareEmail)}
+query ContactProfile {contactProfile{revision contact{phone email} sharing{organizationId organizationName phone email} events{eventId title date organizationName phone email}}}
+mutation SaveContact($revision:Int!,$phone:String,$email:String,$sharePhone:[ID!]!,$shareEmail:[ID!]!,$eventPhone:[ID!]!,$eventEmail:[ID!]!){saveContact(revision:$revision,phone:$phone,email:$email,sharePhone:$sharePhone,shareEmail:$shareEmail,eventPhone:$eventPhone,eventEmail:$eventEmail)}
 query MemberContact($organizationId:ID!,$userId:ID!){contact:memberContact(organizationId:$organizationId,userId:$userId){phone email}}
 query AssignmentContact($registrationId:ID!){contact:assignmentContact(registrationId:$registrationId){phone email}}

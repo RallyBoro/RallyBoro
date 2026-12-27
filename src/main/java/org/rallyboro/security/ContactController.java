@@ -25,8 +25,10 @@ public class ContactController {
 
   @MutationMapping
   public boolean saveContact(Principal principal, @Argument int revision, @Argument String phone,
-      @Argument String email, @Argument List<UUID> sharePhone, @Argument List<UUID> shareEmail) {
-    return contacts.save(access.actor(principal), revision, phone, email, sharePhone, shareEmail);
+      @Argument String email, @Argument List<UUID> sharePhone, @Argument List<UUID> shareEmail,
+      @Argument List<UUID> eventPhone, @Argument List<UUID> eventEmail) {
+    return contacts.save(access.actor(principal), revision, phone, email, sharePhone, shareEmail,
+        eventPhone, eventEmail);
   }
 
   @QueryMapping

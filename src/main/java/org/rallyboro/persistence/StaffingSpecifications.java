@@ -69,6 +69,19 @@ public final class StaffingSpecifications {
     };
   }
 
+  public static Specification<EventEntity> confirmedEvents(UUID user) {
+    return (event, query, cb) -> {
+      var bookings = query.subquery(UUID.class);
+      var row = bookings.from(RegistrationEntity.class);
+      bookings
+          .select(row.get(RegistrationEntity_.shift).get(ShiftEntity_.job).get(JobEntity_.eventId))
+          .where(
+              cb.equal(row.get(RegistrationEntity_.participant).get(ParticipantEntity_.userId), user),
+              cb.equal(row.get(RegistrationEntity_.status), "CONFIRMED"));
+      return event.get(EventEntity_.id).in(bookings);
+    };
+  }
+
   public static Specification<RegistrationEntity> ownRegistrations(UUID user, UUID organization) {
     return (registration, query, cb) -> {
       var own =

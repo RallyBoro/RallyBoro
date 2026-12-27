@@ -10,9 +10,9 @@ Java 25, Docker Engine, and Compose. Maven installs Node 24.22.3 locally for the
 
 PostgreSQL is operator-provided infrastructure. This repository does not provision it or store its credentials. Supply a dedicated database and non-superuser role with schema creation privileges for Flyway. Ensure the database is reachable on an existing Docker network.
 
-## Pre-alpha database requirements
+## Database migration requirements
 
-V12 introduces event series and assumes an empty event table. Use a fresh database for a new pre-alpha deployment. If a pilot database contains events, keep it as a rollback copy and start with an empty schedule in a separate database. V14 removes the pilot import marker, the redundant membership role and the booking reconstruction flag. The app reads local credentials and scoped permissions from PostgreSQL.
+V12 introduces event series and assumes an empty event table. Use a fresh database for a new deployment. If a pilot database contains events, keep it as a rollback copy and start with an empty schedule in a separate database. V14 removes the pilot import marker, the redundant membership role and the booking reconstruction flag. The app reads local credentials and scoped permissions from PostgreSQL.
 
 ## Application configuration
 

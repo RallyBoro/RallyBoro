@@ -22,6 +22,8 @@ export function ContactSettings() {
         email: String(form.get("email")),
         sharePhone: form.getAll("sharePhone").map(String),
         shareEmail: form.getAll("shareEmail").map(String),
+        eventPhone: form.getAll("eventPhone").map(String),
+        eventEmail: form.getAll("eventEmail").map(String),
       });
       setSaved(true);
       load.refresh();
@@ -79,37 +81,35 @@ export function ContactSettings() {
             <p className="small muted">
               Organization managers and managers of events you’re signed up for
               can see the fields you select. Clear a box and save to stop
-              sharing.
+              organization-wide sharing.
             </p>
             {profile.sharing.map((org) => (
-              <div className="shift-row" key={org.organizationId}>
-                <strong>{org.organizationName}</strong>
-                <div className="action-row">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      name="shareEmail"
-                      aria-label={"Share email with " + org.organizationName}
-                      value={org.organizationId}
-                      defaultChecked={org.email}
-                    />{" "}
-                    Email
-                  </label>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      name="sharePhone"
-                      aria-label={"Share phone with " + org.organizationName}
-                      value={org.organizationId}
-                      defaultChecked={org.phone}
-                    />{" "}
-                    Phone
-                  </label>
-                </div>
-              </div>
+              <SharingRow
+                key={org.organizationId}
+                id={org.organizationId}
+                label={org.organizationName}
+                scope="share"
+                selection={org}
+              />
             ))}
           </>
         )}
+        <h3>Share by event</h3>
+        <p className="small muted">
+          {profile.events.length === 0
+            ? "After you sign up, you can share details with managers of just that event."
+            : "Event managers can see selected details for all your confirmed shifts at that event. Canceling your last shift clears the event selection. Fields shared with the organization remain visible even if unchecked here."}
+        </p>
+        {profile.events.map((event) => (
+          <SharingRow
+            key={event.eventId}
+            id={event.eventId}
+            label={event.title}
+            detail={event.date + " · " + event.organizationName}
+            scope="event"
+            selection={event}
+          />
+        ))}
       </fieldset>
       {error && <Alert>{error}</Alert>}
       {saved && (
@@ -121,6 +121,47 @@ export function ContactSettings() {
         Save contact preferences
       </button>
     </form>
+  );
+}
+
+function SharingRow({
+  id,
+  label,
+  detail,
+  scope,
+  selection,
+}: {
+  id: string;
+  label: string;
+  detail?: string;
+  scope: "share" | "event";
+  selection: { email: boolean; phone: boolean };
+}) {
+  const recipient = detail ? label + " · " + detail : label;
+  return (
+    <div className="shift-row">
+      <div>
+        <strong>{label}</strong>
+        {detail && <div className="small muted">{detail}</div>}
+      </div>
+      <div className="action-row">
+        {(["email", "phone"] as const).map((field) => {
+          const title = field === "email" ? "Email" : "Phone";
+          return (
+            <label className="check" key={field}>
+              <input
+                type="checkbox"
+                name={scope + title}
+                aria-label={"Share " + field + " with " + recipient}
+                value={id}
+                defaultChecked={selection[field]}
+              />{" "}
+              {title}
+            </label>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -167,7 +208,7 @@ function ContactDetails({ target }: { target: Target }) {
       )}
       {contact?.phone && <a href={"tel:" + contact.phone}>{contact.phone}</a>}
       {!contact?.phone && !contact?.email && (
-        <span>No contact details shared with this organization.</span>
+        <span>No contact details shared.</span>
       )}
     </div>
   );

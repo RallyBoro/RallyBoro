@@ -43,9 +43,11 @@ public class PilotUiServer {
     System.setProperty("server.port", "18080");
     System.setProperty("server.address", "127.0.0.1");
     String smtp = System.getenv("RALLYBORO_TEST_SMTP");
-    if (smtp != null) {
-      byte[] key = new byte[32];
-      new SecureRandom().nextBytes(key);
+    byte[] key = new byte[32];
+    new SecureRandom().nextBytes(key);
+    if (smtp == null) {
+      System.setProperty("rallyboro.contact.key", Base64.getEncoder().encodeToString(key));
+    } else {
       System.setProperty("spring.mail.host", "127.0.0.1");
       System.setProperty("spring.mail.port", smtp);
       System.setProperty("spring.mail.properties.mail.smtp.starttls.required", "false");

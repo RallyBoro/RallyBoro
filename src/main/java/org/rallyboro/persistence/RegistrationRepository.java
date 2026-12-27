@@ -13,6 +13,8 @@ public interface RegistrationRepository extends LockedRepository<RegistrationEnt
       findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
           UUID user, String status, Instant now);
 
+  boolean existsByParticipantIdAndShiftJobEventIdAndStatus(UUID participant, UUID event, String status);
+
   boolean existsByParticipantUserIdAndShiftJobEventId(UUID user, UUID event);
 
   boolean existsByShiftJobIdAndStatus(UUID job, String status);

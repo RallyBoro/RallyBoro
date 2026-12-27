@@ -775,6 +775,10 @@ public class StaffingService {
     registration = data.registrations().lockById(id).orElseThrow(StaffingService::unavailable);
     registration.setStatus("CANCELLED");
     registration.setUpdatedAt(Instant.now());
+    if (!data.registrations().existsByParticipantIdAndShiftJobEventIdAndStatus(
+        participant.getId(), event.getId(), "CONFIRMED")) {
+      participant.getEventConsent().remove(event.getId());
+    }
     return registration(actor, registration);
   }
 }

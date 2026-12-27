@@ -325,7 +325,7 @@ class AccountEmailTest extends PostgresIntegrationTest {
     var actor = new Actor(person.id(), null, false, true);
     var first = organizations.create(actor, "First").id();
     var second = organizations.create(actor, "Second").id();
-    contacts.save(actor, 0, "555-0100", "share@example.test", List.of(first), List.of(second));
+    contacts.save(actor, 0, "555-0100", "share@example.test", List.of(first), List.of(second), List.of(), List.of());
     assertThat(contacts.profile(actor).contact().phone()).isEqualTo("555-0100");
     assertThat(contacts.member(actor, first, actor.id())).isEqualTo(new Contacts.Contact("555-0100", null));
     assertThat(contacts.member(actor, second, actor.id())).isEqualTo(new Contacts.Contact(null, "share@example.test"));
@@ -333,9 +333,9 @@ class AccountEmailTest extends PostgresIntegrationTest {
         byte[].class, actor.id()), StandardCharsets.UTF_8)).doesNotContain("share@example.test");
     var api = new Actor(actor.id(), first, true, true);
     assertThatThrownBy(() -> contacts.member(api, first, actor.id())).isInstanceOf(DomainException.class);
-    contacts.save(actor, 1, "555-0100", null, List.of(), List.of());
+    contacts.save(actor, 1, "555-0100", null, List.of(), List.of(), List.of(), List.of());
     assertThat(contacts.member(actor, first, actor.id()).phone()).isNull();
-    assertThatThrownBy(() -> contacts.save(actor, 0, "555-0100", null, List.of(first), List.of()))
+    assertThatThrownBy(() -> contacts.save(actor, 0, "555-0100", null, List.of(first), List.of(), List.of(), List.of()))
         .isInstanceOf(DomainException.class);
   }
 
@@ -348,7 +348,7 @@ class AccountEmailTest extends PostgresIntegrationTest {
     var volunteer = new Actor(person.id(), null, false, true);
     UUID org = organizations.create(organizer, "First").id();
     organizations.accept(volunteer, organizations.invite(organizer, org, false, false, null).token());
-    contacts.save(volunteer, 0, "555-0100", member, List.of(org), List.of());
+    contacts.save(volunteer, 0, "555-0100", member, List.of(org), List.of(), List.of(), List.of());
     String date = LocalDate.now().plusDays(7).toString();
     var event = staffing.saveEvent(organizer,
         new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
@@ -360,6 +360,11 @@ class AccountEmailTest extends PostgresIntegrationTest {
     var booking = staffing.signup(volunteer, shift.id(), volunteer.id(), UUID.randomUUID(), false);
     assertThat(contacts.assignment(organizer, booking.id()))
         .isEqualTo(new Contacts.Contact("555-0100", null));
+    contacts.save(volunteer, 1, "555-0100", member, List.of(org), List.of(),
+        List.of(), List.of(event.id()));
+    assertThat(contacts.assignment(organizer, booking.id()))
+        .isEqualTo(new Contacts.Contact("555-0100", member));
+    assertThat(contacts.member(organizer, org, volunteer.id()).email()).isNull();
     assertThatThrownBy(() -> contacts.assignment(volunteer, booking.id()))
         .isInstanceOf(DomainException.class);
     staffing.cancel(volunteer, booking.id(), false);
@@ -368,5 +373,53 @@ class AccountEmailTest extends PostgresIntegrationTest {
     organizations.membership(organizer, org, volunteer.id(), false, false, true);
     organizations.accept(volunteer, organizations.invite(organizer, org, false, false, null).token());
     assertThat(contacts.member(organizer, org, volunteer.id()).phone()).isNull();
+  }
+
+  @Test
+  void saveContact_EventOnlyNonmember_LimitsSharingToConfirmedEventAndClearsOnLastCancellation()
+      throws Exception {
+    String host = "eventhost@example.test", email = "eventvolunteer@example.test";
+    var account = accounts.register("eventhost", "Host", PASSWORD, host, code(null, host), "local");
+    var person = accounts.register("eventvolunteer", "Volunteer", PASSWORD, email, code(null, email), "local");
+    var manager = new Actor(account.id(), null, false, true);
+    var user = new Actor(person.id(), null, false, true);
+    UUID org = organizations.create(manager, "Festival").id();
+    String date = LocalDate.now().plusDays(7).toString();
+    UUID[] events = new UUID[2], shifts = new UUID[2], bookings = new UUID[2];
+    UUID extraShift = null;
+    for (int i = 0; i < 2; i++) {
+      String title = "Welcome " + i;
+      var event = staffing.saveEvent(manager,
+          new EventInput(null, org, title, "", "", date, "UTC", "PRIVATE", false, null));
+      events[i] = event.id();
+      var job = staffing.saveJob(manager, new JobInput(null, event.id(), "Welcome team", "", ""));
+      if (i == 0) {
+        extraShift = staffing.saveShift(manager,
+            new ShiftInput(null, job.id(), date + "T12:00:00Z", date + "T13:00:00Z", 2)).id();
+      }
+      shifts[i] = staffing.saveShift(manager,
+          new ShiftInput(null, job.id(), date + "T1" + i + ":00:00Z",
+              date + "T1" + i + ":30:00Z", 2)).id();
+      staffing.saveEvent(manager, new EventInput(event.id(), org, title, "", "", date, "UTC",
+          "PRIVATE", true, event.revision()));
+      invitations.accept(user, invitations.create(manager, event.id(), false).token());
+      assertThatThrownBy(() -> contacts.save(user, 0, "555-0101", email, List.of(), List.of(),
+          List.of(event.id()), List.of())).isInstanceOf(DomainException.class);
+      bookings[i] = staffing.signup(user, shifts[i], user.id(), UUID.randomUUID(), false).id();
+    }
+    contacts.save(user, 0, "555-0101", email, List.of(), List.of(), List.of(events[0]), List.of());
+    assertThat(contacts.profile(user).events()).hasSize(2);
+    assertThat(contacts.assignment(manager, bookings[0])).isEqualTo(new Contacts.Contact("555-0101", null));
+    assertThat(contacts.assignment(manager, bookings[1])).isEqualTo(new Contacts.Contact(null, null));
+    assertThat(contacts.member(manager, org, user.id())).isEqualTo(new Contacts.Contact(null, null));
+    contacts.save(user, 1, "555-0101", email, List.of(), List.of(), List.of(), List.of(events[0]));
+    assertThat(contacts.assignment(manager, bookings[0])).isEqualTo(new Contacts.Contact(null, email));
+    var extra = staffing.signup(user, extraShift, user.id(), UUID.randomUUID(), false);
+    assertThat(contacts.profile(user).events()).hasSize(2);
+    staffing.cancel(user, bookings[0], false);
+    assertThat(contacts.assignment(manager, extra.id())).isEqualTo(new Contacts.Contact(null, email));
+    staffing.cancel(user, extra.id(), false);
+    var again = staffing.signup(user, shifts[0], user.id(), UUID.randomUUID(), false);
+    assertThat(contacts.assignment(manager, again.id())).isEqualTo(new Contacts.Contact(null, null));
   }
 }

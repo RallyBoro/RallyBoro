@@ -1,6 +1,7 @@
 type Contact { phone: String, email: String }
 type Sharing { organizationId: ID!, organizationName: String!, phone: Boolean!, email: Boolean! }
-type ContactProfile { revision: Int!, contact: Contact!, sharing: [Sharing!]! }
+type EventSharing { eventId: ID!, title: String!, date: String!, organizationName: String!, phone: Boolean!, email: Boolean! }
+type ContactProfile { revision: Int!, contact: Contact!, sharing: [Sharing!]!, events: [EventSharing!]! }
 type Query {
   "Browser only. Null when contact encryption is not configured."
   contactProfile: ContactProfile
@@ -70,8 +71,8 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
-  "Browser only. Replace personal contact details and organization sharing selections."
-  saveContact(revision: Int!, phone: String, email: String, sharePhone: [ID!]!, shareEmail: [ID!]!): Boolean!
+  "Browser only. Replace personal contact details and all organization and event sharing selections."
+  saveContact(revision: Int!, phone: String, email: String, sharePhone: [ID!]!, shareEmail: [ID!]!, eventPhone: [ID!]!, eventEmail: [ID!]!): Boolean!
   "Browser only. Issue a private feed token once. Supply the current ID to replace a link."
   subscribeCalendar(replaceId: ID): String!
   "Browser only. Revoke the matching subscription immediately."

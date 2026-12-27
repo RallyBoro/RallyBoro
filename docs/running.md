@@ -259,7 +259,18 @@ Bookings preserve the job name, start and end instants and timezone at signup. C
 
 ## API keys
 
-V11 preserves existing organization keys. Signed-in users can create up to ten active keys across all scopes under **Account → API keys & integrations**. Keys default to seven days. Set `RALLYBORO_API_KEY_MAX_DAYS` between 7 and 365 (default 90) to limit which of 7, 30, 90 and 365 days can be selected for new keys. Lowering the maximum does not revoke existing keys.
+Signed-in users can create up to ten active keys across all scopes under **Account → API keys & integrations**. By default the choices are 7, 30 and 90 days, with 7 days selected.
+
+To offer non-expiring keys and make **Never** the default for both personal and organization keys, set these environment variables and restart the application.
+
+```dotenv
+RALLYBORO_API_KEY_LIFETIMES=7,30,90,never
+RALLYBORO_API_KEY_DEFAULT_LIFETIME=never
+```
+
+Use a comma-separated list of distinct day counts (1 through 100,000,000) and optionally `never`. The default must be in the list. If you omit the default, include 7 in the list. Invalid settings prevent startup.
+
+Policy changes apply only to new keys. Non-expiring keys count toward the active limit and remain valid until revoked or invalidated. Removing `never` from the list leaves existing non-expiring keys active. Revoke unused keys in account settings.
 
 ## Personal calendar subscriptions
 

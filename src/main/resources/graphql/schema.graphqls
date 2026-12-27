@@ -148,14 +148,14 @@ type Mutation {
   assignVolunteer(shiftId: ID!, userId: ID!, requestId: ID!): Registration!
   "Event managers with write access. Remove a confirmed assignment."
   removeAssignment(id: ID!): Registration!
-  "Browser session only. Limit a key to a current organization membership. Save the secret once."
-  createAgentToken(organizationId: ID!, name: String!, writeEnabled: Boolean!, expiresInDays: Int! = 7): TokenGrant!
-  "Browser session only. Volunteer access across your organizations and invitations. Save the secret once."
-  createPersonalToken(name: String!, writeEnabled: Boolean! = false, expiresInDays: Int! = 7): TokenGrant!
+  "Browser session only. Limit a key to a current organization membership. Save the secret once. Omit expiresInDays for the default or pass null for no expiration if allowed."
+  createAgentToken(organizationId: ID!, name: String!, writeEnabled: Boolean!, expiresInDays: Int): TokenGrant!
+  "Browser session only. Volunteer access across your organizations and invitations. Save the secret once. Omit expiresInDays for the default or pass null for no expiration if allowed."
+  createPersonalToken(name: String!, writeEnabled: Boolean! = false, expiresInDays: Int): TokenGrant!
   "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { apiKeyLifetimes: [Int!]!, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
@@ -178,7 +178,7 @@ type Registration { guest: Boolean!, booked: BookedSchedule!, reference: String!
 type AccessOverview { items: [AccessRow!]!, total: Int!, allEvents: [String!]! }
 type AccessRow { id: ID!, title: String!, eventDate: String!, managers: [String!]! }
 type Member { owner: Boolean!, reference: String!, directOrganizer: Boolean!, eventGrantCount: Int, id: ID!, displayName: String!, canManage: Boolean!, canOrganize: Boolean! }
-type AgentToken { id: ID!, name: String!, organizationId: ID, organizationName: String, lastUsedAt: String, writeEnabled: Boolean!, expiresAt: String!, revoked: Boolean!, expired: Boolean! }
+type AgentToken { id: ID!, name: String!, organizationId: ID, organizationName: String, lastUsedAt: String, writeEnabled: Boolean!, expiresAt: String, revoked: Boolean!, expired: Boolean! }
 type TokenGrant { token: String!, details: AgentToken! }
 input EventInput {
   id: ID, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,

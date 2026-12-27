@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.rallyboro.security.Access;
+import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.AgentTokens;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -165,8 +167,8 @@ public class StaffingController {
       @Argument UUID organizationId,
       @Argument String name,
       @Argument boolean writeEnabled,
-      @Argument int expiresInDays) {
-    return tokens.create(
+      @Argument ArgumentValue<Integer> expiresInDays) {
+    return createToken(
         access.actor(principal), organizationId, name, writeEnabled, expiresInDays);
   }
 
@@ -175,8 +177,16 @@ public class StaffingController {
       Principal principal,
       @Argument String name,
       @Argument boolean writeEnabled,
-      @Argument int expiresInDays) {
-    return tokens.create(access.actor(principal), null, name, writeEnabled, expiresInDays);
+      @Argument ArgumentValue<Integer> expiresInDays) {
+    return createToken(access.actor(principal), null, name, writeEnabled, expiresInDays);
+  }
+
+  private TokenGrant createToken(
+      Actor actor, UUID org, String name, boolean write,
+      ArgumentValue<Integer> days) {
+    return days.isOmitted()
+        ? tokens.create(actor, org, name, write)
+        : tokens.create(actor, org, name, write, days.value());
   }
 
   @MutationMapping

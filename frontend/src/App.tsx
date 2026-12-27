@@ -446,7 +446,7 @@ export function App() {
               element={
                 <Settings
                   memberships={viewer.memberships}
-                  lifetimes={session.data.appInfo.apiKeyLifetimes}
+                  policy={session.data.appInfo}
                 />
               }
             />

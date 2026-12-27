@@ -76,6 +76,8 @@ public final class Models {
       boolean emailEnabled,
       boolean externalMessagingRequired,
       List<Integer> apiKeyLifetimes,
+      boolean apiKeyNeverAllowed,
+      Integer apiKeyDefaultDays,
       boolean guestEmailEnabled,
       int minimumPasswordLength) {}
 

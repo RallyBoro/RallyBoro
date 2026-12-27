@@ -48,7 +48,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "rallyboro.account-attempts-per-minute=1000"
+      "rallyboro.account-attempts-per-minute=1000",
+      "rallyboro.api-key-lifetimes=7,30,90,never",
+      "rallyboro.api-key-default-lifetime=never"
     })
 class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   @TestConfiguration
@@ -1106,6 +1108,44 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     organizations.membership(owner.actor(), org, member.id(), false, false, false);
     assertThat(access.organizer(member.actor(), org)).isFalse();
     assertThat(access.manageEvent(member.actor(), id, org)).isTrue();
+  }
+
+  @Test
+  void authenticate_ExpiredKeyAlongsideNeverKey_RejectsOnlyExpiredKey() throws Exception {
+    var owner = registeredPerson();
+    var org = organization(owner);
+    var finite = tokens.create(owner.actor(), org, "Finite", false, 7);
+    var permanent = tokens.create(owner.actor(), org, "Never", false, null);
+    db.update("UPDATE agent_token SET expires_at=now() WHERE id=?", finite.details().id());
+    assertThat(tokens.authenticate(finite.token())).isNull();
+    assertThat(tokens.authenticate(permanent.token())).isNotNull();
+    var page = tokens.list(owner.actor(), 0, 1);
+    assertThat(page).extracting("id").containsExactly(permanent.details().id(), finite.details().id());
+    assertThat(page.getLast().expired()).isTrue();
+  }
+
+  @Test
+  void createPersonalToken_NeverDefault_ListsAuthenticatesAndRevokesKey() throws Exception {
+    var owner = person();
+    var result = gql(owner.browser(), """
+        mutation {
+          createPersonalToken(name:"Default") { token details { id expiresAt expired } }
+          explicit: createPersonalToken(name:"Explicit", expiresInDays:null) { details { expiresAt } }
+          finite: createPersonalToken(name:"Finite", expiresInDays:30) { details { expiresAt } }
+        }
+        """, Map.of());
+    var grant = result.at("/data/createPersonalToken");
+    assertThat(grant.at("/details/expiresAt").isNull()).isTrue();
+    assertThat(grant.at("/details/expired").booleanValue()).isFalse();
+    assertThat(result.at("/data/explicit/details/expiresAt").isNull()).isTrue();
+    assertThat(result.at("/data/finite/details/expiresAt").isString()).isTrue();
+    String raw = grant.get("token").asText();
+    assertThat(tokens.authenticate(raw)).isNotNull();
+    assertThat(tokens.list(owner.actor(), 0, 0)).hasSize(3);
+    tokens.revoke(owner.actor(), UUID.fromString(grant.at("/details/id").asText()));
+    assertThat(tokens.authenticate(raw)).isNull();
+    assertThat(tokens.list(owner.actor(), 0, 0)).hasSize(2);
+    assertThat(tokens.list(owner.actor(), 0, 1).getLast().revoked()).isTrue();
   }
 
   @Test

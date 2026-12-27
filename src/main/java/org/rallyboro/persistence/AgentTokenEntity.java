@@ -96,6 +96,10 @@ public class AgentTokenEntity {
     this.writeEnabled = writeEnabled;
   }
 
+  public boolean expiredAt(Instant now) {
+    return expiresAt != null && !expiresAt.isAfter(now);
+  }
+
   public Instant getExpiresAt() {
     return expiresAt;
   }

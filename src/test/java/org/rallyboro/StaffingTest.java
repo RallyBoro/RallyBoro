@@ -640,6 +640,20 @@ class StaffingTest extends PostgresIntegrationTest {
   }
 
   @Test
+  void createPersonalToken_NeverDisabled_RejectsExplicitNullAndDefaultsToFinite() throws Exception {
+    fixture(2, 10);
+    var browser = login("volunteer");
+    var result = gql(browser, """
+        mutation { createPersonalToken(name:"Default") { details { expiresAt } } }
+        """, Map.of());
+    assertThat(result.at("/data/createPersonalToken/details/expiresAt").isString()).isTrue();
+    var denied = gql(browser, """
+        mutation { createPersonalToken(name:"Never", expiresInDays:null) { details { id } } }
+        """, Map.of());
+    assertThat(denied.toString()).contains("INVALID_INPUT");
+  }
+
+  @Test
   void agent_readOnlyTokenAndRevocation_limitPermissions() throws Exception {
     UUID shift = fixture(2, 10);
     Browser browser = login("volunteer");

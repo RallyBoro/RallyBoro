@@ -151,19 +151,21 @@ export function RecoveryEmail({ required }: { required: boolean }) {
                 />
               </label>
               {error && <Alert>{error}</Alert>}
-              <button className="primary" disabled={busy}>
-                Verify and save email
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setEmail("");
-                  setError("");
-                }}
-              >
-                Request another code
-              </button>
+              <div className="action-row">
+                <button className="primary" disabled={busy}>
+                  Verify and save email
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setEmail("");
+                    setError("");
+                  }}
+                >
+                  Request another code
+                </button>
+              </div>
             </form>
           ) : (
             <EmailRequest onSent={setEmail} />

@@ -191,6 +191,25 @@ Automated suites use the isolated application/disposable-database approach. As c
 
 Backup/restore covers users, memberships, staffing, retry receipts, token hashes, and migration history. Do not copy sessions or deployment credentials into a backup archive. Restore with external authentication configuration appropriate to the destination; validate membership and permissions before sharing access.
 
+## Responsive layout review
+
+Run the two sweeps sequentially after installing Chromium as described above. The second run enables email forms on the disposable host with discovery disabled. The review does not require provider credentials or delivery of real email.
+
+```bash
+scripts/test-ui.sh --config=layout.config.ts
+RALLYBORO_TEST_SMTP=17999 RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh --config=layout.config.ts
+```
+
+The normal suite tests the detector with controlled examples. The separate review measures Chromium at 320, 375, 390, 768, 1024, 1280 and 1440 CSS pixels. It uses the packaged app, synthetic accounts and local copies of the public pages. Provider options, pending social enrollment and email delivery acknowledgements are simulated. The commands above record findings for review. With default host settings and no arguments, `scripts/test-ui.sh` runs both sweeps before the normal browser suite on separate disposable hosts. This includes CI. The script sets `RALLYBORO_LAYOUT_STRICT=true` for each sweep to fail on findings while still collecting the other states. Passing Playwright arguments selects only the requested run.
+
+Inspect `target/layout-{default,email}-*.jsonl`. Each line records one state and width, panel positions, and findings with DOM selectors and CSS pixel measurements. The files omit page text, credentials, URLs and screenshots. For example, print the right edges of the Calendar, GraphQL and New API key panels at desktop width with `jq`:
+
+```bash
+jq 'select(.state == "integrations expanded" and .width == 1280) | .panels' target/layout-default-PublicAndAccountPages.jsonl
+```
+
+Compare stacked panels by their left and right coordinates in DOM order. A panel resize lists its left and right edges before and after expansion. A row offset measures the difference between control centers. Negative offsets mean the first control is higher. Check flagged spacing, split words and wrapped actions in context. Intentional wrapping or a narrow reading column can be appropriate. Use the browser to review visual hierarchy and spacing alongside the measurements.
+
 ## Public event discovery
 
 When enabled, the signed-out home page and `/discover` browse public events on this deployment without granting signup or organization permissions. Organizers must set PUBLIC visibility and explicitly enable listing before an event appears in search. PUBLIC unlisted links work through `/public/events/:id`; private/hidden event details are unavailable there. Existing events migrate to unlisted in V5; keep the pilot's private/hidden visibility unchanged.

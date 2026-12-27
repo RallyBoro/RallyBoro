@@ -67,7 +67,7 @@ export function Settings({
     }
   }
   return (
-    <>
+    <div className="settings-page">
       <div className="page-heading">
         <div>
           <h1>API keys &amp; integrations</h1>
@@ -203,6 +203,6 @@ export function Settings({
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

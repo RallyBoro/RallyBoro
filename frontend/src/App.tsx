@@ -215,17 +215,19 @@ export function App() {
           <h1>Reset password</h1>
           <p>Sign out to continue with this reset link.</p>
           {logoutError && <p role="alert">{logoutError}</p>}
-          <button className="primary" onClick={logout}>
-            Sign out and continue
-          </button>
-          <button
-            onClick={() => {
-              setReset(null);
-              navigate("/");
-            }}
-          >
-            Cancel
-          </button>
+          <div className="action-row">
+            <button className="primary" onClick={logout}>
+              Sign out and continue
+            </button>
+            <button
+              onClick={() => {
+                setReset(null);
+                navigate("/");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
         </section>
       </main>
     );

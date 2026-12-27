@@ -40,7 +40,7 @@ export async function measure() {
 
   // Compare both edges, including middle outliers, even if everything fits the viewport.
   const panels = elements(
-    ".panel,.empty,.registration-card,.event-card,.job-panel,.coverage",
+    ".panel,.empty,.registration-card,.event-grid,.event-card,.job-panel,.coverage",
   );
   for (const parent of new Set(panels.map((el) => el.parentElement!))) {
     const stack = panels.filter((el) => el.parentElement === parent);

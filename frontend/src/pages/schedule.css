@@ -26,6 +26,9 @@
   align-items: center;
   gap: 0.45rem;
 }
+.schedule-path + .schedule-links {
+  margin-top: 0.75rem;
+}
 .schedule-path .back {
   min-height: 42px;
   margin: 0;
@@ -249,6 +252,14 @@
   }
 }
 @container (max-width: 30rem) {
+  .coverage-slot > header > span {
+    flex-basis: 100%;
+  }
+  .coverage-slot > header > button {
+    flex: 1 1 0;
+    padding-inline: 0.5rem;
+    align-self: stretch;
+  }
   .schedule-heading {
     margin-top: 0.45rem;
   }
@@ -278,6 +289,7 @@
 .schedule-actions .series-panel { order: 10; }
 .series-panel form { display: grid; gap: 1rem; }
 .series-panel .action-row { align-items: end; }
+.series-panel label { margin: 0; }
 .series-panel input { max-width: 100%; }
 
 .event-access-details .invite-tabs {
@@ -285,6 +297,7 @@
   flex-wrap: nowrap;
 }
 .invite-tabs button {
+  overflow-wrap: normal;
   min-height: 44px;
   padding-inline: clamp(0.35rem, 2cqi, 1rem);
 }

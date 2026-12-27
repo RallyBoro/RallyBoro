@@ -18,6 +18,22 @@ test("measure_WiderMiddlePanel_ReportsRightEdgesWithoutViewportOverflow", async 
   );
 });
 
+test("measure_MultiColumnResults_ComparesSearchWithTheWholeGrid", async ({
+  page,
+}) => {
+  await page.setContent(`<main style="width:280px">
+    <form class="panel" style="width:240px">Search</form>
+    <p>Results</p>
+    <div class="event-grid" style="display:grid;grid-template-columns:1fr 1fr">
+      <article class="event-card">One</article>
+      <article class="event-card">Two</article>
+    </div>
+  </main>`);
+  expect((await page.evaluate(measure)).findings).toMatchObject([
+    { rule: "panel-right", pixels: [248, 288] },
+  ]);
+});
+
 test("measure_HiddenAndAlignedControls_IgnoresClosedContentAndNormalWordWrapping", async ({
   page,
 }) => {

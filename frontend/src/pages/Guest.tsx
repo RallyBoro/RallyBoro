@@ -247,23 +247,25 @@ function Invitation({
                   Accepting access does not reserve a shift.
                 </p>
                 {error && <Alert>{error}</Alert>}
-                <button className="primary" disabled={busy || !name.trim()}>
-                  {emailEnabled
-                    ? "Verify and join as guest"
-                    : "Continue as guest"}
-                </button>
-                {emailEnabled && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setEmail("");
-                      setError("");
-                    }}
-                  >
-                    Change email or resend code
+                <div className="action-row">
+                  <button className="primary" disabled={busy || !name.trim()}>
+                    {emailEnabled
+                      ? "Verify and join as guest"
+                      : "Continue as guest"}
                   </button>
-                )}
+                  {emailEnabled && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setEmail("");
+                        setError("");
+                      }}
+                    >
+                      Change email or resend code
+                    </button>
+                  )}
+                </div>
               </form>
             )}
             <p>

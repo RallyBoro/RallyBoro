@@ -61,7 +61,7 @@ export function Account({
     }
   }
   return (
-    <>
+    <div className="settings-page">
       <div className="page-heading">
         <h1>Account</h1>
       </div>
@@ -141,6 +141,6 @@ export function Account({
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

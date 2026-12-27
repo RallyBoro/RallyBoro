@@ -268,7 +268,7 @@ RALLYBORO_API_KEY_LIFETIMES=7,30,90,never
 RALLYBORO_API_KEY_DEFAULT_LIFETIME=never
 ```
 
-Use a comma-separated list of distinct day counts (1 through 100,000,000) and optionally `never`. The default must be in the list. If you omit the default, include 7 in the list. Invalid settings prevent startup. Without an explicit list, `RALLYBORO_API_KEY_MAX_DAYS` (7–365, default 90) filters the original choices of 7, 30, 90 and 365 days.
+Use a comma-separated list of distinct day counts (1 through 100,000,000) and optionally `never`. The default must be in the list. If you omit the default, include 7 in the list. Invalid settings prevent startup.
 
 Policy changes apply only to new keys. Non-expiring keys count toward the active limit and remain valid until revoked or invalidated. Removing `never` from the list leaves existing non-expiring keys active. Revoke unused keys in account settings.
 

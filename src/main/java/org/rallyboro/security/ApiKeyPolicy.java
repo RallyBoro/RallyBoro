@@ -12,26 +12,18 @@ public final class ApiKeyPolicy {
   private final Integer defaultDays;
 
   public ApiKeyPolicy(
-      @Value("${rallyboro.api-key-lifetimes:}") String options,
-      @Value("${rallyboro.api-key-default-lifetime:}") String defaultLifetime,
-      @Value("${rallyboro.api-key-max-days:90}") int maxDays) {
-    if (options.isBlank()) {
-      if (maxDays < 7 || maxDays > 365)
-        throw new IllegalArgumentException("API key maximum must be between 7 and 365 days.");
-      days = List.of(7, 30, 90, 365).stream().filter(day -> day <= maxDays).toList();
-      neverAllowed = false;
-    } else {
-      var values = new ArrayList<Integer>();
-      for (String option : options.split(",", -1)) {
-        Integer value = parse(option);
-        if (values.contains(value))
-          throw new IllegalArgumentException("Duplicate API key lifetime: " + option);
-        values.add(value);
-      }
-      neverAllowed = values.remove(null);
-      days = List.copyOf(values);
+      @Value("${rallyboro.api-key-lifetimes}") String options,
+      @Value("${rallyboro.api-key-default-lifetime}") String defaultLifetime) {
+    var values = new ArrayList<Integer>();
+    for (String option : options.split(",", -1)) {
+      Integer value = parse(option);
+      if (values.contains(value))
+        throw new IllegalArgumentException("Duplicate API key lifetime: " + option);
+      values.add(value);
     }
-    defaultDays = defaultLifetime.isBlank() ? Integer.valueOf(7) : parse(defaultLifetime);
+    neverAllowed = values.remove(null);
+    days = List.copyOf(values);
+    defaultDays = parse(defaultLifetime);
     if (!allows(defaultDays))
       throw new IllegalArgumentException("Default API key lifetime must be an allowed lifetime.");
   }

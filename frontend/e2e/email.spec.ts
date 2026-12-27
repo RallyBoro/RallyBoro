@@ -7,6 +7,7 @@ import {
   type APIRequestContext,
 } from "@playwright/test";
 
+const guestEmail = process.env.RALLYBORO_GUEST_EMAIL_ENABLED === "true";
 const required = process.env.RALLYBORO_REQUIRE_EXTERNAL_MESSAGING === "true";
 const port = process.env.RALLYBORO_TEST_INBOX;
 if (port && /^\d+$/.test(port)) {
@@ -48,11 +49,10 @@ if (port && /^\d+$/.test(port)) {
 
     return { click, read, code };
   }
-  test("resumeGuest_EmailEnabled_RequiresVerificationAndRestoresBooking", async ({
-    browser,
-    page,
-    request,
-  }, info) => {
+  const guestTest = guestEmail
+    ? "resumeGuest_EmailEnabled_RequiresVerificationAndRestoresBooking"
+    : "resumeGuest_AccountEmailOnly_UsesPrivateLinkWithoutVerification";
+  test(guestTest, async ({ browser, page, request }, info) => {
     const organizer = await browser.newPage({
       baseURL: "http://127.0.0.1:18080",
     });
@@ -92,6 +92,31 @@ if (port && /^\d+$/.test(port)) {
     const { click, code, read } = mailbox(page, request);
     const email = "participant-" + randomUUID() + "@example.test";
     await page.goto(link);
+    if (!guestEmail) {
+      await expect(page.getByLabel("Email address")).toHaveCount(0);
+      await page
+        .getByLabel("Name shown to event managers")
+        .fill("Guest attendee");
+      await click("Continue as guest");
+      const saved = await page
+        .getByLabel("Private return link", { exact: true })
+        .inputValue();
+      await page.getByLabel("I saved my private return link").check();
+      await click("Accept guest invitation");
+      await page
+        .getByRole("button", { name: /Sign up/ })
+        .first()
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Cancel registration" }),
+      ).toBeVisible();
+      await click("Clear guest link from this tab");
+      await page.goto(saved);
+      await expect(
+        page.getByRole("button", { name: "Cancel registration" }),
+      ).toBeVisible();
+      return;
+    }
     await code(email);
     await page
       .getByLabel("Name shown to event managers")

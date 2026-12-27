@@ -92,7 +92,9 @@ Only `target/browser-failures.jsonl` is eligible for upload. A failure before Pl
 
 ## Optional verified email
 
-The base Compose service runs without mail. See [the email decision](decisions/010-verified-email.md) for identity and privacy rules. Add [the email overlay](../compose.email.yml) to offer email recovery for local accounts. New guests always verify their address when SMTP is configured.
+The base Compose service runs without mail. See [the email decision](decisions/010-verified-email.md) for identity and privacy rules. Add [the email overlay](../compose.email.yml) to offer email recovery for local accounts. Guests still save a private return link in the app by default. Account recovery settings do not change guest signup.
+
+To require email verification for guests, set `RALLYBORO_GUEST_EMAIL_ENABLED=true` with SMTP configured and recreate the app container. Without SMTP, guests use private return links even when this flag is set. **Upgrading an existing guest email deployment** requires setting this flag to keep email recovery available when 24-hour guest sessions expire.
 
 Set `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING` in the deployment environment and recreate the app container to change local recovery policy. Email is the only supported messaging channel today.
 
@@ -127,9 +129,9 @@ docker compose --env-file /absolute/path/application.env -f compose.yml -f compo
 docker compose --env-file /absolute/path/application.env -f compose.yml -f compose.email.yml up -d --build
 ```
 
-The application sends verification codes, reset links, private guest links and security notices. Delivery failures never bypass required verification. Check application mail warnings and the provider's delivery logs if a message fails to arrive. Codes, reset links and guest selection tickets expire after 15 minutes or on application restart. Mail delivery is queued in memory after commit and has no durable retries. Each of the two request categories (verification and password reset) allows two sends per recipient and 30 total per minute per instance. Shared proxy addresses also share request limits. Configure provider quotas before public use.
+The application sends verification codes, reset links and account security notices. Guest verification codes and private guest links are sent only when guest email is enabled. Delivery failures never bypass required verification. Check application mail warnings and the provider's delivery logs if a message fails to arrive. Codes, reset links and guest selection tickets expire after 15 minutes or on application restart. Mail delivery is queued in memory after commit and has no durable retries. Each of the two request categories (verification and password reset) allows two sends per recipient and 30 total per minute per instance. Shared proxy addresses also share request limits. Configure provider quotas before public use.
 
-Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exercise the flows against a disposable Mailpit inbox and PostgreSQL database. Repeat with `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING=true scripts/test-email-ui.sh` to exercise required email. No external mail credentials are needed.
+Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exercise account recovery and private guest links against a disposable Mailpit inbox and PostgreSQL database. Repeat with `RALLYBORO_GUEST_EMAIL_ENABLED=true scripts/test-email-ui.sh` to check verified guest access. Repeat with `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING=true scripts/test-email-ui.sh` to exercise required email. No external mail credentials are needed.
 
 ## Optional contact sharing
 
@@ -203,7 +205,7 @@ Run the two sweeps sequentially after installing Chromium as described above. Th
 
 ```bash
 scripts/test-ui.sh --config=layout.config.ts
-RALLYBORO_TEST_SMTP=17999 RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh --config=layout.config.ts
+RALLYBORO_GUEST_EMAIL_ENABLED=true RALLYBORO_TEST_SMTP=17999 RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh --config=layout.config.ts
 ```
 
 The normal suite tests the detector with controlled examples. The separate review measures Chromium in both light and dark mode at 320, 375, 390, 768, 1024, 1280 and 1440 CSS pixels. It uses the packaged app and synthetic accounts. Provider options, pending social enrollment and email delivery acknowledgements are simulated. The commands above record findings for review. With default host settings and no arguments, `scripts/test-ui.sh` runs both sweeps before the normal browser suite on separate disposable hosts. This includes CI. The script sets `RALLYBORO_LAYOUT_STRICT=true` for each sweep to fail on findings while still collecting the other states. Passing Playwright arguments selects only the requested run.
@@ -238,11 +240,11 @@ V6 adds event-invitation and event-attendee tables without changing existing use
 
 ## Account-free guest participation
 
-In **Invite volunteers**, select **Allow signup without an account** before creating a link. It defaults off so existing account invitations keep their behavior. Guest-enabled links deliberately permit their holder to preview the event without signing in; visibility/listing settings are unchanged. With email disabled, the recipient may use an account instead, or enter a guest display name, save and acknowledge a private return link, and accept without login credentials or contact information.
+In **Invite volunteers**, select **Allow signup without an account** before creating a link. It defaults off so existing account invitations keep their behavior. Guest-enabled links deliberately permit their holder to preview the event without signing in; visibility/listing settings are unchanged. With guest email disabled, the recipient may use an account instead, or enter a guest display name, save and acknowledge a private return link, and accept without login credentials or contact information.
 
 The guest's private `/guest#key=...` link is distinct from the individual or group invitation and belongs to one guest. New guests invited by an organization-wide organizer can move between visible dates in the series. Existing guest keys and guests invited by a single-event manager keep their original event scope. Removing access on a date stops new signups on that date. Guests use it to select shifts, return, and cancel; managers cannot retrieve it. The UI removes the URL fragment and can retain the key in tab session storage for reloads. Use **Clear guest link from this tab** on shared devices and save the link privately for another tab/device. Losing the key has no name-based reset: managers can cancel the old booking and issue a fresh invitation. Do not copy real links into issues/logs/screenshots.
 
-With email enabled, new guests verify their address before joining and receive their private link by email. A guest session lasts up to 24 hours. To return, open `/guest`, verify the same mailbox and choose the existing guest and event. This replaces the previous session for that guest. Anyone with access to a shared mailbox can recover the guests associated with it. Guests who joined without email can still use their private return links. Email recovery requires a verified address. Keep mail enabled for email-based guests to regain access once their sessions expire.
+With guest email enabled, new guests verify their address before joining and receive their private link by email. A guest session lasts up to 24 hours. To return, open `/guest`, verify the same mailbox and choose the existing guest and event. This replaces the previous session for that guest. Anyone with access to a shared mailbox can recover the guests associated with it. Guests who joined without email can still use their private return links. Email recovery requires a verified address. Keep SMTP and guest email enabled for email-based guests to regain access once their sessions expire.
 
 Guest starts have a default 30-per-address-per-minute limit through Spring property `rallyboro.guest-starts-per-minute`; account and request limits still apply. A shared proxy address shares that limit.
 

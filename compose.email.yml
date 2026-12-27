@@ -2,6 +2,7 @@
 services:
   app:
     environment:
+      RALLYBORO_GUEST_EMAIL_ENABLED: ${RALLYBORO_GUEST_EMAIL_ENABLED:-false}
       SPRING_MAIL_HOST: ${RALLYBORO_SMTP_HOST:?Set the SMTP hostname}
       SPRING_MAIL_PORT: ${RALLYBORO_SMTP_PORT:-587}
       RALLYBORO_SMTP_AUTH: "true"

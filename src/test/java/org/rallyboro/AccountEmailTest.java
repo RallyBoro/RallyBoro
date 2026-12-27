@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
+      "rallyboro.guest-email-enabled=true",
       "spring.mail.host=invalid.example.test",
       "rallyboro.email.from=sender@example.test",
       "rallyboro.email.origin=https://alpha.example.test:10000",
@@ -279,7 +280,13 @@ class AccountEmailTest extends PostgresIntegrationTest {
                 false,
                 null));
     // Switching on email must not associate a private key with an unverified mailbox.
-    var offline = new Guests(data, invitations, staffing, Optional.empty(), 30);
+    var offline = new Guests(data, invitations, staffing, Optional.of(mail), false, 30);
+    assertThat(accounts.emailEnabled()).isTrue();
+    assertThat(offline.emailEnabled()).isFalse();
+    assertThat(guests.emailEnabled()).isTrue();
+    assertThatThrownBy(() -> offline.requestCode(email, null, "local"))
+        .isInstanceOf(DomainException.class)
+        .hasMessage("Guest email access is disabled.");
     String original = invitations.create(actor, event.id(), true).token();
     String offlineKey = Accounts.secret();
     transactions.executeWithoutResult(

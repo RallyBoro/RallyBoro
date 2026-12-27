@@ -493,7 +493,7 @@ class GuestTest extends PostgresIntegrationTest {
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.portal(Accounts.secret(), 25, 10001))
         .isInstanceOf(DomainException.class);
-    var limited = new Guests(data, invitations, staffing, Optional.empty(), 1);
+    var limited = new Guests(data, invitations, staffing, Optional.empty(), false, 1);
     assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))

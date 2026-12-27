@@ -5,6 +5,10 @@ import { Brand, CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
 import { EmailRequest, EmailCode } from "./RecoveryEmail";
 import { Enrollment, ProviderButtons, type LoginOptions } from "./SocialLogin";
+
+const aboutUrl = import.meta.env.VITE_ABOUT_URL;
+const privacyUrl = import.meta.env.VITE_PRIVACY_URL;
+
 export function Login({
   guestEmail,
   externalMessagingRequired,
@@ -429,6 +433,13 @@ export function Login({
                 </Alert>
               )}
             </>
+          )}
+          {(aboutUrl || privacyUrl) && (
+            <small className="muted">
+              {aboutUrl && <a href={aboutUrl}>About</a>}
+              {aboutUrl && privacyUrl && " · "}
+              {privacyUrl && <a href={privacyUrl}>Privacy</a>}
+            </small>
           )}
         </section>
       </div>

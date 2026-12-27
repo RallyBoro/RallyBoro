@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="512" height="512">
-  <title>RallyBoro</title>
-  <!-- Brand from ui.tsx and style.css. Flag from Lucide, see lucide-license.txt. -->
-  <path fill="#800020" transform="rotate(-7 20 20)" d="M20 2a18 18 0 1 1 0 36H8.48A6.48 6.48 0 0 1 2 31.52V20A18 18 0 0 1 20 2"/>
-  <path transform="translate(8.35 8.35) scale(.971)" fill="white" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>
-</svg>

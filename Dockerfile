@@ -4,6 +4,8 @@ COPY frontend/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend ./
 COPY src/main/resources/graphql /build/src/main/resources/graphql
+ARG VITE_ABOUT_URL
+ARG VITE_PRIVACY_URL
 RUN npm run build
 
 # CI supplies this stage as a named context containing the verified app.jar.

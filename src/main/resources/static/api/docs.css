@@ -31,7 +31,7 @@ h1 {
 }
 a,
 summary {
-  color: var(--brand);
+  color: var(--accent-text);
   font-weight: 650;
   text-underline-offset: 0.2em;
 }

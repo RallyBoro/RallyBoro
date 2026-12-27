@@ -7,6 +7,10 @@
   --muted: #6c6064;
   --line: #e5ddda;
   --brand: #800020;
+  --accent-text: var(--brand);
+  --primary-line: var(--brand);
+  --primary-hover-line: var(--brand-hover);
+  --header-rule: 1px solid var(--line);
   --on-brand: #fff;
   --brand-hover: #62021d;
   --tint: #f8edef;
@@ -38,23 +42,26 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --canvas: #1c1719;
-    --paper: #292225;
-    --ink: #f5edef;
-    --muted: #c2b3b8;
-    --line: #514449;
-    --brand: #f09ab1;
-    --on-brand: #39101e;
-    --brand-hover: #ffc1d1;
-    --tint: #402932;
-    --focus: #ffb4c8;
-    --input-line: #ac939c;
-    --button-text: #f8bdcd;
-    --button-line: #98808a;
-    --button-hover-line: var(--brand);
-    --card-hover-line: var(--brand);
-    --tabs: #382e32;
-    --track: #59434b;
+    --canvas: #101113;
+    --paper: #1e2023;
+    --ink: #f4f5f6;
+    --muted: #babfc5;
+    --line: #393d42;
+    /* Maroon is a fill and trim color. Text needs contrast against graphite. */
+    --accent-text: var(--ink);
+    --primary-line: #969696;
+    --primary-hover-line: #c7c8c8;
+    --header-rule: 4px solid var(--brand);
+    --brand-hover: #9c0027;
+    --tint: #2b2e32;
+    --focus: #e1e5ea;
+    --input-line: #90969e;
+    --button-text: var(--ink);
+    --button-line: #80868d;
+    --button-hover-line: var(--muted);
+    --card-hover-line: var(--muted);
+    --tabs: #292c30;
+    --track: #c7c8c8;
     --error-text: #ffc4b8;
     --error-bg: #482521;
     --error-line: #99574f;
@@ -69,6 +76,6 @@
     --guide-text: var(--ink);
     --guide-muted: var(--muted);
     --guide-line: var(--line);
-    --code-bg: #100d0f;
+    --code-bg: #0a0b0c;
   }
 }

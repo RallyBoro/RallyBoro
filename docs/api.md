@@ -16,7 +16,9 @@ Under **Account → API keys & integrations**, create a named key. Use `Authoriz
 
 - Personal keys work without membership. They can view the owner's volunteer events and shifts across organizations. Write access adds self-signup and cancellation. Personal keys never inherit management rights.
 - Organization keys are restricted to one current membership. With write access an organizer can create events. An individual manager can edit only assigned events. Templates are not implemented.
-- Browser sessions alone can issue, list and revoke keys. An absent organization on a listed key denotes personal scope. Use `appInfo.apiKeyLifetimes` for allowed days. Last use records successful authentication with minute precision. Password changes and resets revoke all keys.
+- Browser sessions alone can issue, list and revoke keys. An absent organization on a listed key denotes personal scope. Last use records successful authentication with minute precision. Password changes and resets revoke all keys.
+- Query `appInfo { apiKeyLifetimes apiKeyNeverAllowed apiKeyDefaultDays }` for allowed day counts, whether Never is available and the default (null means Never). For both `createPersonalToken` and `createAgentToken`, omit `expiresInDays` to accept that default. Pass an allowed day count or explicitly pass null for Never. Disallowed choices return `INVALID_INPUT`.
+- `AgentToken.expiresAt` is null for non-expiring keys. They report `expired: false` and can still be revoked.
 
 ## Operations
 

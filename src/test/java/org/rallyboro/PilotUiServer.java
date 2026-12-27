@@ -38,6 +38,8 @@ public class PilotUiServer {
     System.setProperty(
         "rallyboro.public-discovery",
         System.getenv().getOrDefault("RALLYBORO_TEST_PUBLIC_DISCOVERY", "true"));
+    System.setProperty("rallyboro.api-key-lifetimes", "7,30,90,never");
+    System.setProperty("rallyboro.api-key-default-lifetime", "never");
     System.setProperty("server.port", "18080");
     System.setProperty("server.address", "127.0.0.1");
     String smtp = System.getenv("RALLYBORO_TEST_SMTP");

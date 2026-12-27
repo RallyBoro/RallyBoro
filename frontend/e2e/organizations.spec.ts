@@ -239,7 +239,12 @@ test("createPersonalToken_NoMembership_IssuesReadOnlyKeyAndRevokesIt", async ({
   );
   await accountLink(page, "API keys & integrations");
   await page.getByLabel("Key name").fill("Personal assistant");
-  await page.getByLabel("Expires after").selectOption("30");
+  const expiration = page.getByLabel("Expires after");
+  await expect(expiration).toHaveValue("never");
+  await expiration.selectOption("30");
+  await expect(page.getByText(/This key stays valid/)).toHaveCount(0);
+  await expiration.selectOption("never");
+  await expect(page.getByText(/This key stays valid/)).toBeVisible();
   await page.getByRole("button", { name: "Create API key" }).click();
   const key = await page.getByLabel("New API key").inputValue();
   const invoke = () =>
@@ -249,6 +254,7 @@ test("createPersonalToken_NoMembership_IssuesReadOnlyKeyAndRevokesIt", async ({
     });
   expect((await (await invoke()).json()).data.myRegistrations).toEqual([]);
   await page.reload();
+  await expect(page.getByText(/Never expires/)).toBeVisible();
   await expect(page.getByText(/Last used/)).toBeVisible();
   await expect(page.getByText(/Read only/)).toBeVisible();
   page.once("dialog", (d) => d.accept());

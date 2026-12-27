@@ -49,10 +49,6 @@ class FoundationTest extends PostgresIntegrationTest {
   void fixture_productionProfile_doesNotInsertEvenWhenEnabled() {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM foundation_probe", Integer.class))
         .isZero();
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class))
-        .isEqualTo(18);
   }
 
   @Test

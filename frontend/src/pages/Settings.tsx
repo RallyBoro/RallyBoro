@@ -5,11 +5,14 @@ import { CopyButton, Alert, useLoad, Loader, LoadError } from "../ui";
 import * as G from "../generated";
 export function Settings({
   memberships,
-  lifetimes,
+  policy,
 }: {
   memberships: G.ViewerQuery["viewer"]["memberships"];
-  lifetimes: number[];
+  policy: G.AppInfoQuery["appInfo"];
 }) {
+  const [lifetime, setLifetime] = useState(
+    String(policy.apiKeyDefaultDays ?? "never"),
+  );
   const [org, setOrg] = useState("");
   const endpoint = new URL("/graphql", window.location.origin).href;
   const [offset, setOffset] = useState(0);
@@ -31,7 +34,7 @@ export function Settings({
     try {
       const input = {
         name: String(f.get("name")),
-        days: Number(f.get("days")),
+        days: lifetime === "never" ? null : Number(lifetime),
         writeEnabled: f.has("write"),
       };
       const grant = org
@@ -139,14 +142,25 @@ export function Settings({
         </p>
         <label>
           Expires after
-          <select name="days">
-            {lifetimes.map((days) => (
+          <select
+            name="days"
+            value={lifetime}
+            onChange={(e) => setLifetime(e.target.value)}
+          >
+            {policy.apiKeyLifetimes.map((days) => (
               <option key={days} value={days}>
-                {days} days
+                {days} {days === 1 ? "day" : "days"}
               </option>
             ))}
+            {policy.apiKeyNeverAllowed && <option value="never">Never</option>}
           </select>
         </label>
+        {lifetime === "never" && (
+          <p className="small muted">
+            This key stays valid until you revoke it or an account security
+            change invalidates it.
+          </p>
+        )}
         <label key={org} className="check">
           <input type="checkbox" name="write" />{" "}
           {org
@@ -172,8 +186,11 @@ export function Settings({
                   {t.name} · {t.organizationName ?? "Personal"}
                 </strong>
                 <p className="small muted">
-                  {t.writeEnabled ? "Read & write" : "Read only"} · Expires{" "}
-                  {new Date(t.expiresAt).toLocaleDateString()} ·{" "}
+                  {t.writeEnabled ? "Read & write" : "Read only"} ·{" "}
+                  {t.expiresAt
+                    ? "Expires " + new Date(t.expiresAt).toLocaleDateString()
+                    : "Never expires"}{" "}
+                  ·{" "}
                   {t.revoked ? "Revoked" : t.expired ? "Expired" : "Active"}
                 </p>
                 <p className="small muted">

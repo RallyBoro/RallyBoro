@@ -42,7 +42,7 @@
 .schedule-owner {
   font-size: 0.76rem;
   font-weight: 750;
-  color: var(--brand);
+  color: var(--accent-text);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -148,7 +148,7 @@
 }
 .volunteer-schedule .shift-row > .shift-status {
   background: var(--tint);
-  color: var(--brand);
+  color: var(--accent-text);
   border-color: transparent;
   opacity: 1;
 }
@@ -172,7 +172,7 @@
   color: var(--muted);
 }
 .coverage-summary .stats strong {
-  color: var(--brand);
+  color: var(--accent-text);
   font-size: inherit;
 }
 .coverage-summary .stats span {
@@ -234,7 +234,7 @@
 .coverage-slot .shift-row button {
   width: auto;
   background: transparent;
-  color: var(--brand);
+  color: var(--accent-text);
   border-color: transparent;
   text-decoration: underline;
   text-underline-offset: 0.2em;

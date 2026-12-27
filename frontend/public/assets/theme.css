@@ -1,0 +1,81 @@
+/* Shared by the app, API guide and independent static pages. */
+:root {
+  color-scheme: light;
+  --canvas: #fbf9f6;
+  --paper: #fff;
+  --ink: #32282c;
+  --muted: #6c6064;
+  --line: #e5ddda;
+  --brand: #800020;
+  --accent-text: var(--brand);
+  --primary-line: var(--brand);
+  --primary-hover-line: var(--brand-hover);
+  --header-rule: 1px solid var(--line);
+  --on-brand: #fff;
+  --brand-hover: #62021d;
+  --tint: #f8edef;
+  --focus: #ab435e;
+  --input-line: #99838c;
+  --button-text: #722039;
+  --button-line: #cdbdbf;
+  --button-hover-line: #b1858e;
+  --card-hover-line: #b98591;
+  --tabs: #eee9e6;
+  --track: #f3e8ea;
+  --error-text: #8c2a22;
+  --error-bg: #fff1eb;
+  --error-line: #ecbaaa;
+  --success-text: #1c594a;
+  --success-bg: #eaf5ee;
+  --success-line: #badcca;
+  --open-text: #256148;
+  --open-bg: #e6f3e9;
+  --closed-text: #65562f;
+  --closed-bg: #f3ede1;
+  --guide-bg: #fffcf8;
+  --guide-text: #302828;
+  --guide-muted: #655655;
+  --guide-line: #ded6d3;
+  --code-bg: #30232a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #101113;
+    --paper: #1e2023;
+    --ink: #f4f5f6;
+    --muted: #babfc5;
+    --line: #393d42;
+    /* Maroon is a fill and trim color. Text needs contrast against graphite. */
+    --accent-text: var(--ink);
+    --primary-line: #969696;
+    --primary-hover-line: #c7c8c8;
+    --header-rule: 4px solid var(--brand);
+    --brand-hover: #9c0027;
+    --tint: #2b2e32;
+    --focus: #e1e5ea;
+    --input-line: #90969e;
+    --button-text: var(--ink);
+    --button-line: #80868d;
+    --button-hover-line: var(--muted);
+    --card-hover-line: var(--muted);
+    --tabs: #292c30;
+    --track: #c7c8c8;
+    --error-text: #ffc4b8;
+    --error-bg: #482521;
+    --error-line: #99574f;
+    --success-text: #aeebcf;
+    --success-bg: #18382e;
+    --success-line: #477d67;
+    --open-text: var(--success-text);
+    --open-bg: var(--success-bg);
+    --closed-text: #f4d698;
+    --closed-bg: #40331f;
+    --guide-bg: var(--canvas);
+    --guide-text: var(--ink);
+    --guide-muted: var(--muted);
+    --guide-line: var(--line);
+    --code-bg: #0a0b0c;
+  }
+}

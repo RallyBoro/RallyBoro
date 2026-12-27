@@ -2,8 +2,8 @@
   font:
     105%/1.6 system-ui,
     sans-serif;
-  color: #302828;
-  background: #fffcf8;
+  color: var(--guide-text);
+  background: var(--guide-bg);
 }
 body {
   width: min(46rem, 90%);
@@ -11,9 +11,9 @@ body {
   overflow-wrap: anywhere;
 }
 header {
-  border-bottom: 1px solid #ded6d3;
+  border-bottom: 1px solid var(--guide-line);
   padding-bottom: 1rem;
-  color: #655655;
+  color: var(--guide-muted);
 }
 header a {
   font-weight: 800;
@@ -31,7 +31,7 @@ h1 {
 }
 a,
 summary {
-  color: #800020;
+  color: var(--accent-text);
   font-weight: 650;
   text-underline-offset: 0.2em;
 }
@@ -42,7 +42,7 @@ nav {
 }
 pre {
   white-space: pre-wrap;
-  background: #30232a;
+  background: var(--code-bg);
   color: white;
   padding: 1.2rem;
   border-radius: 0.6rem;
@@ -54,7 +54,7 @@ pre {
     monospace;
 }
 details {
-  border-top: 1px solid #ded6d3;
+  border-top: 1px solid var(--guide-line);
   padding: 0.7rem 0;
 }
 summary {

@@ -143,6 +143,11 @@ class SocialLoginTest extends PostgresIntegrationTest {
     assertThat(post("/auth/social/enroll", "name=Example&nonce=bad").statusCode()).isEqualTo(409);
     String form = "name=Example&nonce=" + pending.get("nonce").asString();
     assertThat(post("/auth/social/enroll", form).body()).contains("/event-invite/abc");
+    var cookies = ((CookieManager) browser.cookieHandler().orElseThrow()).getCookieStore();
+    var persistent = cookies.getCookies().stream().filter(c -> c.getName().equals("RB_SIGN_IN"))
+        .findFirst().orElseThrow();
+    cookies.removeAll();
+    cookies.add(request("/").GET().build().uri(), persistent);
     assertThat(get("/auth/social/methods").body()).contains("Facebook", "\"current\":true", "\"password\":false");
     assertThat(post("/auth/logout", "").statusCode()).isEqualTo(204);
     assertThat(callback("link=false&path=//evil.example")).isEqualTo("/");

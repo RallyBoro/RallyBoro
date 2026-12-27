@@ -5,7 +5,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.rallyboro.persistence.ExternalIdentityId;
@@ -14,16 +13,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizationRequestRepository;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,13 +33,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class SocialLogin {
   private static final String FLOW = "rallyboro.socialFlow";
   private static final String PENDING = "rallyboro.pendingEnrollment";
-  private static final String SIGNED_IN = "rallyboro.signedIn";
   private static final String START = "/auth/social/start";
   private final SocialAccounts accounts;
   private final SocialProviders providers;
   private final ObjectProvider<ClientRegistrationRepository> registrations;
   private final MinuteLimit attempts = new MinuteLimit();
-  private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
+  private final BrowserSignIns browsers;
   final HttpSessionOAuth2AuthorizationRequestRepository requests =
       new HttpSessionOAuth2AuthorizationRequestRepository();
   final HttpSessionOAuth2AuthorizedClientRepository clients =
@@ -52,23 +47,17 @@ public class SocialLogin {
   record Flow(String state, String provider, UUID owner, String path, Instant expires) {}
   record Pending(ExternalIdentityId identity, String path, Instant expires, String nonce) {}
 
-  public SocialLogin(SocialAccounts accounts, SocialProviders providers,
+  public SocialLogin(SocialAccounts accounts, SocialProviders providers, BrowserSignIns browsers,
       ObjectProvider<ClientRegistrationRepository> registrations) {
     this.accounts = accounts;
+    this.browsers = browsers;
     this.providers = providers;
     this.registrations = registrations;
   }
 
-  static void signedIn(HttpSession session) {
+  static void clearPending(HttpSession session) {
     session.removeAttribute(PENDING);
     session.removeAttribute(FLOW);
-    session.setAttribute(SIGNED_IN, Instant.now());
-  }
-
-  private static void requireRecent(HttpSession session) {
-    if (!(session.getAttribute(SIGNED_IN) instanceof Instant at)
-        || at.plusSeconds(600).isBefore(Instant.now()))
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
   }
 
   static String destination(String path) {
@@ -86,18 +75,10 @@ public class SocialLogin {
     var session = request.getSession();
     UUID owner = null;
     if (link) {
-      requireRecent(session);
+      BrowserSignIns.requireRecent(request);
       owner = accounts.owner(auth);
     } else if (auth != null) {
-      // An invalidated password or disconnected link may leave an expired
-      // principal in the HTTP session even though the UI has returned to login.
-      try {
-        accounts.owner(auth);
-        throw new ResponseStatusException(HttpStatus.CONFLICT);
-      } catch (DomainException stale) {
-        if (!"UNAUTHENTICATED".equals(stale.code())) throw stale;
-        contexts.saveContext(SecurityContextHolder.createEmptyContext(), request, response);
-      }
+      throw new ResponseStatusException(HttpStatus.CONFLICT);
     }
     var resolver = new DefaultOAuth2AuthorizationRequestResolver(registrations.getObject(), START);
     if (!provider.equals("facebook"))
@@ -125,11 +106,11 @@ public class SocialLogin {
       return;
     }
     session.removeAttribute(FLOW);
-    var original = contexts.loadDeferredContext(request).get().getAuthentication();
+    var original = BrowserSignIns.original(request);
     try {
       var id = providers.identity(token);
       if (flow.owner() != null) {
-        requireRecent(session);
+        BrowserSignIns.requireRecent(request);
         if (!flow.owner().equals(accounts.owner(original))) Access.denied();
         accounts.link(original, id);
         response.sendRedirect("/account?social=linked");
@@ -137,7 +118,7 @@ public class SocialLogin {
         if (original != null) Access.denied();
         var existing = accounts.login(id);
         if (existing.isPresent()) {
-          install(existing.get(), request, response);
+          browsers.issue(existing.get(), request, response);
           response.sendRedirect(flow.path());
         } else {
           session.setAttribute(PENDING, new Pending(id, flow.path(), Instant.now().plusSeconds(600), Accounts.secret()));
@@ -162,14 +143,6 @@ public class SocialLogin {
     response.sendRedirect(path + "?social=failed");
   }
 
-  private void install(SocialAccounts.Session user, HttpServletRequest request, HttpServletResponse response) {
-    var context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(new UsernamePasswordAuthenticationToken(user, "", List.of()));
-    SecurityContextHolder.setContext(context);
-    signedIn(request.getSession());
-    contexts.saveContext(context, request, response);
-  }
-
   @GetMapping("/auth/social/pending")
   public Map<String, String> pending(HttpSession session) {
     var pending = pendingEnrollment(session);
@@ -189,7 +162,7 @@ public class SocialLogin {
     if (auth != null || !pending.nonce().equals(nonce)) Access.denied();
     var user = accounts.enroll(pending.identity(), name);
     request.changeSessionId();
-    install(user, request, response);
+    browsers.issue(user, request, response);
     return Map.of("path", pending.path());
   }
 
@@ -200,8 +173,8 @@ public class SocialLogin {
 
   @PostMapping("/auth/social/disconnect")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void disconnect(@RequestParam UUID id, HttpSession session, Authentication authentication) {
-    requireRecent(session);
+  public void disconnect(@RequestParam UUID id, HttpServletRequest request, Authentication authentication) {
+    BrowserSignIns.requireRecent(request);
     accounts.disconnect(authentication, id);
   }
 

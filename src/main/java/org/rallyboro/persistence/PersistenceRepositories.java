@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 @Component
 public record PersistenceRepositories(
     UserRepository users,
+    BrowserSignInRepository browserSignIns,
     OrganizationRepository organizations,
     MembershipRepository memberships,
     EventRepository events,

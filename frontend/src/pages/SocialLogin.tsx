@@ -117,7 +117,7 @@ export function Enrollment() {
           </form>
         </>
       )}
-      <a className="button" href={window.location.pathname}>
+      <a className="button enrollment-back" href={window.location.pathname}>
         Back to sign in
       </a>
     </>

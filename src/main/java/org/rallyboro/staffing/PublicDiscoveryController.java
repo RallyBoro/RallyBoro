@@ -14,12 +14,14 @@ public class PublicDiscoveryController {
   private final PublicDiscovery discovery;
 
   private final Accounts accounts;
+  private final Guests guests;
   private final ApiKeyPolicy policy;
 
   public PublicDiscoveryController(
-      PublicDiscovery discovery, Accounts accounts, ApiKeyPolicy policy) {
+      PublicDiscovery discovery, Accounts accounts, Guests guests, ApiKeyPolicy policy) {
     this.policy = policy;
     this.accounts = accounts;
+    this.guests = guests;
     this.discovery = discovery;
   }
 
@@ -34,7 +36,7 @@ public class PublicDiscoveryController {
         policy.days(),
         policy.neverAllowed(),
         policy.defaultDays(),
-        accounts.guestEmailEnabled(),
+        guests.emailEnabled(),
         accounts.minimumPasswordLength());
   }
 

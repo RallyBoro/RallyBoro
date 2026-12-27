@@ -38,10 +38,6 @@ public class Accounts {
           "FEATURE_DISABLED", "This site requires email for password recovery.");
   }
 
-  public boolean guestEmailEnabled() {
-    return mail.isPresent();
-  }
-
   public boolean emailEnabled() {
     return enabled && mail.isPresent();
   }

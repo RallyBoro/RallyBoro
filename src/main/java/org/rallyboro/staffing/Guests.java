@@ -58,8 +58,9 @@ public class Guests {
       EventInvitations invitations,
       StaffingService staffing,
       Optional<AccountMail> mail,
+      @Value("${rallyboro.guest-email-enabled:false}") boolean guestEmailEnabled,
       @Value("${rallyboro.guest-starts-per-minute:30}") int limit) {
-    this.mail = mail;
+    this.mail = guestEmailEnabled ? mail : Optional.empty();
     this.data = data;
     this.invitations = invitations;
     this.staffing = staffing;
@@ -170,6 +171,10 @@ public class Guests {
     audit.setTargetId(invitation.getId());
     data.audit().persist(audit);
     return true;
+  }
+
+  public boolean emailEnabled() {
+    return mail.isPresent();
   }
 
   private AccountMail provider() {

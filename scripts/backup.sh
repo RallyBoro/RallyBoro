@@ -9,7 +9,7 @@ case "$1" in /*) ;; *) echo 'An absolute backup path is required.' >&2; exit 2;;
 umask 077
 partial=$(mktemp "${1}.partial.XXXXXX")
 trap 'rm -f "$partial"' EXIT HUP INT TERM
-docker exec "$RALLYBORO_DATABASE_CONTAINER" pg_dump -U "$RALLYBORO_DATABASE_USERNAME" -d "$RALLYBORO_DATABASE_NAME" --format=custom > "$partial"
+docker exec "$RALLYBORO_DATABASE_CONTAINER" pg_dump -U "$RALLYBORO_DATABASE_USERNAME" -d "$RALLYBORO_DATABASE_NAME" --exclude-table-data=public.browser_sign_in --format=custom > "$partial"
 # Atomic link refuses to overwrite and never publishes an incomplete dump.
 ln "$partial" "$1"
 echo 'Backup completed. Keep it outside the repository in protected storage.'

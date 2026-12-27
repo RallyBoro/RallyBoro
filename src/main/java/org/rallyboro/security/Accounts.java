@@ -265,6 +265,7 @@ public class Accounts {
     var user = data.users().lockById(id).orElseThrow();
     user.setCalendar(null, null);
     user.setAuthVersion(user.getAuthVersion() + 1);
+    data.browserSignIns().deleteByUserId(id);
     data.tokens().findByUserId(id).forEach(token -> token.setRevoked(true));
   }
 }

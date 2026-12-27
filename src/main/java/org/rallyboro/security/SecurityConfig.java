@@ -17,14 +17,12 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -63,11 +61,13 @@ public class SecurityConfig {
   SecurityFilterChain security(
       HttpSecurity http,
       AgentTokens tokens,
+      BrowserSignIns browsers,
       RequestGuard guard,
       SocialLogin social,
       @Value("${rallyboro.local-accounts:true}") boolean local,
       ObjectProvider<ClientRegistrationRepository> registrations)
       throws Exception {
+    http.securityContext(c -> c.securityContextRepository(new NullSecurityContextRepository()));
     http.authorizeHttpRequests(a ->
         a.requestMatchers(
                 "/auth/csrf",
@@ -116,7 +116,12 @@ public class SecurityConfig {
               HttpServletRequest request, HttpServletResponse response, FilterChain chain)
               throws ServletException, IOException {
             String header = request.getHeader("Authorization");
+            String path = request.getServletPath();
             if (header != null && header.startsWith("Bearer ")) {
+              if (!path.equals("/graphql")) {
+                response.sendError(401);
+                return;
+              }
               var actor = tokens.authenticate(header.substring(7));
               if (actor == null) {
                 response.sendError(401);
@@ -127,6 +132,10 @@ public class SecurityConfig {
                   new UsernamePasswordAuthenticationToken(actor, "", List.of()));
               SecurityContextHolder.setContext(context);
               request.setAttribute("rallyboro.agent", true);
+            } else if (header == null && (path.equals("/graphql")
+                || path.startsWith("/auth/social/") || path.startsWith("/login/oauth2/"))) {
+              var auth = browsers.restore(request, response);
+              if (auth != null) SecurityContextHolder.getContext().setAuthentication(auth);
             }
             try {
               chain.doFilter(request, response);
@@ -142,7 +151,7 @@ public class SecurityConfig {
           f.loginPage("/login")
               .loginProcessingUrl("/auth/login")
               .successHandler((r, s, a) -> {
-                SocialLogin.signedIn(r.getSession());
+                browsers.issue(a.getPrincipal(), r, s);
                 s.setStatus(204);
               })
               .failureHandler((r, s, e) -> s.sendError(401)));
@@ -154,20 +163,13 @@ public class SecurityConfig {
           .userInfoEndpoint(u -> u.oidcUserService(oidc))
           .authorizationEndpoint(a -> a.authorizationRequestRepository(social.requests))
           .authorizedClientRepository(social.clients)
-          // Spring applies its shared context repository during filter configuration.
-          // Keep provider authentication transient, preserving the original session for linking.
-          .withObjectPostProcessor(new ObjectPostProcessor<OAuth2LoginAuthenticationFilter>() {
-            @Override
-            public <T extends OAuth2LoginAuthenticationFilter> T postProcess(T filter) {
-              filter.setSecurityContextRepository(new NullSecurityContextRepository());
-              return filter;
-            }
-          })
           .successHandler(social::completed)
           .failureHandler(social::failed));
     }
     http.logout(
-        l -> l.logoutUrl("/auth/logout").logoutSuccessHandler((r, s, a) -> s.setStatus(204)));
+        l -> l.logoutUrl("/auth/logout")
+            .addLogoutHandler((r, s, a) -> browsers.revoke(r, s))
+            .logoutSuccessHandler((r, s, a) -> s.setStatus(204)));
     http.exceptionHandling(e -> e.authenticationEntryPoint((r, s, x) -> s.sendError(401)));
     http.headers(h ->
         h.referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))

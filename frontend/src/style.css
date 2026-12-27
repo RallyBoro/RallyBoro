@@ -861,6 +861,11 @@ progress::-moz-progress-bar {
   width: 100%;
   min-height: 48px;
 }
+.login-panel .enrollment-back {
+  display: flex;
+  width: fit-content;
+  margin-block: 1rem;
+}
 .login-actions {
   display: flex;
   justify-content: space-between;

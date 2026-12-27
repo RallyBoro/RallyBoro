@@ -3,6 +3,7 @@ package org.rallyboro;
 import static org.assertj.core.api.Assertions.*;
 
 import java.net.CookieManager;
+import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -256,6 +257,41 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(403);
+  }
+
+  @Test
+  void login_ServletSessionLost_RestoresBrowserUntilExplicitLogout() throws Exception {
+    var person = person();
+    var client = person.browser().client();
+    var store = ((CookieManager) client.cookieHandler().orElseThrow()).getCookieStore();
+    var cookie = store.getCookies().stream().filter(c -> c.getName().equals("RB_SIGN_IN"))
+        .findFirst().orElseThrow();
+    assertThat(cookie.isHttpOnly()).isTrue();
+    assertThat(cookie.getMaxAge()).isPositive();
+    var copy = (HttpCookie) cookie.clone();
+    db.update("update browser_sign_in set signed_in_at = now() - interval '2 days', "
+        + "renewed_at = now() - interval '2 days' where user_id = ?", person.id());
+    store.removeAll();
+    store.add(URI.create(url("/")), cookie);
+    var restored = new Browser(client, csrf(client));
+    assertThat(gql(restored, "{viewer{id}}", Map.of()).at("/data/viewer/id").asText())
+        .isEqualTo(person.id().toString());
+    assertThat(db.queryForObject("select renewed_at > signed_in_at + interval '1 day' "
+        + "from browser_sign_in where user_id = ?", Boolean.class, person.id())).isTrue();
+    var disconnect = client.send(HttpRequest.newBuilder(URI.create(url("/auth/social/disconnect")))
+        .header("X-CSRF-TOKEN", restored.csrf())
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .POST(HttpRequest.BodyPublishers.ofString("id=" + UUID.randomUUID())).build(),
+        HttpResponse.BodyHandlers.discarding());
+    assertThat(disconnect.statusCode()).isEqualTo(401);
+    var logout = client.send(HttpRequest.newBuilder(URI.create(url("/auth/logout")))
+        .header("X-CSRF-TOKEN", restored.csrf()).POST(HttpRequest.BodyPublishers.noBody()).build(),
+        HttpResponse.BodyHandlers.discarding());
+    assertThat(logout.statusCode()).isEqualTo(204);
+    assertThat(store.getCookies()).noneMatch(c -> c.getName().equals("RB_SIGN_IN"));
+    store.add(URI.create(url("/")), copy);
+    assertThat(gql(new Browser(client, csrf(client)), "{viewer{id}}", Map.of()).toString())
+        .contains("UNAUTHENTICATED");
   }
 
   @Test

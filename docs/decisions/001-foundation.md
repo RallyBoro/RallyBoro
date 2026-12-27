@@ -18,7 +18,7 @@ Use JDBC and explicit SQL rather than introducing an ORM for the tiny foundation
 
 ## Runtime and secrets
 
-Package one executable JAR and one non-root Docker application container. Compose joins an operator-provided external database network and binds the application only to host loopback port 8088. Tailscale Serve supplies HTTPS on a dedicated tailnet-only port, 8443, without changing the existing port-443 service. No Kubernetes or managed-cloud deployment is needed.
+Package one executable JAR and one non-root Docker application container. Compose joins an operator-provided external database network and binds the application only to host loopback port 8088. The operator supplies HTTPS in front of the loopback listener. No Kubernetes or managed-cloud deployment is needed.
 
 The database is independently managed infrastructure. Its container deployment, credentials, and secret files are not project source. Supply a JDBC URL, role, network, and an external password file. Compose mounts only the application password as a read-only secret; Spring configuration-tree loading avoids a password in Compose environment values. The image context uses an allowlist to exclude local files, infrastructure, and credentials. Use a non-superuser database role restricted to the application database. It owns schema migrations for this prototype; split migration/runtime privileges when the staffing data model is introduced if operational needs warrant it.
 
@@ -26,7 +26,7 @@ Do not collect volunteer contact information in initiative 1. Encryption/key rec
 
 ## Identity for initiative 2
 
-Select Spring Security OAuth2/OIDC client support, using an established provider such as Google, with application sessions and explicit organization membership authorization. This aligns with the maintainer's Java/Spring familiarity and earlier identity direction without custom OAuth. Provider registration and the final pilot access/session rules remain phase-2 work. No identity provider credentials are needed for the read-only foundation. Tailscale membership is never a substitute for application authorization.
+Select Spring Security OAuth2/OIDC client support, using an established provider such as Google, with application sessions and explicit organization membership authorization. This aligns with the maintainer's Java/Spring familiarity and earlier identity direction without custom OAuth. Provider registration and the final pilot access/session rules remain phase-2 work. No identity provider credentials are needed for the read-only foundation. Network access is never a substitute for application authorization.
 
 ## API and diagnostics
 

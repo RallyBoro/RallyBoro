@@ -1,7 +1,6 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { prepareEvent } from "../e2e/guest-event";
 import { measure } from "./measure";
 
@@ -81,10 +80,6 @@ test.beforeEach(() => {
 test("audit_PublicAndAccountPages_RecordsResponsiveGeometry", async ({
   page,
 }) => {
-  for (const path of ["index.html", "privacy/index.html"]) {
-    await page.goto(pathToFileURL(resolve("rallyboro.com", path)).href);
-    await audit(page, path, page.locator("h1"));
-  }
   await page.goto("/api/docs");
   await audit(page, "api guide", page.locator("h1"));
   await page.goto("/guest");

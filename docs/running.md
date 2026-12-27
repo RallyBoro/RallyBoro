@@ -40,14 +40,15 @@ The app binds only `127.0.0.1:8088` on the host. The application container joins
 
 For local JAR development, export the URL, username, and `RALLYBORO_DATABASE_PASSWORD` privately into the process environment, using an operator-selected connection route. `java -jar target/rallyboro-0.0.1-SNAPSHOT.jar` starts the same application. Do not put a password on the command line. Docker-network-only database hosts are not resolvable from the host JVM; use the container workflow unless the operator supplies a separate local connection route.
 
-## Tailnet access
+## HTTPS and optional sign-in links
+
+For remote access, put an HTTPS reverse proxy in front of the loopback listener. Set `SERVER_SERVLET_SESSION_COOKIE_SECURE=true` in the application environment. Forward both session and persistent sign-in cookies. Avoid caching personalized responses or logging private links and OAuth query strings.
+
+To show About or Privacy below the sign-in form, set `VITE_ABOUT_URL` or `VITE_PRIVACY_URL` at frontend build time. Each link is independently optional and hidden by default. Use public HTTPS URLs or paths served by your reverse proxy. These values are visible in the browser. For example, build the image with:
 
 ```bash
-tailscale serve --bg --https=8443 http://127.0.0.1:8088
-tailscale serve status
+docker build --build-arg VITE_ABOUT_URL=/about/ --build-arg VITE_PRIVACY_URL=/privacy/ -t rallyboro .
 ```
-
-Use the HTTPS URL reported by Serve from a device authorized on the tailnet. This creates an additional tailnet-only listener; do not enable Funnel for the app. Keep unrelated Serve/Funnel listeners intact. Disable only this listener with `tailscale serve --https=8443 off`. Staffing is available to enrolled pilot users. Keep this deployment tailnet-only until broader-release access and real-data requirements are reviewed.
 
 ## Persistence verification
 
@@ -160,7 +161,7 @@ Local login remains enabled by default. Add any combination of the `google`, `mi
 | `microsoft` | Microsoft web application supporting any organizational directory and personal accounts | `/login/oauth2/code/microsoft` | `RALLYBORO_MICROSOFT_CLIENT_ID`, `RALLYBORO_MICROSOFT_CLIENT_SECRET` |
 | `facebook` | Facebook Login for web | `/login/oauth2/code/facebook` | `RALLYBORO_FACEBOOK_CLIENT_ID`, `RALLYBORO_FACEBOOK_CLIENT_SECRET` |
 
-For example, register `https://rallyboro.com/login/oauth2/code/google` for Google on the main deployment. Use separate registrations for development. Keep secrets outside the checkout. The optional [Compose overlay](../compose.social.yml) enables all three profiles and reads secrets from absolute paths supplied through the corresponding `_CLIENT_SECRET_FILE` settings. Include `-f compose.social.yml` after `-f compose.yml` in the normal Compose command. Keep the existing production profile and database settings. Configure the proxy to forward the callback paths and exclude callback query strings from access logs.
+For example, register `https://signup.example.org/login/oauth2/code/google` for a site at `https://signup.example.org`. Use separate registrations for development. Keep secrets outside the checkout. The optional [Compose overlay](../compose.social.yml) enables all three profiles and reads secrets from absolute paths supplied through the corresponding `_CLIENT_SECRET_FILE` settings. Include `-f compose.social.yml` after `-f compose.yml` in the normal Compose command. Keep the existing production profile and database settings. Configure the proxy to forward the callback paths and exclude callback query strings from access logs.
 
 Google and Microsoft request only `openid`. Microsoft uses the common authorization endpoint and validates the tenant-specific issuer and signing keys. Facebook requests `public_profile` and reads only the app-scoped ID using Graph API v27.0. Review the version before Meta retires it. Preserve the original app registrations when rotating secrets. Changing app IDs can change the identity assigned to a user.
 
@@ -187,7 +188,7 @@ scripts/test-ui.sh
 
 The test host is compiled only under test sources, binds host loopback 18080, and starts a disposable PostgreSQL container. Random synthetic test credentials live in `target/`, which is ignored; the script terminates the host afterward. The browser suite also verifies anonymous discovery, distance filtering, public details, and withdrawal after changing visibility. It verifies desktop and narrow/mobile layouts with separate organizer, volunteer, and uninvolved helper sessions, plus self-service account creation, organization creation, invitation acceptance/revocation, scoped permission changes, last-manager protection, password change, and offline recovery. The suite accepts only `http://127.0.0.1:18080`, and the script refuses an already-serving host on that port. Run it through `scripts/test-ui.sh`; do not aim mutating browser tests at a shared deployment. Test event titles are readable and disposable. Trace/video capture is disabled to avoid recording login or token payloads. Failed-test artifacts can still contain synthetic inputs: keep all test output ignored/private. CI installs Chromium and repeats this workflow before building the application image.
 
-Automated suites use the isolated application/disposable-database approach. As clarified November 28, 2026, intentional functional/visual evaluation may use dedicated pilot accounts and a pilot organization in the shared deployment. Maintain a small reusable set of clearly named private/hidden pilot events; do not create a new permanent event for every run. Clean up temporary synthetic records after evaluation and preserve genuine participant history. Checks outside that pilot scope remain read-only. A pilot organization does not make PUBLIC event links private. Intentional pilot data is separate from automated test output and must not be created as a side effect of shared-deployment startup.
+Automated suites use isolated applications, disposable databases and synthetic accounts.
 
 Backup/restore covers users, memberships, staffing, retry receipts, token hashes, and migration history. Do not copy sessions or deployment credentials into a backup archive. Restore with external authentication configuration appropriate to the destination; validate membership and permissions before sharing access.
 
@@ -200,7 +201,7 @@ scripts/test-ui.sh --config=layout.config.ts
 RALLYBORO_TEST_SMTP=17999 RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh --config=layout.config.ts
 ```
 
-The normal suite tests the detector with controlled examples. The separate review measures Chromium at 320, 375, 390, 768, 1024, 1280 and 1440 CSS pixels. It uses the packaged app, synthetic accounts and local copies of the public pages. Provider options, pending social enrollment and email delivery acknowledgements are simulated. The commands above record findings for review. With default host settings and no arguments, `scripts/test-ui.sh` runs both sweeps before the normal browser suite on separate disposable hosts. This includes CI. The script sets `RALLYBORO_LAYOUT_STRICT=true` for each sweep to fail on findings while still collecting the other states. Passing Playwright arguments selects only the requested run.
+The normal suite tests the detector with controlled examples. The separate review measures Chromium at 320, 375, 390, 768, 1024, 1280 and 1440 CSS pixels. It uses the packaged app and synthetic accounts. Provider options, pending social enrollment and email delivery acknowledgements are simulated. The commands above record findings for review. With default host settings and no arguments, `scripts/test-ui.sh` runs both sweeps before the normal browser suite on separate disposable hosts. This includes CI. The script sets `RALLYBORO_LAYOUT_STRICT=true` for each sweep to fail on findings while still collecting the other states. Passing Playwright arguments selects only the requested run.
 
 Inspect `target/layout-{default,email}-*.jsonl`. Each line records one state and width, panel positions, and findings with DOM selectors and CSS pixel measurements. The files omit page text, credentials, URLs and screenshots. For example, print the right edges of the Calendar, GraphQL and New API key panels at desktop width with `jq`:
 

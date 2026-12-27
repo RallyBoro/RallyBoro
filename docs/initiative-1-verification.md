@@ -16,7 +16,7 @@ The [decision record](decisions/001-foundation.md), [API conventions](api.md), a
 
 - `./mvnw -B -ntp clean verify`: six integration tests passed using disposable PostgreSQL 18.7 containers, with zero failures/skips. Tests cover the responsive shell, JSON contract, aggregate readiness, closed diagnostic endpoints, Flyway initialization, production fixture exclusion, and idempotent development fixture insertion.
 - A multi-stage Docker build produced the executable app image, which started with the production profile as UID 10001 and a non-superuser PostgreSQL login. The application exposes only host loopback port 8088, joining an existing operator-provided database network.
-- Tailscale Serve at `https://whites.buru-pride.ts.net:8443/` returns the shell, API status, and healthy database-aware readiness. Port 8443 is tailnet-only. The existing port-443 Funnel listener is unchanged.
+- The HTTPS endpoint returned the shell, API status and healthy database-aware readiness.
 - A synthetic `foundation_probe` row survived application restart; Flyway retained exactly one successful migration without reapplying it.
 - The backup script created a protected custom-format dump outside the repository. The restore script loaded it into a separate empty database. The synthetic row and migration history matched, and a separate temporary application instance started against that restored database with readiness UP. The temporary application instance was removed afterward.
 - Browser checks at 390×844 and 1440×1000 use the actual tailnet HTTPS URL, asserting the heading is visible, no horizontal overflow exists, and no JavaScript errors occur. These are emulated viewports on this host, not tests on physical phones or another tailnet machine.

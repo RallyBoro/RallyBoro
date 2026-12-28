@@ -39,6 +39,9 @@ import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
+import org.rallyboro.staffing.Supplies;
+import org.rallyboro.staffing.Supplies.SupplyInput;
+import org.rallyboro.staffing.Supplies.SupplySelection;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
@@ -67,6 +70,7 @@ class GuestTest extends PostgresIntegrationTest {
   @Autowired StaffingService staffing;
   @Autowired EventInvitations invitations;
   @Autowired Guests guests;
+  @Autowired Supplies supplies;
   @Autowired Access access;
   @Autowired AgentTokens tokens;
   @Autowired JdbcTemplate db;
@@ -211,6 +215,80 @@ class GuestTest extends PostgresIntegrationTest {
           });
       return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
     }
+  }
+
+  @Test
+  void mySupplies_UnpublishedEvent_GuestCanWithdrawWithoutSeeingPrivateDetails() throws Exception {
+    var key = guest("Chairs guest");
+    var request = supplies.save(owner, new SupplyInput(event, null, null, "Chairs", "", true, 2));
+    var source = staffing.event(owner, event);
+    var browser = browser();
+    String mutation = "mutation($key:String!, $dates:[SupplySelection!]!, $q:Int!)"
+        + "{commitSupply(returnKey:$key,dates:$dates,quantity:$q)}";
+    var dates = List.of(Map.of("id", request, "eventDate", source.eventDate(), "revision", 0, "previous", 0));
+    assertThat(gql(browser, mutation, Map.of("key", key, "dates", dates, "q", 2))
+        .at("/data/commitSupply").asBoolean()).isTrue();
+    staffing.saveEvent(owner, new EventInput(event, org, source.title(), "", "",
+        source.eventDate(), "UTC", "HIDDEN", false, source.revision()));
+    var mine = gql(browser, "query($key:String!){mySupplies(returnKey:$key){id eventId title quantity}}",
+        Map.of("key", key)).at("/data/mySupplies/0");
+    assertThat(mine.get("title").isNull()).isTrue();
+    assertThat(mine.get("eventId").isNull()).isTrue();
+    assertThat(mine.get("quantity").asInt()).isEqualTo(2);
+    var withdrawal = List.of(Map.of("id", request, "eventDate", source.eventDate(), "revision", 0, "previous", 2));
+    assertThat(gql(browser, mutation, Map.of("key", key, "dates", withdrawal, "q", 0))
+        .at("/data/commitSupply").asBoolean()).isTrue();
+    assertThat(supplies.list(owner, event).getFirst().remaining()).isEqualTo(2);
+  }
+
+  @Test
+  void commitSupply_CompetingGuests_ProtectsQuantityIdentityAndEventTiming() throws Exception {
+    var first = guests.supplyActor(guest("First person"));
+    var second = guests.supplyActor(guest("Second person"));
+    var id = supplies.save(owner, new SupplyInput(event, null, null, "Water", "", false, 3));
+    var source = staffing.event(owner, event);
+    var selection = List.of(new SupplySelection(id, 0, 0, source.eventDate()));
+    assertThat(race(() -> attempt(() -> supplies.commit(first, selection, 2)),
+        () -> attempt(() -> supplies.commit(second, selection, 2)))).containsExactlyInAnyOrder(true, false);
+    assertThat(supplies.list(owner, event).getFirst().remaining()).isEqualTo(1);
+    assertThat(supplies.list(owner, event).getFirst().contributors()).hasSize(1);
+    assertThat(supplies.list(first, event).getFirst().contributors()).isEmpty();
+    assertThatThrownBy(() -> supplies.save(first, new SupplyInput(event, null, null, "Extra", "", false, 1)))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> supplies.list(outsider(), event)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.saveEvent(owner, new EventInput(event, org, "Moved", "", "",
+        LocalDate.now().plusDays(20).toString(), "UTC", "PRIVATE", true, source.revision())))
+        .isInstanceOf(DomainException.class).hasMessageContaining("supply commitments");
+  }
+
+  @Test
+  void commitSupply_SeriesDates_OnlyDurablesCarryAndWithdrawalIsScoped() {
+    var source = staffing.event(owner, event);
+    var chairs = supplies.save(owner, new SupplyInput(event, null, null, "Chairs", "", true, 4));
+    var water = supplies.save(owner, new SupplyInput(event, null, null, "Water", "", false, 10));
+    var copy = staffing.addEventDates(owner, event, source.revision(),
+        List.of(LocalDate.now().plusDays(12).toString())).getFirst();
+    var copied = supplies.list(owner, copy.id());
+    var second = copied.getFirst().id();
+    var selection = List.of(new SupplySelection(chairs, 0, 0, source.eventDate()),
+        new SupplySelection(second, 0, 0, copy.eventDate()));
+    assertThatThrownBy(() -> supplies.commit(owner, selection, 2)).isInstanceOf(DomainException.class);
+    staffing.saveEvent(owner, new EventInput(copy.id(), org, copy.title(), "", "", copy.eventDate(),
+        "UTC", "PRIVATE", true, copy.revision()));
+    supplies.save(owner, new SupplyInput(copy.id(), second, 0, "Chairs", "", true, 2));
+    var both = List.of(selection.getFirst(), new SupplySelection(second, 1, 0, copy.eventDate()));
+    assertThatThrownBy(() -> supplies.commit(owner, both, 3)).isInstanceOf(DomainException.class);
+    assertThat(supplies.list(owner, event).getFirst().remaining()).isEqualTo(4);
+    supplies.commit(owner, both, 2);
+    supplies.commit(owner, both, 2);
+    assertThat(supplies.list(owner, event).getFirst().dates()).hasSize(2);
+    supplies.commit(owner, List.of(new SupplySelection(second, 1, 2, copy.eventDate())), 0);
+    assertThat(supplies.list(owner, copy.id()).getFirst().remaining()).isEqualTo(2);
+    assertThat(supplies.list(owner, event).getFirst().mine()).isEqualTo(2);
+    assertThatThrownBy(() -> supplies.commit(owner, List.of(
+        new SupplySelection(water, 0, 0, source.eventDate()),
+        new SupplySelection(copied.getLast().id(), 0, 0, copy.eventDate())), 1))
+        .isInstanceOf(DomainException.class);
   }
 
   @Test
@@ -723,7 +801,7 @@ class GuestTest extends PostgresIntegrationTest {
     var original = staffing.event(owner, event);
     assertThatThrownBy(() -> staffing.addEventDates(owner, event, original.revision(), List.of(past)))
         .isInstanceOf(DomainException.class);
-    db.update("update event set event_date = cast(? as date) where id = ?", past, event);
+    db.update("update event set starts_at = cast(? as date), ends_at = cast(? as date) + 1 where id = ?", past, past, event);
     assertThatThrownBy(() -> staffing.signup(owner, shifts().getFirst(), owner.id(),
         UUID.randomUUID(), false)).isInstanceOf(DomainException.class).hasMessageContaining("passed");
   }

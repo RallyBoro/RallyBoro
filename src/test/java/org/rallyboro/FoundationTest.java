@@ -90,8 +90,8 @@ class FoundationTest extends PostgresIntegrationTest {
     jdbc.update("INSERT INTO event_series(id,organization_id) VALUES (?,?)", event, org);
     jdbc.update(
         "INSERT INTO"
-            + " event(series_id,id,organization_id,title,event_date,timezone,visibility,discoverable)"
-            + " VALUES (?,?,?,'Public link','2026-12-07','UTC','PUBLIC',true)",
+            + " event(series_id,id,organization_id,title,event_date,timezone,visibility,discoverable,starts_at,ends_at)"
+            + " VALUES (?,?,?,'Public link','2026-12-07','UTC','PUBLIC',true,'2026-12-07','2026-12-08')",
         event,
         event,
         org);

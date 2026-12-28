@@ -9,6 +9,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -52,6 +53,30 @@ public class EventEntity {
 
   @Column(name = "event_date")
   private LocalDate eventDate;
+
+  private Instant startsAt;
+  private Instant endsAt;
+  private Instant firstPublishedAt;
+  private Instant publishedAt;
+
+  public Instant getStartsAt() { return startsAt; }
+  public Instant getEndsAt() { return endsAt; }
+  public Instant getFirstPublishedAt() { return firstPublishedAt; }
+  public Instant getPublishedAt() { return publishedAt; }
+  public boolean isPublished() { return publishedAt != null && !"HIDDEN".equals(visibility); }
+
+  public void setWindow(Instant start, Instant end) {
+    startsAt = start;
+    endsAt = end;
+  }
+
+  public void publish(boolean publish) {
+    if (!publish) publishedAt = null;
+    else if (publishedAt == null) {
+      publishedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+      if (firstPublishedAt == null) firstPublishedAt = publishedAt;
+    }
+  }
 
   @Column(name = "timezone", length = 80)
   private String timezone;

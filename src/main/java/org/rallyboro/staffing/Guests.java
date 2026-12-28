@@ -75,6 +75,8 @@ public class Guests {
       String location,
       String eventDate,
       String timezone,
+      String startsAt,
+      String endsAt,
       boolean signupOpen,
       boolean canParticipate,
       List<JobData> jobs) {}
@@ -113,6 +115,10 @@ public class Guests {
   }
 
   /** Internal actor only: return keys are never account/session/agent principals. */
+  public Actor supplyActor(String key) {
+    return actor(entry(key));
+  }
+
   private Actor actor(GuestAccessEntity guest) {
     var event = data.events().findById(guest.getEventId()).orElseThrow(Guests::unavailable);
     return new Actor(guest.getUserId(), event.getOrganizationId(), false, true);
@@ -339,6 +345,8 @@ public class Guests {
         event.location(),
         event.eventDate(),
         event.timezone(),
+        event.startsAt(),
+        event.endsAt(),
         event.signupOpen(),
         event.canParticipate(),
         event.jobs());

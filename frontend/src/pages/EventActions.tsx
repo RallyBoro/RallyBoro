@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { Alert, dateLabel, today } from "../ui";
+import { Alert, dateLabel } from "../ui";
 
 export function SeriesLinks({
   dates,
@@ -52,11 +52,7 @@ export function OpenSignups({
   if (
     !event.canManage ||
     event.signupOpen ||
-    event.eventDate < today(event.timezone) ||
-    (event.jobs.some((job) => job.shifts.length > 0) &&
-      !event.jobs.some((job) =>
-        job.shifts.some((shift) => Date.parse(shift.endsAt) > Date.now()),
-      ))
+    Date.parse(event.endsAt) <= Date.now()
   )
     return null;
   const hidden = event.visibility === "HIDDEN";
@@ -92,6 +88,8 @@ export function OpenSignups({
           description,
           location,
           eventDate,
+          startsAt: event.startsAt,
+          endsAt: event.endsAt,
           timezone,
           revision,
           latitude,

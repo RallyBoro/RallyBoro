@@ -19,7 +19,16 @@ public final class Models {
       Integer revision,
       Double latitude,
       Double longitude,
-      boolean discoverable) {
+      boolean discoverable,
+      String startsAt,
+      String endsAt) {
+    public EventInput(UUID id, UUID organizationId, String title, String description, String location,
+        String eventDate, String timezone, String visibility, boolean signupOpen, Integer revision,
+        Double latitude, Double longitude, boolean discoverable) {
+      this(id, organizationId, title, description, location, eventDate, timezone, visibility,
+          signupOpen, revision, latitude, longitude, discoverable, null, null);
+    }
+
     public EventInput(
         UUID id,
         UUID organizationId,
@@ -128,6 +137,11 @@ public final class Models {
       Double latitude,
       Double longitude,
       boolean discoverable,
+      String startsAt,
+      String endsAt,
+      boolean published,
+      String firstPublishedAt,
+      String publishedAt,
       List<JobData> jobs) {}
 
   public record PublicSearchInput(

@@ -561,3 +561,58 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
     ).toBeVisible();
   }
 });
+
+test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async ({
+  page,
+  browser,
+}, info) => {
+  await login(page, "organizer");
+  await page.getByRole("link", { name: "Create event" }).click();
+  await page
+    .getByLabel("Event title")
+    .fill("Night supplies " + info.project.name);
+  await page
+    .getByLabel("Date", { exact: true })
+    .fill(new Date(Date.now() + 28 * 86400000).toISOString().slice(0, 10));
+  await page.getByLabel("Timezone", { exact: true }).fill("UTC");
+  await expect(page.getByLabel("Event start")).toHaveValue("00:00");
+  await page.getByLabel("Event start").fill("18:00");
+  await page.getByLabel("Event end").fill("03:00");
+  await page.getByLabel("Visibility").selectOption("PRIVATE");
+  await page.getByRole("button", { name: "Save event", exact: true }).click();
+  await page.getByRole("link", { name: /View event/ }).click();
+  await page.getByRole("button", { name: "Request supplies" }).click();
+  await page.getByLabel("Item", { exact: true }).fill("Chairs");
+  await page.getByLabel("Item type").selectOption("durable");
+  await page.getByLabel("Quantity needed").fill("5");
+  await page.getByRole("button", { name: "Save request" }).click();
+  await expect(page.getByText("0 of 5 committed · 5 needed")).toBeVisible();
+  await page.getByRole("button", { name: "Open signups" }).click();
+  await expect(
+    page.getByRole("button", { name: "Provide supplies" }),
+  ).toBeVisible();
+  const volunteer = await browser.newPage({
+    viewport: info.project.use.viewport,
+  });
+  try {
+    await login(volunteer, "volunteer");
+    await volunteer.goto(page.url());
+    await volunteer.getByRole("button", { name: "Provide supplies" }).click();
+    await volunteer.getByLabel("My total per selected date").fill("3");
+    await volunteer.getByRole("button", { name: "Confirm quantity" }).click();
+    await expect(
+      volunteer.getByText("3 of 5 committed · 2 needed"),
+    ).toBeVisible();
+    await expect(volunteer.getByText(/Contributors \(/)).toHaveCount(0);
+    await volunteer.getByRole("button", { name: "Manage commitment" }).click();
+    await volunteer
+      .getByLabel("Action", { exact: true })
+      .selectOption("withdraw");
+    await volunteer.getByRole("button", { name: "Confirm withdrawal" }).click();
+    await expect(
+      volunteer.getByText("0 of 5 committed · 5 needed"),
+    ).toBeVisible();
+  } finally {
+    await volunteer.close();
+  }
+});

@@ -10,6 +10,8 @@ public record PersistenceRepositories(
     OrganizationRepository organizations,
     MembershipRepository memberships,
     EventRepository events,
+    SupplyRepository supplies,
+    CommitmentRepository commitments,
     EventSeriesRepository series,
     JobRepository jobs,
     ShiftRepository shifts,

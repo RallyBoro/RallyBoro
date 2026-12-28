@@ -1,3 +1,4 @@
+import { MySupplies, Supplies } from "./Supplies";
 import { SeriesLinks } from "./EventActions";
 import { CalendarDownload, ShiftCalendar } from "./Calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -549,6 +550,7 @@ function GuestPortal({
                   : load.error)}
             </Alert>
           )}
+          {returnKey && <MySupplies returnKey={returnKey} />}
           {eventId && <Link to="/guest">Return to my guest event</Link>}
           {returnKey && load.error && (
             <button onClick={refresh}>Try again</button>
@@ -602,7 +604,7 @@ function GuestPortal({
         <div className="schedule-meta">
           <span>
             <CalendarDays aria-hidden />
-            {dateLabel(event.eventDate)}
+            {shiftRange(event, event.timezone)}
           </span>
           <span>
             <Clock3 aria-hidden />
@@ -653,6 +655,18 @@ function GuestPortal({
           this link.
         </p>
       </details>
+      {event.canParticipate && (
+        <Supplies
+          key={event.id + String(event.signupOpen)}
+          eventId={event.id}
+          ended={Date.parse(event.endsAt) <= now}
+          returnKey={returnKey}
+        />
+      )}
+      <MySupplies
+        returnKey={returnKey}
+        excludeEvent={event.canParticipate ? event.id : undefined}
+      />
       <h2 id="guest-registrations" tabIndex={-1}>
         My registrations
       </h2>

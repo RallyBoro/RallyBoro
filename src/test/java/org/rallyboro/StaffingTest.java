@@ -70,6 +70,8 @@ class StaffingTest extends PostgresIntegrationTest {
 
   @BeforeEach
   void clear() {
+    db.update("DELETE FROM supply_commitment");
+    db.update("DELETE FROM supply_request");
     db.update("DELETE FROM mutation_receipt");
     db.update("DELETE FROM registration");
     db.update("DELETE FROM event_attendee");
@@ -206,13 +208,74 @@ class StaffingTest extends PostgresIntegrationTest {
   }
 
   @Test
+  void addEventDates_MultipleBatchesAndEarlierStart_ChecksEntireYearAtomically() {
+    var owner = actor(OWNER);
+    var source = service.saveEvent(owner, new EventInput(null, ORG, "Season", "", "",
+        "2031-09-01", "UTC", "PRIVATE", false, null));
+    var copy = service.addEventDates(owner, source.id(), source.revision(),
+        List.of("2032-08-31")).getFirst();
+    assertThat(copy.published()).isFalse();
+    assertThat(copy.firstPublishedAt()).isNull();
+    for (String day : List.of("2031-08-31", "2032-09-01")) {
+      assertThatThrownBy(() -> service.addEventDates(owner, copy.id(), copy.revision(),
+          List.of("2032-03-01", day))).isInstanceOf(DomainException.class).hasMessageContaining("12 months");
+      assertThat(service.seriesDates(owner, source.id())).hasSize(2);
+    }
+    assertThatThrownBy(() -> service.saveEvent(owner, new EventInput(copy.id(), ORG,
+        copy.title(), "", "", "2032-09-01", "UTC", "HIDDEN", false, copy.revision())))
+        .isInstanceOf(DomainException.class).hasMessageContaining("12 months");
+  }
+
+  @Test
+  void saveEvent_OvernightWindow_ConstrainsShiftsAndPreservesPublication() {
+    var owner = actor(OWNER);
+    var event = service.saveEvent(owner, new EventInput(null, ORG, "Night", "", "",
+        "2031-06-01", "UTC", "PRIVATE", false, null, null, null, false,
+        "2031-06-01T19:00:00Z", "2031-06-02T19:00:00Z"));
+    var job = service.saveJob(owner, new JobInput(null, event.id(), "Crew", "", ""));
+    service.saveShift(owner, new ShiftInput(null, job.id(), "2031-06-02T01:00:00Z",
+        "2031-06-02T03:00:00Z", 1));
+    assertThatThrownBy(() -> service.saveShift(owner, new ShiftInput(null, job.id(),
+        "2031-06-02T18:00:00Z", "2031-06-02T19:01:00Z", 1))).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> service.saveEvent(owner, new EventInput(null, ORG, "Long", "", "",
+        "2031-06-01", "UTC", "PRIVATE", false, null, null, null, false,
+        "2031-06-01T19:00:00Z", "2031-06-02T19:00:01Z"))).isInstanceOf(DomainException.class);
+    var hidden = service.saveEvent(owner, new EventInput(event.id(), ORG, "Night", "", "",
+        event.eventDate(), "UTC", "HIDDEN", false, event.revision()));
+    assertThat(hidden.published()).isFalse();
+    assertThat(hidden.publishedAt()).isNull();
+    var published = service.saveEvent(owner, new EventInput(event.id(), ORG, "Night", "", "",
+        event.eventDate(), "UTC", "PRIVATE", true, hidden.revision()));
+    assertThat(published.firstPublishedAt()).isNotNull().isEqualTo(event.firstPublishedAt());
+    assertThat(published.startsAt()).isEqualTo(event.startsAt());
+    assertThat(db.queryForObject("SELECT count(*) FROM access_audit WHERE target_id = ?",
+        Integer.class, event.id())).isEqualTo(3);
+  }
+
+  @Test
+  void saveEvent_UnbookedDateChange_MovesLocalShiftsAndLocksAfterStart() {
+    var owner = actor(OWNER);
+    var event = service.event(owner, eventForShift(fixture(2, 9)));
+    var next = LocalDate.parse(event.eventDate()).plusDays(2).toString();
+    var moved = service.saveEvent(owner, new EventInput(event.id(), ORG, event.title(), "", "",
+        next, "UTC", "PRIVATE", true, event.revision()));
+    assertThat(moved.jobs().getFirst().shifts().getFirst().startsAt()).isEqualTo(next + "T09:00:00Z");
+    db.update("UPDATE event SET starts_at=now()-interval '1 hour', ends_at=now()+interval '1 hour' WHERE id=?", event.id());
+    assertThatThrownBy(() -> service.saveEvent(owner, new EventInput(event.id(), ORG, event.title(),
+        "", "", event.eventDate(), "UTC", "PRIVATE", true, moved.revision())))
+        .isInstanceOf(DomainException.class).hasMessageContaining("locked");
+  }
+
+  @Test
   void eventPeriod_OvernightAndUnscheduledEvents_UsesLastEndOrLocalMidnight() {
     var owner = actor(OWNER);
     for (String zone : List.of("America/Chicago", "Asia/Tokyo", "UTC")) {
       var event =
           service.saveEvent(
               owner,
-              new EventInput(null, ORG, zone, "", "", "2030-01-01", zone, "PRIVATE", false, null));
+              new EventInput(null, ORG, zone, "", "", "2030-01-01", zone, "PRIVATE", false, null,
+                  null, null, false, zone.equals("UTC") ? "2030-01-01T10:00:00Z" : null,
+                  zone.equals("UTC") ? "2030-01-02T03:00:00Z" : null));
       if (zone.equals("UTC")) {
         var job = service.saveJob(owner, new JobInput(null, event.id(), "Usher", "", ""));
         service.saveShift(
@@ -243,9 +306,9 @@ class StaffingTest extends PostgresIntegrationTest {
     db.update(
         "WITH series AS (INSERT INTO event_series(id,organization_id) SELECT gen_random_uuid(), ?"
             + " FROM generate_series(1,12) RETURNING id,organization_id) INSERT INTO"
-            + " event(series_id,id,organization_id,title,event_date,timezone,visibility) SELECT"
+            + " event(series_id,id,organization_id,title,event_date,timezone,visibility,starts_at,ends_at) SELECT"
             + " id,gen_random_uuid(),organization_id,'Older event', DATE '2020-01-01' -"
-            + " row_number() over()::int, 'UTC','PRIVATE' FROM series",
+            + " row_number() over()::int, 'UTC','PRIVATE', '2020-01-01','2020-01-02' FROM series",
         ORG);
     db.update("INSERT INTO event_attendee(event_id,user_id) SELECT id, ? FROM event", VOL);
     var result =
@@ -778,8 +841,9 @@ class StaffingTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void event_rescheduleWithExistingShifts_rejectsDateMismatch() {
+  void saveEvent_ConfirmedShift_RejectsDateChange() {
     UUID shift = fixture(2, 10);
+    service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
     UUID id =
         db.queryForObject(
             "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
@@ -801,7 +865,7 @@ class StaffingTest extends PostgresIntegrationTest {
                     e.signupOpen(),
                     e.revision())))
         .isInstanceOf(DomainException.class)
-        .hasMessageContaining("fixed after shifts");
+        .hasMessageContaining("confirmed assignments");
   }
 
   private Browser anonymous() throws Exception {

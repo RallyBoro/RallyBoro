@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventEntity;
@@ -297,6 +298,73 @@ public class StaffingService {
         "Choose today or a future date in the event timezone.");
   }
 
+  private void validateSeries(EventEntity event, List<LocalDate> dates, UUID replacing) {
+    data.series().lockById(event.getSeriesId()).orElseThrow(StaffingService::unavailable);
+    var first = dates.getFirst();
+    var last = dates.getLast();
+    for (var other : data.events().findBySeriesIdOrderByEventDate(event.getSeriesId())) {
+      if (other.getId().equals(replacing)) continue;
+      if (other.getEventDate().isBefore(first)) first = other.getEventDate();
+      if (other.getEventDate().isAfter(last)) last = other.getEventDate();
+    }
+    require(!last.isAfter(first.plusYears(1).minusDays(1)), "INVALID_INPUT",
+        "A series can cover 12 months starting " + first + ". Start a new series for later dates.");
+  }
+
+  private static void checkWindow(Instant start, Instant end) {
+    require(end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)), "INVALID_INPUT",
+        "Choose an event end after the start and within 24 hours.");
+  }
+
+  private static void withinEvent(EventEntity event, Instant start, Instant end) {
+    require(!start.isBefore(event.getStartsAt()) && !end.isAfter(event.getEndsAt()),
+        "INVALID_INPUT", "The entire shift must fit within the event.");
+  }
+
+  private void setWindow(EventEntity event, EventInput input, LocalDate day) {
+    var zone = ZoneId.of(input.timezone());
+    boolean existing = input.id() != null;
+    boolean moved = existing && (!day.equals(event.getEventDate())
+        || !input.timezone().equals(event.getTimezone()));
+    require((input.startsAt() == null) == (input.endsAt() == null), "INVALID_INPUT",
+        "Supply both event times.");
+    if (existing && !moved && input.startsAt() == null) return;
+    Instant start = input.startsAt() == null ? day.atStartOfDay(zone).toInstant()
+        : Instant.parse(input.startsAt());
+    Instant end = input.endsAt() == null ? day.plusDays(1).atStartOfDay(zone).toInstant()
+        : Instant.parse(input.endsAt());
+    if (input.endsAt() == null && end.isAfter(start.plusSeconds(86400))) end = start.plusSeconds(86400);
+    require(start.atZone(zone).toLocalDate().equals(day), "INVALID_INPUT",
+        "Event start must match the selected local date.");
+    if (existing && !moved && start.equals(event.getStartsAt()) && end.equals(event.getEndsAt())) return;
+    checkWindow(start, end);
+    if (existing) {
+      Instant now = Instant.now();
+      require(event.getFirstPublishedAt() == null || event.getStartsAt().isAfter(now),
+          "CONFLICT", "Published event times are locked once the event begins.");
+      require(start.isAfter(now), "INVALID_INPUT", "You cannot reschedule into the past.");
+      noAssignments(event.getId());
+      var requests = data.supplies().findByEventIdOrderByName(event.getId());
+      require(requests.isEmpty() || !data.commitments().existsByRequestIdIn(
+          requests.stream().map(r -> r.getId()).toList()), "CONFLICT",
+          "Resolve supply commitments before changing event timing.");
+      if (!day.equals(event.getEventDate())) validateSeries(event, List.of(day), event.getId());
+    }
+    event.setWindow(start, end);
+    if (!existing) return;
+    for (var shift : data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(event.getId())) {
+      if (moved) {
+        var a = moveTime(shift.getStartsAt(), event, day, zone);
+        var b = moveTime(shift.getEndsAt(), event, day, zone);
+        checkWindow(a, b);
+        shift.setStartsAt(a);
+        shift.setEndsAt(b);
+        shift.advanceRevision();
+      }
+      withinEvent(event, shift.getStartsAt(), shift.getEndsAt());
+    }
+  }
+
   @Transactional
   public EventData saveEvent(Actor actor, EventInput input) {
     access.write(actor);
@@ -343,21 +411,25 @@ public class StaffingService {
           input.revision() != null && input.revision() == event.getRevision(),
           "CONFLICT",
           "This event changed. Reload before saving.");
-      if (!event.getEventDate().equals(date) || !event.getTimezone().equals(input.timezone())
-          || (input.signupOpen() && !event.isSignupOpen()))
+      if (!event.getEventDate().equals(date) || !event.getTimezone().equals(input.timezone()))
         requireCurrentDate(date, input.timezone());
       if (!event.getEventDate().equals(date)
           && data.events().existsBySeriesIdAndEventDate(event.getSeriesId(), date))
         throw new DomainException("CONFLICT", "This series already has an event on that date.");
-      if (!event.getEventDate().equals(date) || !event.getTimezone().equals(input.timezone())) {
-        noAssignments(event.getId());
-        require(
-            data.shifts().countByJobEventIdAndRemovedFalse(event.getId()) == 0,
-            "CONFLICT",
-            "Event date and timezone are fixed after shifts are added. Create a new event to"
-                + " reschedule.");
-      }
       event.setRevision(event.getRevision() + 1);
+    }
+    setWindow(event, input, date);
+    if (input.signupOpen() && !event.isSignupOpen())
+      require(event.getEndsAt().isAfter(Instant.now()), "INVALID_INPUT", "The event has ended.");
+    boolean publish = !input.visibility().equals("HIDDEN");
+    if (publish != event.isPublished()) {
+      var transition = new AccessAuditEntity(UUID.randomUUID());
+      transition.setOrganizationId(event.getOrganizationId());
+      transition.setActorId(actor.id());
+      transition.setAction(publish ? "EVENT_PUBLISHED" : "EVENT_UNPUBLISHED");
+      transition.setTargetId(event.getId());
+      data.audit().persist(transition);
+      event.publish(publish);
     }
     event.setTitle(title);
     event.setDescription(description);
@@ -388,7 +460,8 @@ public class StaffingService {
     access.requireOrganizer(actor, org);
     var source = lockEvent(sourceId);
     require(source.getRevision() == revision, "CONFLICT", "Event changed. Refresh and try again.");
-    var series = data.series().lockById(source.getSeriesId()).orElseThrow();
+    validateSeries(source, requested, null);
+    var series = data.series().findById(source.getSeriesId()).orElseThrow();
     if (series.getTitle() == null) series.setTitle(source.getTitle());
     requireCurrentDate(requested.getFirst(), source.getTimezone());
     for (var day : requested)
@@ -402,6 +475,8 @@ public class StaffingService {
             .collect(Collectors.groupingBy(ShiftEntity::getJobId));
     var guests = data.guests().findAll(activeSeriesGuests(series.getId()));
     var created = new ArrayList<EventData>();
+    var supplies = data.supplies().findByEventIdOrderByName(sourceId);
+    var zone = ZoneId.of(source.getTimezone());
     for (var day : requested) {
       var event = new EventEntity(UUID.randomUUID());
       event.setOrganizationId(org);
@@ -419,7 +494,11 @@ public class StaffingService {
       event.setLongitude(source.getLongitude());
       event.setTimezone(source.getTimezone());
       event.setEventDate(day);
+      event.setWindow(moveTime(source.getStartsAt(), source, day, zone),
+          moveTime(source.getEndsAt(), source, day, zone));
+      checkWindow(event.getStartsAt(), event.getEndsAt());
       data.events().persist(event);
+      for (var request : supplies) data.supplies().persist(request.copy(event.getId()));
       for (var guest : guests)
         data.attendees().persist(new EventAttendeeEntity(
             new EventAttendeeId(event.getId(), guest.getUserId())));
@@ -434,12 +513,13 @@ public class StaffingService {
           var copy = new ShiftEntity(UUID.randomUUID());
           copy.setJobId(job.getId());
           copy.setCapacity(slot.getCapacity());
-          var start = moveTime(slot.getStartsAt(), source, day);
-          var end = moveTime(slot.getEndsAt(), source, day);
+          var start = moveTime(slot.getStartsAt(), source, day, zone);
+          var end = moveTime(slot.getEndsAt(), source, day, zone);
           require(
               end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)),
               "INVALID_INPUT",
               "Check shift duration on " + day + ".");
+          withinEvent(event, start, end);
           copy.setStartsAt(start);
           copy.setEndsAt(end);
           data.shifts().persist(copy);
@@ -450,13 +530,13 @@ public class StaffingService {
     return created;
   }
 
-  private static Instant moveTime(Instant time, EventEntity source, LocalDate target) {
+  private static Instant moveTime(Instant time, EventEntity source, LocalDate target, ZoneId destination) {
     var zone = ZoneId.of(source.getTimezone());
     var wall =
         time.atZone(zone)
             .toLocalDateTime()
             .plusDays(target.toEpochDay() - source.getEventDate().toEpochDay());
-    var offsets = zone.getRules().getValidOffsets(wall);
+    var offsets = destination.getRules().getValidOffsets(wall);
     require(
         offsets.size() == 1,
         "INVALID_INPUT",
@@ -563,10 +643,7 @@ public class StaffingService {
         end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)),
         "INVALID_INPUT",
         "A shift must last more than zero and at most 24 hours.");
-    require(
-        start.atZone(ZoneId.of(event.getTimezone())).toLocalDate().equals(event.getEventDate()),
-        "INVALID_INPUT",
-        "Shift start must be on the event date in its timezone.");
+    withinEvent(event, start, end);
     require(
         input.capacity() >= 1 && input.capacity() <= 1000,
         "INVALID_INPUT",
@@ -708,12 +785,12 @@ public class StaffingService {
       return registration(actor, receipt.get().getResultId());
     }
     require(
-        event.isSignupOpen() && !event.getVisibility().equals("HIDDEN"),
+        event.isSignupOpen() && event.isPublished(),
         "CLOSED",
         "Signup is closed for this event.");
     shift = data.shifts().lockById(shiftId).orElseThrow(StaffingService::unavailable);
     if (shift.isRemoved()) throw unavailable();
-    require(!event.getEventDate().isBefore(LocalDate.now(ZoneId.of(event.getTimezone()))),
+    require(event.getEndsAt().isAfter(Instant.now()),
         "CLOSED", "This event date has passed.");
     require(shift.getEndsAt().isAfter(Instant.now()), "CLOSED", "This shift has ended.");
     var previous =

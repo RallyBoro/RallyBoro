@@ -108,7 +108,7 @@ Decide who can view answers, how long to retain them and whether organizers need
 
 Publication is required for participation on every deployment. An organizer can keep drafts indefinitely and preview signup without creating registrations. The server must reject new volunteer signups, guest signups and organizer assignments unless the occurrence is published, signup is open and access checks pass. Invitations, QR codes and public discovery do not override these checks. A published event can be private or unlisted. Unpublishing prevents new signups and preserves billing history.
 
-Core staffing works without checkout. Only hosts that explicitly enable billing and configure a processor enforce [event credits and prepaid passes](billing.md). Check coverage for each occurrence at publication, including private events. Applying a pass or spending a credit never grants participant access.
+Core staffing works without checkout. Only hosts that explicitly enable billing and configure at least one active payment provider enforce [event credits and prepaid passes](billing.md). Check coverage for each occurrence at publication, including private events. Applying a pass or spending a credit never grants participant access.
 
 ## Event timing
 

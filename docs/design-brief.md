@@ -24,7 +24,7 @@ Primary participants are volunteers, people registering on behalf of others, eve
 2. **API first and agent friendly.** Core actions should be available through a documented GraphQL application API. The interface and automated clients use the same business rules and authorization boundaries.
 3. **Contacts are private by default.** All contact information is encrypted at rest. Stakeholders propose a scoped exception for volunteer-authorized phone sharing, including an event-required disclosure option and remembered permission for the same organizer. This policy is under discussion; it does not grant unrestricted access or permission to disclose email addresses. APIs, reports, integrations, and migration tools must enforce the eventual consent boundaries.
 4. **Communication is controlled and accountable.** Volunteers can inspect commitments without granting notification permission. Contact disclosure and notification permission are separate, and abuse controls remain necessary.
-5. **Simple, economical operation.** Minimize administration and ongoing infrastructure cost. Core event functionality must work without a payment system. Hosts may opt into prepaid billing with their own rates and a configured processor. Delivery and abuse controls remain necessary regardless of pricing.
+5. **Simple, economical operation.** Minimize administration and ongoing infrastructure cost. Core event functionality must work without a payment system. Hosts may opt into prepaid billing with their own rates and at least one active payment provider. Delivery and abuse controls remain necessary regardless of pricing.
 6. **Open source and portable data.** Support independent deployment and practical migration of personal and organization data, including history and templates. Apache-2.0 and MIT are candidates; the license remains undecided.
 7. **Reuse without surprising changes.** New occurrences can start from a common baseline. Editing one occurrence must not silently change its siblings, and template edits must not silently change existing events.
 8. **Build in small slices.** Begin with staffing/signup. Preserve room for committee planning without building a general project-management suite or speculative infrastructure.
@@ -75,7 +75,7 @@ The first phase-3 implementation slice adds local username/password accounts and
 | --- | --- | --- |
 | Event creation and sharing | Public/private events; share links/QR codes and organization-context sharing, independent of payment. | Meaning of private access and sharing permissions. |
 | Local public-event discovery | Search for public events by proximity to a location on mobile, desktop, and through the API. Private/hidden events remain excluded. | Initial boundary: anonymous/current-deployment browsing, explicit listing, optional device/manual search coordinates, manual venue coordinates, bounded dates/radius, no saved search location. City/address lookup remains future work; see decision 006. |
-| [Optional billing](billing.md) | Organization-owned credits and passes, one-time purchases and coverage per published occurrence. | Processor selection, refunds, migration and pass calendar arithmetic. |
+| [Optional billing](billing.md) | Organization-owned credits and passes, one-time purchases and coverage per published occurrence. | Refunds, disputes, migration and pass calendar arithmetic. |
 | Organization access | Any signed-in user can create an organization and manage/invite within it; organization/event-scoped permissions, membership, and event creation. No organization bootstrap is required. | Exact grants, delegation/inheritance, ownership transfer, event ownership, and personal versus organization ownership. |
 | Staffing | Jobs, shifts, capacities, signup/cancellation, organizer assignment/removal, overlap prevention, waitlists, and approval-required shifts. Pending requests do not reserve places; pending counts are visible. | Qualification review, reviewer permissions, capacity at approval, waitlist interaction, conflict overrides, and changes after signup. |
 | [Supply signups](volunteer-signup.md#supply-signups) | Request item, quantity, type and optional description. Commit consumables per event. Durable items can cover one, selected or all remaining dates, with later withdrawals by date. Commitments cannot exceed the unfilled quantity on any selected date. | — |
@@ -101,9 +101,11 @@ Slack, Discord, and BAND integrations for owners are exploratory possibilities, 
 
 The open-source product is deployable independently of any particular commercial offering. Most internal-use deployments are expected to use no payment system. They must be able to operate public/private events without configuring a processor or maintaining a credit balance.
 
-[Event credits and prepaid passes](billing.md) are planned for hosts that explicitly enable billing and configure a processor. Enabling billing without a processor is a configuration error. With billing off, omit billing controls, accounting and payment checks entirely.
+[Event credits and prepaid passes](billing.md) are planned for hosts that explicitly enable billing and configure at least one active payment provider. Enabling billing without an active provider is a configuration error. With billing off, omit billing controls, accounting and payment checks entirely.
 
 Any organization-level organizer can make one-time purchases for the organization. Volunteers always participate free. Drafts are free and cannot accept signups or assignments. Publication requires one credit per occurrence unless a prepaid pass covers its entire interval. Public and private events have the same price and features. Recurring billing is deferred.
+
+Offer Stripe card checkout and PayPal independently or together. Each [payment provider adapter](billing.md#provider-responsibilities) handles its own checkout and transaction lifecycle. RallyBoro tracks multiple payment attempts against one purchase and grants credits or extends a pass only once. Retiring a provider preserves existing transactions and organization balances.
 
 Keep prices and processor calls outside staffing logic. Use a common publication check for every access path. Visibility, discovery and notification eligibility remain separate from billing. Privacy and abuse protections apply on every deployment.
 
@@ -117,7 +119,7 @@ Keep prices and processor calls outside staffing logic. Use a common publication
 4. **Prepare the hosted site.** Verify deployment and recovery for the hosted service. [Prepaid billing](../roadmap/07-prepaid-billing.md) can proceed alongside Web Push once event scheduling and publication are ready.
 5. **Support independent hosts.** After billing and public launch, deliver [independent deployment and portability](../roadmap/08-deployment-and-portability.md).
 
-An internal deployment must not depend on payment setup to validate the staffing workflow. A host that chooses to charge must enable billing and configure a processor. Messaging requires privacy, verification, cost, and abuse controls regardless of payment status. Any host that disables public-event notifications must settle secure return access without assuming notification exceptions.
+An internal deployment must not depend on payment setup to validate the staffing workflow. A host that chooses to charge must enable billing and configure at least one active payment provider. Messaging requires privacy, verification, cost, and abuse controls regardless of payment status. Any host that disables public-event notifications must settle secure return access without assuming notification exceptions.
 
 Committee tasks, comments, planning sections, and reviewed template improvements remain later planning work. Native apps, complex offline synchronization, advanced scheduling, and broad third-party integrations are not initial commitments.
 

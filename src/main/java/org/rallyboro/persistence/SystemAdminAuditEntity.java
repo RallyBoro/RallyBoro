@@ -18,6 +18,19 @@ public class SystemAdminAuditEntity {
   private UUID actorId;
   @Column(length = 50) private String action;
   private Instant createdAt;
+  @Column(length = 500) private String reason;
+  private Integer quantity;
+
+  public SystemAdminAuditEntity(UUID organizationId, UUID actorId, String action,
+      int quantity, String reason) {
+    this(organizationId, actorId);
+    this.action = action;
+    this.quantity = quantity;
+    this.reason = reason;
+  }
+
+  public String getReason() { return reason; }
+  public Integer getQuantity() { return quantity; }
 
   protected SystemAdminAuditEntity() {}
 

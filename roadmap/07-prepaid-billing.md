@@ -14,6 +14,10 @@ Start once [phase 4](04-staffing-controls.md) supports safe rescheduling and the
 
 Before taking payments, verify configuration, backup, restore, upgrades and recovery of payment records on the hosted site. [Independent deployment and portability](08-deployment-and-portability.md) follow billing and public launch. Billing remains optional for every core release.
 
+## Implementation status
+
+The administrator and [billing foundation](../docs/running.md#billing-foundation) steps are in place. The internal purchase and funding operations run against disposable test data. Production billing stays off until provider integration, checkout and enforcement are ready. The next step is to implement and verify the Stripe and PayPal adapters.
+
 ## Delivery sequence
 
 1. **System administration and audit history.** Read immutable user IDs from `RALLYBORO_SYSTEM_ADMINISTRATORS`. Default to no administrators. Limit this authority to organization lookup, billing history and audited grants. Keep organization and event permissions independent.

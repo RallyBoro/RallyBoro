@@ -710,6 +710,27 @@ test("system administration limits organization reviews to configured accounts",
     page.getByText("Organization reviewed", { exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByText(/^You · /).first()).toBeVisible();
+  const credits = page.getByText(/^Event credits · \d+$/);
+  const initial = Number((await credits.innerText()).split("·")[1]);
+  await page.getByText("Grant credits or pass days", { exact: true }).click();
+  for (const [kind, unit] of [
+    ["EVENT_CREDITS", "event credits"],
+    ["PASS", "pass days"],
+  ]) {
+    await page.getByLabel("Grant type").selectOption(kind);
+    await page.getByLabel("Number of " + unit).fill("3");
+    const reason = "Community pilot " + unit + " " + test.info().project.name;
+    await page.getByLabel("Reason for grant").fill(reason);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page
+      .getByRole("button", { name: "Grant " + unit, exact: true })
+      .click();
+    await expect(page.getByText(reason, { exact: true })).toBeVisible();
+    if (kind === "EVENT_CREDITS")
+      await expect(credits).toHaveText("Event credits · " + (initial + 3));
+    else await expect(page.getByText(/Pass expiration ·/)).toBeVisible();
+  }
+  await expect(page.getByText("No purchases recorded.")).toBeVisible();
   await page.getByRole("button", { name: "Back to results" }).click();
   await page.locator(".account-menu summary").click();
   await page.getByRole("button", { name: "Sign out" }).click();

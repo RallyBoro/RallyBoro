@@ -211,3 +211,12 @@ Use `previousAnswers` or `guestPreviousAnswers` to suggest the participant's lat
 
 - `systemOrganizations(query, offset)` returns organization IDs and names only. Supply a nonblank case-insensitive name fragment or exact UUID, up to 120 characters. The default offset is zero. Display 20 rows and use the optional 21st result to indicate another page. The maximum offset is 10,000.
 - `reviewSystemOrganization(organizationId)` is a mutation because each successful call appends an `ORGANIZATION_REVIEWED` entry. Invoke it on an explicit review action. Its response includes the organization ID and name and up to 25 recent system actions with actor IDs and UTC timestamps, newest first. This history excludes membership and event activity.
+
+## Billing foundation
+
+Read `appInfo.billingEnabled` before offering billing controls. With billing off, authenticated requests to either billing operation return `FEATURE_DISABLED`. Event publication remains independent until the enforcement phase.
+
+- `billingAccount(organizationId, offset)` requires an organization organizer or configured system administrator using a browser session. It returns current credits and UTC pass expiration, the USD catalog and purchase history. Display 20 purchases per page, using the optional 21st row to detect another page. Offsets range from zero to 10,000. Amounts are integer cents and any recorded tax is part of the total. Payment references and administrator reasons are excluded.
+- `grantBilling(input)` requires a configured system administrator in a browser session. Supply the organization ID, product (`EVENT_CREDITS` or `PASS`), positive integer quantity in credits or elapsed days, a nonblank reason of up to 500 characters and a fresh request UUID. Reuse the same UUID and input on retry. The server returns current balances and recent system activity without granting twice. Changing a request's details requires a new UUID.
+
+The server provides no client mutation to declare a purchase paid, redeem a credit separately from publication or override a balance. Provider settlement and event funding are internal transaction operations.

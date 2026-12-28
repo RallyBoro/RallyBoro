@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -15,6 +16,15 @@ public class OrganizationEntity {
 
   @Column(name = "name", length = 120)
   private String name;
+
+  private int eventCredits;
+  private Instant passExpiresAt;
+
+  public int getEventCredits() { return eventCredits; }
+  public Instant getPassExpiresAt() { return passExpiresAt; }
+
+  public void setEventCredits(int credits) { eventCredits = credits; }
+  public void setPassExpiresAt(Instant expiration) { passExpiresAt = expiration; }
 
   protected OrganizationEntity() {}
 

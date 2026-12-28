@@ -1,0 +1,98 @@
+package org.rallyboro.billing;
+
+import java.util.UUID;
+import org.rallyboro.billing.BillingPolicy.Product;
+import org.rallyboro.billing.BillingPolicy.Provider;
+import org.rallyboro.persistence.OrganizationRepository;
+import org.rallyboro.persistence.PaymentAttemptEntity;
+import org.rallyboro.persistence.PaymentAttemptRepository;
+import org.rallyboro.persistence.PurchaseEntity;
+import org.rallyboro.persistence.PurchaseRepository;
+import org.rallyboro.security.Access;
+import org.rallyboro.security.Access.Actor;
+import org.rallyboro.staffing.DomainException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Internal checkout operations. Only a verified provider callback may report settlement. */
+@Service
+@Transactional
+public class Purchases {
+  private final BillingPolicy policy;
+  private final BillingService billing;
+  private final Access access;
+  private final OrganizationRepository organizations;
+  private final PurchaseRepository purchases;
+  private final PaymentAttemptRepository attempts;
+
+  public Purchases(BillingPolicy policy, BillingService billing, Access access,
+      OrganizationRepository organizations, PurchaseRepository purchases, PaymentAttemptRepository attempts) {
+    this.policy = policy;
+    this.billing = billing;
+    this.access = access;
+    this.organizations = organizations;
+    this.purchases = purchases;
+    this.attempts = attempts;
+  }
+
+  private static DomainException missing() {
+    return new DomainException("NOT_FOUND", "Purchase unavailable.");
+  }
+
+  public UUID create(Actor actor, UUID org, Product product, int quantity, Integer taxCents) {
+    policy.requireEnabled();
+    Access.requireSession(actor);
+    access.requireOrganizer(actor, org);
+    var offer = policy.catalog().stream()
+        .filter(o -> o.product() == product && o.quantity() == quantity).findFirst()
+        .orElseThrow(() -> new DomainException("INVALID_INPUT", "Unknown offer."));
+    if (taxCents != null && (taxCents < 0 || taxCents > offer.amountCents()))
+      throw new DomainException("INVALID_INPUT", "Invalid included tax.");
+    return purchases.persist(new PurchaseEntity(org, actor.id(), product.name(), quantity,
+        offer.amountCents(), taxCents, BillingService.now())).getId();
+  }
+
+  public UUID attempt(Actor actor, UUID purchaseId, Provider provider) {
+    policy.requireProvider(provider, true);
+    Access.requireSession(actor);
+    var purchase = purchases.lockById(purchaseId).orElseThrow(Purchases::missing);
+    if (!actor.id().equals(purchase.getPurchaserId())) throw missing();
+    access.requireOrganizer(actor, purchase.getOrganizationId());
+    if (!"PENDING".equals(purchase.getStatus()))
+      throw new DomainException("CONFLICT", "Purchase already completed.");
+    return attempts.persist(new PaymentAttemptEntity(purchaseId, provider.name(),
+        purchase.getAmountCents(), BillingService.now())).getId();
+  }
+
+  public void failed(Provider provider, UUID id, String reason) {
+    policy.requireProvider(provider, false);
+    var attempt = attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name()))
+        .orElseThrow(Purchases::missing);
+    if ("PENDING".equals(attempt.getStatus())) attempt.fail(reason);
+  }
+
+  public String settled(Provider provider, UUID id, String reference, int cents, String currency) {
+    policy.requireProvider(provider, false);
+    var initial = attempts.findById(id).filter(a -> a.getProvider().equals(provider.name()))
+        .orElseThrow(Purchases::missing);
+    UUID purchaseId = initial.getPurchaseId();
+    UUID orgId = purchases.findById(purchaseId).orElseThrow(Purchases::missing).getOrganizationId();
+    var org = organizations.lockById(orgId).orElseThrow(Purchases::missing);
+    var purchase = purchases.lockById(purchaseId).orElseThrow(Purchases::missing);
+    var attempt = attempts.lockById(id).orElseThrow(Purchases::missing);
+    if (reference == null || reference.isBlank() || reference.length() > 255
+        || !attempt.getCurrency().equals(currency) || cents != attempt.getExpectedCents()
+        || cents != purchase.getAmountCents() || !purchase.getCurrency().equals(currency))
+      throw new DomainException("INVALID_INPUT", "Payment does not match the purchase.");
+    if (attempt.getSettledAt() != null) {
+      if (!reference.equals(attempt.getTransactionId()))
+        throw new DomainException("CONFLICT", "Attempt already settled with a different payment.");
+      return attempt.getStatus();
+    }
+    var time = BillingService.now();
+    boolean duplicate = purchase.getCompletedAt() != null;
+    attempt.settle(reference, cents, time, duplicate);
+    if (!duplicate) billing.fulfill(org, purchase, time);
+    return attempt.getStatus();
+  }
+}

@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.UUID;
+import org.rallyboro.billing.BillingPolicy.Provider;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -64,9 +65,15 @@ public class PilotUiServer {
     }
     UUID systemAdmin = UUID.randomUUID();
     System.setProperty("rallyboro.system-administrators", systemAdmin.toString());
+    boolean testBilling = smtp == null;
+    System.setProperty("rallyboro.billing-enabled", Boolean.toString(testBilling));
+    System.setProperty("rallyboro.stripe-status", testBilling ? "ACTIVE" : "DISABLED");
+    System.setProperty("rallyboro.paypal-status", "DISABLED");
     var application = new SpringApplication(RallyBoroApplication.class);
     application.addInitializers(
         context -> {
+          if (testBilling) context.getBeanFactory().registerSingleton(
+              "testPaymentProvider", new TestPaymentProvider(Provider.STRIPE));
           ApplicationRunner seed =
               ignored -> {
                 var fixtures =

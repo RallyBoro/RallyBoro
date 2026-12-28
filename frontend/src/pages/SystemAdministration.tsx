@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { client, message } from "../api";
+import { AdminBilling } from "./AdminBilling";
 import * as G from "../generated";
 import { Alert, CopyButton } from "../ui";
 
@@ -8,7 +9,9 @@ const pageSize = 20;
 
 export default function SystemAdministration({
   viewerId,
+  billingEnabled,
 }: {
+  billingEnabled: boolean;
   viewerId: string;
 }) {
   const [term, setTerm] = useState("");
@@ -74,6 +77,17 @@ export default function SystemAdministration({
               />
             </div>
           </section>
+          {billingEnabled && (
+            <AdminBilling
+              key={review.organization.id}
+              organization={review.organization}
+              onGranted={(activity) =>
+                setReview((current) =>
+                  current === review ? { ...review, activity } : current,
+                )
+              }
+            />
+          )}
           <section className="panel">
             <h2>Recent administrator activity</h2>
             <p className="muted">
@@ -86,8 +100,13 @@ export default function SystemAdministration({
                   <strong>
                     {item.action === "ORGANIZATION_REVIEWED"
                       ? "Organization reviewed"
-                      : item.action}
+                      : item.action === "CREDITS_GRANTED"
+                        ? "Event credits granted · " + item.quantity
+                        : item.action === "PASS_EXTENDED"
+                          ? "Pass days granted · " + item.quantity
+                          : item.action}
                   </strong>
+                  {item.reason && <p>{item.reason}</p>}
                   <br />
                   <small>
                     {item.actorId === viewerId ? "You" : "Administrator"} ·{" "}

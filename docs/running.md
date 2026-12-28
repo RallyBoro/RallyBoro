@@ -307,4 +307,22 @@ Restart all application instances with the updated environment, recreating conta
 
 In **Account → System administration**, search by organization name or exact organization ID. Check the ID when organizations share a name. Choosing **Review** records the administrator ID, organization ID, action and time. The page shows the 25 most recent system actions for that organization. Directory searches do not create review entries. The audit table is separate from organization access history.
 
-Only signed-in browser accounts can use these tools. Organization ownership grants no system access. System access grants no membership, event management, private event access or volunteer information. Billing history and complimentary grants are planned with the billing foundation.
+Only signed-in browser accounts can use these tools. Organization ownership grants no system access. System access grants no membership, event management, private event access or volunteer information. On a billing-enabled host, review also includes the organization's current credits, pass expiration, purchase history and a form for granting credits or pass days. Each grant requires a reason. Do not enter private payment or volunteer information in the reason. A grant is visible to other system administrators and creates no sale.
+
+## Billing foundation
+
+Leave `RALLYBORO_BILLING_ENABLED=false` in production. This release adds storage, configuration validation, internal transaction handling and administration. It does not ship a payment processor, accept payments or enforce event funding. Enabling billing requires at least one installed active adapter. Marking a provider active without installing it stops startup. The synthetic registration used by the integration and browser tests is excluded from the application JAR.
+
+| Environment variable | Default | Meaning |
+| --- | --- | --- |
+| `RALLYBORO_BILLING_ENABLED` | `false` | Gate billing reads, writes and the administrator panel |
+| `RALLYBORO_STRIPE_STATUS` | `DISABLED` | Stripe lifecycle |
+| `RALLYBORO_PAYPAL_STATUS` | `DISABLED` | PayPal lifecycle |
+| `RALLYBORO_CREDIT_PACKS` | `1:100,5:500,10:900,25:2000` | Credits and tax-inclusive price in USD cents |
+| `RALLYBORO_PASS_PLANS` | `32:499,92:1299,366:3999` | Elapsed days and tax-inclusive price in USD cents |
+
+Use comma-separated pairs of positive integers with unique quantities per product. For example, `10:900` buys ten credits for $9. Each pass day is 86,400 seconds. A pass extends from the later of its existing expiration and the time the purchase or grant takes effect. Changes to the catalog do not change existing purchase amounts or quantities.
+
+An `ACTIVE` provider accepts new attempts. A `RETIRING` provider can service existing attempts only. A `DISABLED` provider cannot participate. Billing off takes precedence over these states and preserves previously stored data.
+
+Flyway V25 initializes organizations with zero credits and no pass. It preserves event publication state and defaults credit redemption to false. The runtime account must be a non-superuser. The migration revokes update, delete and truncate privileges on both activity ledgers from the migration user and PUBLIC. If runtime and migration roles differ, grant the runtime role only SELECT and INSERT on these ledgers and check inherited privileges. Include the organization, event, purchase, payment attempt, mutation receipt, audit and ledger tables in the same backup and restore operation.

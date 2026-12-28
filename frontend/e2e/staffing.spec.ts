@@ -484,6 +484,9 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
     organizationName: "RallyBoro Pilot",
     location: "https://example.org/maps/" + "a".repeat(110),
     eventDate: "2020-03-09",
+    startsAt: "2020-03-09T19:00:00Z",
+    endsAt: "2020-03-09T20:00:00Z",
+    published: true,
     timezone: "America/Chicago",
     visibility: "PRIVATE",
     signupOpen: true,
@@ -526,8 +529,12 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
         : { total: 0, items: [] };
       return route.fulfill({ json: { data: { events } } });
     }
+    if (query.includes("query Supplies("))
+      return route.fulfill({ json: { data: { supplies: [] } } });
     if (query.includes("query Event("))
-      return route.fulfill({ json: { data: { event, signupGuidance: [] } } });
+      return route.fulfill({
+        json: { data: { event, seriesDates: [], signupGuidance: [] } },
+      });
     return route.continue();
   });
   await login(page, "volunteer");
@@ -606,7 +613,7 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
     await expect(volunteer.getByText(/Contributors \(/)).toHaveCount(0);
     await volunteer.getByRole("button", { name: "Manage commitment" }).click();
     await volunteer
-      .getByLabel("Action", { exact: true })
+      .getByRole("combobox", { name: "Action", exact: true })
       .selectOption("withdraw");
     await volunteer.getByRole("button", { name: "Confirm withdrawal" }).click();
     await expect(

@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -12,6 +13,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class RequestGuard extends OncePerRequestFilter {
   private final MinuteLimit attempts = new MinuteLimit();
+  private final int graphqlRequestsPerMinute;
+
+  public RequestGuard(@Value("${rallyboro.graphql-requests-per-minute:600}") int graphqlRequestsPerMinute) {
+    if (graphqlRequestsPerMinute < 1)
+      throw new IllegalArgumentException("GraphQL requests per minute must be positive.");
+    this.graphqlRequestsPerMinute = graphqlRequestsPerMinute;
+  }
 
   @Override
   protected void doFilterInternal(
@@ -39,7 +47,7 @@ public class RequestGuard extends OncePerRequestFilter {
         response.sendError(413);
         return;
       }
-      int max = path.equals("/auth/login") ? 60 : 600;
+      int max = path.equals("/auth/login") ? 60 : graphqlRequestsPerMinute;
       if (!attempts.allow(request.getRemoteAddr() + path, max)) {
         response.setHeader("Retry-After", "60");
         response.sendError(429);

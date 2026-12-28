@@ -13,11 +13,11 @@ Organizers can handle restricted roles, excess demand, and changes without misle
 1. Add approval-required shifts and review permissions. Pending applications consume no capacity; show pending counts separately from assignments and remaining slots. Applicants must see that a request is not a confirmed place.
 2. Add approve, decline, and withdraw transitions with suitable review history. Approval atomically enforces capacity and overlap rules, including competing manager actions.
 3. Add capacity waitlists distinct from qualification review. Resolve promotion ordering, manual versus automatic promotion, offers/expiry, and behavior when a pending applicant reaches a full shift. Any offer mechanism requiring delivery depends on the selected notification capability.
-4. Define and implement changes after signup: capacity reductions, rescheduling, approval-policy changes, event cancellation, and organizer reassignment. Make affected status visible even when outbound notifications are unavailable.
+4. Define and implement changes after signup: capacity reductions, rescheduling, approval-policy changes, event cancellation, and organizer reassignment. Allow corrections and postponements before the event starts, preserve event identity and prevent moving into the past. Lock the event interval at its start. Recheck [pass coverage](../docs/billing.md) when phase 7 billing is enabled. Make affected status visible even when outbound notifications are unavailable.
 
 ## Decisions before implementation
 
-Settle qualification evidence and retention, reviewer authority, applications after a shift fills, pending conflicts, conflict overrides, back-to-back intervals, and waitlist/pending interaction. Do not assume automatic qualification verification or first-come approval.
+Coordinate with [phase 5 custom qualification questions](05-templates-and-series.md#supply-signups-and-qualification-questions). Settle qualification evidence and retention, reviewer authority, applications after a shift fills, pending conflicts, conflict overrides, back-to-back intervals, and waitlist/pending interaction. Do not assume automatic qualification verification or first-come approval.
 
 ## Completion evidence
 

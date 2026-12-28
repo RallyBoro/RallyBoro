@@ -44,7 +44,7 @@ Use the normal account and organization-creation flows for a new deployment. Inf
 2. Implement account-free registration with secure return access, cancellation, recovery, and optional account linking. Define duplicate/overlap identity handling without exposing contact matches. Do not assume emailed links are permitted under the current notification direction.
 3. Add guardian/dependent and registering-others flows, including partial-capacity behavior and authority to manage participants. Never publish minor names.
 4. Resolve the phone-sharing proposal before implementing it: optional versus required disclosure, recipient scope, remembered permissions, changed managers, revocation, minors, and export implications. If adopted, show requirements before signup, record explicit consent, and apply it consistently to API and UI access. Email remains private.
-5. Research notification choices for mobile and desktop, verification, invitations, and recovery. Select the minimum channels needed for the participation flows; implement any required identity/recovery delivery here. Broader app notifications follow in phase 6. Retain the preference against built-in SMS.
+5. Research notification choices for mobile and desktop, verification, invitations, and recovery. Select the minimum channels needed for the participation flows; implement any required identity/recovery delivery here. Phase 6 adds opt-in Web Push for significant changes only. Defer SMS and email event notifications independently of verification and recovery.
 
 ## Local public-event discovery
 
@@ -77,7 +77,7 @@ Phone disclosure remains conditional on a product decision; unresolved policy mu
 
 ## Dependency
 
-Builds on phase 2. Complete the relevant identity and privacy decisions before inviting a broader audience. Provides the participation model used by phases 4–7.
+Builds on phase 2. Complete the relevant identity and privacy decisions before inviting a broader audience. Provides the participation model used by phases 4–8.
 
 ## First-slice evidence
 

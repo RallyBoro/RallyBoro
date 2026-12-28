@@ -22,9 +22,9 @@ Planning and signup share an event instance but remain separate sections. Keep p
 - Waitlists are required.
 - Users with the relevant organization/event management permissions assign event owners. Owners propose reusable changes; approval of template updates requires the corresponding management permission. These are scoped authorities, not global account roles; the exact permission breakdown remains to be designed.
 - Template changes never alter an ongoing event. A completed event may become a template after personal and execution-history data is removed.
-- Volunteers may cancel. Cancellation/waitlist notifications must respect deployment notification policy, volunteer preferences, and abuse controls. The earlier notification-free public tier is a possible hosted-offering policy, not a universal product restriction.
+- Volunteers may cancel. Show cancellation and waitlist status without requiring notifications. Any future push delivery must respect deployment policy, volunteer preferences and abuse controls.
 - Public pages show high-level event details and shifts.
-- Calendar integration is requested for Apple Calendar, Microsoft calendars, and Google Calendar, including ICS/iCalendar support (2026-11-09). The delivery method and initial release scope remain open; do not assume two-way synchronization.
+- Volunteers can use [iCalendar downloads, account feeds and provider links](api.md#personal-calendars). One-time copies do not refresh. Calendar apps control subscription refresh and reminders.
 - Future outputs include rosters, unfilled-shift reports, check-in sheets, volunteer hours, printable schedules, CSV exports, and per-event calendar files.
 - Earlier discussions assumed simultaneous operational instances of the same type were not expected. The new series requirement permits multiple occurrences to be created in advance; do not apply the deferred planning model's one-non-completed-instance-per-template restriction to block them. Whether open occurrences may overlap remains to be decided.
 
@@ -44,7 +44,7 @@ The first slice uses paired manual venue coordinates, opt-in listing distinct fr
 
 ## Mobile and desktop experience, and notifications
 
-Mobile and desktop experiences are equally important, including volunteer signup and organizer event/shift management. Neither is the primary target at the other's expense. A responsive web experience remains the product direction; the earlier PWA proposal is an implementation candidate, and frontend and notification technologies remain open. The Java/Spring Boot backend prototype direction is recorded in [product-direction.md](product-direction.md). As of 2026-11-19, the preferred short-term direction is notifications through the mobile app and no built-in direct texting, superseding the earlier text/email preference as the initial delivery proposal. This remains tentative and does not select a native app, PWA, or push provider. Resolve verification, account-free signup, returning to manage requests, and access to updates for desktop-only users or people without notification permission. App delivery is intended to reduce abuse opportunities, not eliminate the need for authorization, limits, and abuse controls. Eligibility remains deployment policy, separate from visibility and optional payment.
+Mobile and desktop experiences are equally important. Keep registration status available in the responsive web interface without requiring push permission. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) plans opt-in Web Push only for significant changes affecting a volunteer, such as cancellations, time or venue changes, assignments, approval decisions and waitlist offers. Calendar apps handle routine reminders. Defer SMS and email event alerts indefinitely. Existing verification, guest access and recovery emails serve separate purposes. Delivery eligibility remains independent of payment and visibility.
 
 ## Stakeholder proposal: consent-based phone sharing
 
@@ -70,11 +70,49 @@ An event manager can mark a shift as requiring approval, for example to check ag
 
 Proposed state labels are Pending, Approved, Declined, and Withdrawn; exact names and transitions remain open. Also define reviewer permissions, required evidence, review history, whether qualifications can be reused, pending-request conflicts, and behavior when approval requirements change after people sign up. Do not assume first-come approval, automated qualification verification, or a capacity guarantee for pending applicants.
 
-## Optional event credits and hosting policy
+## Supply signups
 
-Core event creation and staffing must work without a payment system, as expected for most internal deployments. Event credits are optional. Hosts that choose to enable them can define their own rates and rules and bring their own payment processors. Credit accounting must not inherently require a processor; allocation/purchase mechanisms and consumption rules remain to be designed.
+Keep the supply form short. Ask for the item, quantity needed and type (**Durable** or **Consumable**). Use one optional description for requirements such as “10 × 10 ft canopy with weights” or “sealed 16 oz water bottles.” Supply requests have no custom questions.
 
-The earlier $1-private/free-public proposal belongs to a potential hosted offering, not the open-source domain model. Private visibility does not inherently require payment, and messaging eligibility is not synonymous with a credit balance. Define credit ownership, event/series consumption rules, refunds, transfer behavior, and processor interfaces separately from core signup requirements.
+A volunteer can offer four of twelve requested chairs without taking a shift, and another can offer the remaining eight. Supply commitments do not occupy shift capacity or create scheduling conflicts. Show quantities requested, committed and outstanding per item and occurrence. Let contributors revise or cancel their commitments.
+
+**Consumables** require a separate commitment for each event. Offering 50 bottles of water for Friday leaves Saturday’s total unchanged.
+
+**Durable items** can cover multiple dates. When the same item is requested on multiple eligible dates, offer three choices.
+
+- **This event only** (default)
+- **All remaining events in this series**, including the current event
+- **Select specific dates**
+
+Show the dates and quantity before confirmation. Count the same quantity toward each selected date. Two canopies for six Saturdays means providing two canopies on each Saturday. Storage, transport and returns are up to the participants and organizer.
+
+Include only existing, published occurrences open for signup that the contributor can access. Recheck each date on submission. Never reveal inaccessible dates or create commitments on drafts. Later additions require new consent.
+
+Contributors can withdraw from one or more future dates, including all remaining commitments. Show which dates will change before confirmation. Restore the outstanding quantity on those dates only. Preserve past records and commitments on unselected dates.
+
+**Quantity limit.** Never accept a commitment above the remaining need for an item on any date. Show the available quantity before confirmation. When editing, count the contributor’s existing quantity toward their available total. Recheck totals atomically on the server so concurrent submissions cannot exceed the request. Extra items brought in person do not change the recorded commitment.
+
+For a single quantity across multiple dates, show the smallest remaining quantity as the maximum. If Friday needs four more chairs and Saturday needs two, a volunteer can commit two for both dates and separately add two for Friday. If availability changes before confirmation, identify the affected dates and ask the volunteer to revise the quantity or selection. Leave all selected dates unchanged until the request fits.
+
+## Custom qualification questions
+
+Keep the ordinary job and shift setup unchanged. Reveal the question editor only when an organizer chooses **Add a question**. Ask for a prompt and an answer type. Show a list of choices to configure only for selection questions.
+
+Support yes/no, short text, long text, single selection, multiple selection, number and date. Each shift inherits its job’s questions and may add its own. Show both sets together at signup. Answers are informational only. They never automatically block signup, trigger review or change capacity. Approval-required shifts still follow their separate approval policy.
+
+When the same question appears on another shift in the event or series, let the volunteer review, edit and confirm their previous answer. Ask again if the question or available choices changed. Reusing an answer never carries over approval. Keep responses private from other volunteers and out of public discovery. Copying dates or templates must never copy answers or commitments.
+
+Decide who can view answers, how long to retain them and whether organizers need a required-response option.
+
+## Publication and optional billing
+
+Publication is required for participation on every deployment. An organizer can keep drafts indefinitely and preview signup without creating registrations. The server must reject new volunteer signups, guest signups and organizer assignments unless the occurrence is published, signup is open and access checks pass. Invitations, QR codes and public discovery do not override these checks. A published event can be private or unlisted. Unpublishing prevents new signups and preserves billing history.
+
+Core staffing works without checkout. Only hosts that explicitly enable billing and configure a processor enforce [event credits and prepaid passes](billing.md). Check coverage for each occurrence at publication, including private events. Applying a pass or spending a credit never grants participant access.
+
+## Event timing
+
+Schedule in the event's time zone, defaulting to the organizer's local zone. Store timestamps in UTC. An occurrence can cross midnight and spans at most 24 elapsed hours. Split longer schedules into separate occurrences. Before the start, allow rescheduling without moving into the past, preserve event identity and recheck any applicable pass coverage. Lock the interval at the start. Show changes to affected volunteers even when notifications are unavailable.
 
 ## Event templates, series, and individual events
 
@@ -84,7 +122,13 @@ Organization organizers can open any schedule and choose **Add dates**. The seri
 
 An organizer can add 1–12 dates at once, with one event per local date in a series. A duplicate date, ambiguous or missing local time at a clock change, or invalid duration rejects the whole batch. Organizers can use another date as their source for the next batch.
 
-Standalone reusable templates, automatic recurrence, bulk signup and optional credit rules remain future work.
+### Planned series duration limit
+
+Keep every occurrence’s local start date within one 12-month window beginning on the earliest date in the series. A series beginning September 1 can include dates through August 31 of the following year. Crossing January 1 is fine. Use calendar months so leap years count naturally. An overnight event counts by its start date.
+
+Validate the complete proposed series on the server when creating, adding or rescheduling dates. Include drafts and past occurrences. Adding a date before the first occurrence can move the beginning of the window. Adding later dates never renews it. Reject an invalid batch as a whole and tell the organizer which dates fall outside the window. Offer a new series for the next period. Future templates can reuse the structure without carrying over volunteer or supply commitments.
+
+Standalone reusable templates, automatic recurrence, bulk shift signup and optional billing implementation remain future work.
 
 ## Architectural seams to preserve
 
@@ -105,7 +149,7 @@ Open migration questions include archive format/version compatibility, identity 
 
 ## Questions remaining
 
-- Which contact fields and verification are required under the app-only notification proposal? How does event-required phone disclosure interact with optional/remembered consent, account-free signup, dependent participants, and deployments that restrict notifications?
+- How does event-required phone disclosure interact with optional or remembered consent, guest signup and dependent participants?
 - How are anonymous people matched for duplicate and overlap detection?
 - Are dependents reusable participant profiles? How are groups handled when capacity is insufficient?
 - Which qualification information is needed for approval-required shifts, who reviews it, and what evidence or review history is retained?
@@ -114,10 +158,10 @@ Open migration questions include archive format/version compatibility, identity 
 - Is waitlist promotion automatic or offered with an expiration? Can owners reorder it?
 - Which lifecycle states control signup, and who opens or closes it?
 - What may change after registrations exist, and which changes notify volunteers?
-- Which events notify owners, and what reminder schedule and channels are defaults?
+- Which significant changes, if any, should also alert organizers?
 - Are check-in/out, no-shows, and actual hours required?
 - Which reports are mandatory first? Reports and exports must not disclose unauthorized contacts; whether proposed phone-sharing permission includes export remains to be decided.
-- Which calendar options ship first: downloadable ICS/iCalendar files, subscription feeds, provider add-to-calendar links, or direct Apple/Microsoft/Google integrations? Should calendars include selected shifts, one event, or a series, and how should updates, cancellations, timezone changes, and private feed access work?
+- How reliably do supported calendar clients reflect changed or cancelled bookings after a feed refresh?
 - How long are contact details and historical rosters retained?
 - May next year's instance be planned while only one instance of a type is publicly active?
 
@@ -133,4 +177,4 @@ Earlier recommendations were: emailed secure management links for anonymous regi
 
 [Decision 008](decisions/008-guest-return-links.md) delivers account-free participation through an explicitly guest-enabled single-use event invitation. Guests save a private event-scoped return link before acceptance, provide a display name, and can sign up, return, and cancel without collecting email/phone or creating login credentials. Keys are hashed and carried in URL fragments. They grant no organization/management access or other participant/event data. Names never merge identities; only the same guest identity can be checked for duplicates/overlap. Removing event access preserves personal booking history/cancellation. Lost keys cannot be retrieved by organizers or recovered by matching names; an organizer can cancel/reinvite.
 
-Guests use private return keys on deployments without mail. When email is configured, guests verify their mailbox to join or recover access. See [verified email](decisions/010-verified-email.md). This does not select general event notifications, phone disclosure, account linking, or dependent registration.
+Guests use private return keys by default. When guest email is explicitly enabled, guests verify their mailbox to join or recover access. See [verified email](decisions/010-verified-email.md). This does not select general event notifications, phone disclosure, account linking, or dependent registration.

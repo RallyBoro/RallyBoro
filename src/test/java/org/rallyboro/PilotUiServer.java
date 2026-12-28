@@ -62,6 +62,8 @@ public class PilotUiServer {
       System.setProperty("rallyboro.email.origin", "http://127.0.0.1:18080");
       System.setProperty("rallyboro.account-attempts-per-minute", "100");
     }
+    UUID systemAdmin = UUID.randomUUID();
+    System.setProperty("rallyboro.system-administrators", systemAdmin.toString());
     var application = new SpringApplication(RallyBoroApplication.class);
     application.addInitializers(
         context -> {
@@ -72,7 +74,7 @@ public class PilotUiServer {
                 users.forEach(
                     (name, password) ->
                         fixtures.add(
-                            UUID.randomUUID(),
+                            name.equals("helper") ? systemAdmin : UUID.randomUUID(),
                             name,
                             "Synthetic " + name,
                             password,

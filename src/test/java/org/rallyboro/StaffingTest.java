@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.rallyboro.persistence.EventRepository;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.security.Access.Actor;
+import org.rallyboro.security.SystemAdministration;
+import org.rallyboro.security.SystemAdministrators;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
@@ -53,12 +55,14 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "rallyboro.public-discovery=true", "rallyboro.templates-enabled=true"
+      "rallyboro.public-discovery=true", "rallyboro.templates-enabled=true",
+      "rallyboro.system-administrators=42df8198-ab97-4552-9ee3-a77f07da41ab"
     })
 class StaffingTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired StaffingService service;
+  @Autowired SystemAdministration administration;
   @Autowired Templates templates;
   @Autowired Supplies supplies;
   @Autowired EventRepository events;
@@ -66,7 +70,8 @@ class StaffingTest extends PostgresIntegrationTest {
   @Autowired ExecutionGraphQlService execution;
   private static final UUID ORG = UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final UUID ORG2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
-  private static final UUID OWNER = UUID.randomUUID(), VOL = UUID.randomUUID(), OTHER = UUID.randomUUID();
+  private static final UUID OWNER = UUID.randomUUID(), VOL = UUID.randomUUID();
+  private static final UUID OTHER = UUID.fromString("42df8198-ab97-4552-9ee3-a77f07da41ab");
   private static final String PASSWORD = "synthetic-test-password";
   private final ObjectMapper json = new ObjectMapper();
 
@@ -80,6 +85,7 @@ class StaffingTest extends PostgresIntegrationTest {
 
   @BeforeEach
   void clear() {
+    db.update("DELETE FROM system_admin_audit");
     db.update("DELETE FROM event_template");
     db.update("DELETE FROM supply_commitment");
     db.update("DELETE FROM supply_request");
@@ -216,6 +222,70 @@ class StaffingTest extends PostgresIntegrationTest {
 
   private String guidance(UUID event) {
     return "{signupGuidance(eventId:\"" + event + "\"){shiftId registrationId conflict}}";
+  }
+
+  @Test
+  void allows_EmptyOrMalformedAdministratorList_DeniesByDefaultOrRejectsConfiguration() {
+    assertThat(new SystemAdministrators("  ").allows(actor(OWNER))).isFalse();
+    var admins = new SystemAdministrators(OWNER + ", " + OTHER);
+    assertThat(admins.allows(actor(OWNER))).isTrue();
+    assertThat(admins.allows(actor(OTHER))).isTrue();
+    assertThat(admins.allows(actor(VOL))).isFalse();
+    for (String invalid : List.of("admin", "1-2-3-4-5", OWNER + ",", "," + OTHER)) {
+      assertThatThrownBy(() -> new SystemAdministrators(invalid))
+          .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("RALLYBORO_SYSTEM_ADMINISTRATORS");
+    }
+  }
+
+  @Test
+  void review_ConfiguredBrowserAccount_FindsUnrelatedOrganizationWithoutGrantingAccess() throws Exception {
+    var admin = login("other");
+    var viewer = gql(admin, "{viewer{systemAdministrator memberships{organizationId canManage}}}", Map.of());
+    assertThat(viewer.at("/data/viewer/systemAdministrator").asBoolean()).isTrue();
+    assertThat(viewer.at("/data/viewer/memberships").size()).isEqualTo(1);
+    assertThat(viewer.at("/data/viewer/memberships/0/canManage").asBoolean()).isFalse();
+    var results = gql(admin, "{systemOrganizations(query:\"seCONd\"){id name}}", Map.of());
+    assertThat(results.at("/data/systemOrganizations/0/id").asText()).isEqualTo(ORG2.toString());
+    assertThat(administration.search(actor(OTHER), ORG2.toString(), 0)).hasSize(1);
+    assertThat(administration.search(actor(OTHER), "%", 0)).isEmpty();
+    var review = gql(admin, """
+        mutation($id:ID!){reviewSystemOrganization(organizationId:$id){
+          organization{id name} activity{actorId action createdAt}
+        }}
+        """, Map.of("id", ORG2));
+    var action = review.at("/data/reviewSystemOrganization/activity/0");
+    assertThat(action.path("actorId").asText()).isEqualTo(OTHER.toString());
+    assertThat(action.path("action").asText()).isEqualTo("ORGANIZATION_REVIEWED");
+    assertThat(administration.review(actor(OTHER), ORG).activity()).hasSize(1);
+    assertThat(administration.review(actor(OTHER), ORG2).activity()).hasSize(2);
+    assertThat(service.viewer(actor(OTHER)).memberships()).hasSize(1);
+    var hidden = service.saveEvent(actor(OWNER), new EventInput(null, ORG, "Private draft", "", "",
+        LocalDate.now().plusDays(5).toString(), "UTC", "HIDDEN", false, null));
+    assertThatThrownBy(() -> service.event(actor(OTHER), hidden.id())).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> service.coverage(actor(OTHER), hidden.id(), 10, 0))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void review_OwnerGuestOrApiKey_DeniesAccessWithoutWritingAudit() throws Exception {
+    var owner = login("organizer");
+    assertThat(gql(owner, "{viewer{systemAdministrator}}", Map.of())
+        .at("/data/viewer/systemAdministrator").asText()).isEqualTo("false");
+    for (String query : List.of("{systemOrganizations(query:\"Second\"){id}}",
+        "mutation{reviewSystemOrganization(organizationId:\"" + ORG + "\"){activity{id}}}")) {
+      assertThat(gql(owner, query, Map.of()).at("/errors/0/extensions/code").asText())
+          .isEqualTo("FORBIDDEN");
+    }
+    for (var denied : List.of(actor(VOL), new Actor(OTHER, null, true, true),
+        new Actor(OTHER, ORG, true, true), new Actor(OTHER, ORG, false, true))) {
+      assertThatThrownBy(() -> administration.search(denied, "Second", 0))
+          .isInstanceOf(DomainException.class);
+      assertThatThrownBy(() -> administration.review(denied, ORG2))
+          .isInstanceOf(DomainException.class);
+    }
+    assertThatThrownBy(() -> administration.review(actor(OTHER), UUID.randomUUID()))
+        .isInstanceOf(DomainException.class);
+    assertThat(db.queryForObject("SELECT count(*) FROM system_admin_audit", Integer.class)).isZero();
   }
 
   @Test

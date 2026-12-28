@@ -204,3 +204,10 @@ Preview by adding each returned offset in calendar days to the selected start da
 Job and shift inputs accept up to ten optional questions each. Omission preserves existing definitions and an empty list clears them. Send existing question IDs on edits. Changing the prompt, answer kind or options produces a new ID. Choice questions need 2–20 unique options. Combine job and shift questions at signup. Send only answered questions as `{questionId, values}` in `signup` or `guestSignup`. Use one string per answer except for multiple choice, which accepts several distinct choices. Yes/no values are `Yes` and `No`. Dates use YYYY-MM-DD. Short and long text limits are 250 and 2,000 characters. Retry a signup with the same request ID and answer payload.
 
 Use `previousAnswers` or `guestPreviousAnswers` to suggest the participant's latest answers for unchanged questions in this series. Require confirmation before submitting. Registration answers include the original prompt. Only the participant and authorized event managers can read registration answers. No answer is required, including for organizer assignments.
+
+## System administration
+
+`viewer.systemAdministrator` indicates whether the current browser session has [deployment-configured access](running.md#system-administration). The server checks each operation independently. API keys, including keys belonging to administrators, cannot use this capability. Guest return keys do not authorize these operations.
+
+- `systemOrganizations(query, offset)` returns organization IDs and names only. Supply a nonblank case-insensitive name fragment or exact UUID, up to 120 characters. The default offset is zero. Display 20 rows and use the optional 21st result to indicate another page. The maximum offset is 10,000.
+- `reviewSystemOrganization(organizationId)` is a mutation because each successful call appends an `ORGANIZATION_REVIEWED` entry. Invoke it on an explicit review action. Its response includes the organization ID and name and up to 25 recent system actions with actor IDs and UTC timestamps, newest first. This history excludes membership and event activity.

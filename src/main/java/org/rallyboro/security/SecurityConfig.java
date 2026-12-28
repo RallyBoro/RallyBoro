@@ -98,6 +98,7 @@ public class SecurityConfig {
                 "/guest",
                 "/guest-invite/**",
                 "/account",
+                "/system-administration",
                 "/assets/**",
                 "/index.html",
                 "/styles.css",

@@ -31,6 +31,7 @@ import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SecurityConfig;
+import org.rallyboro.security.SystemAdministrators;
 import org.rallyboro.staffing.ScheduleReader.Schedule;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -46,7 +47,11 @@ public class StaffingService {
 
   private final ScheduleReader reader;
 
-  public StaffingService(PersistenceRepositories data, Access access, ScheduleReader reader) {
+  private final SystemAdministrators administrators;
+
+  public StaffingService(PersistenceRepositories data, Access access, ScheduleReader reader,
+      SystemAdministrators administrators) {
+    this.administrators = administrators;
     this.reader = reader;
     this.data = data;
     this.access = access;
@@ -117,7 +122,7 @@ public class StaffingService {
                         !actor.personalKey() && m.isCanManage(),
                         !actor.personalKey() && (m.isCanManage() || m.isCanOrganize())))
             .toList();
-    return new Viewer(user.getId(), user.getDisplayName(), memberships);
+    return new Viewer(user.getId(), user.getDisplayName(), administrators.allows(actor), memberships);
   }
 
   public EventPage events(Actor actor, UUID org, int first, int offset) {

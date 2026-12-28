@@ -31,6 +31,14 @@ import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.PublicSearchInput;
 import org.rallyboro.staffing.Models.ShiftInput;
 import org.rallyboro.staffing.Models.ShiftRevision;
+import org.rallyboro.staffing.Models.AnswerInput;
+import org.rallyboro.staffing.Models.Question;
+import org.rallyboro.staffing.Models.QuestionKind;
+import org.rallyboro.staffing.Supplies;
+import org.rallyboro.staffing.Supplies.SupplyInput;
+import org.rallyboro.staffing.Supplies.SupplySelection;
+import org.rallyboro.staffing.Templates;
+import org.rallyboro.staffing.Templates.TemplateInput;
 import org.rallyboro.staffing.PublicDiscovery;
 import org.rallyboro.staffing.StaffingService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,12 +53,14 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "rallyboro.public-discovery=true"
+      "rallyboro.public-discovery=true", "rallyboro.templates-enabled=true"
     })
 class StaffingTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired StaffingService service;
+  @Autowired Templates templates;
+  @Autowired Supplies supplies;
   @Autowired EventRepository events;
   @Autowired PublicDiscovery discovery;
   @Autowired ExecutionGraphQlService execution;
@@ -70,6 +80,7 @@ class StaffingTest extends PostgresIntegrationTest {
 
   @BeforeEach
   void clear() {
+    db.update("DELETE FROM event_template");
     db.update("DELETE FROM supply_commitment");
     db.update("DELETE FROM supply_request");
     db.update("DELETE FROM mutation_receipt");
@@ -205,6 +216,119 @@ class StaffingTest extends PostgresIntegrationTest {
 
   private String guidance(UUID event) {
     return "{signupGuidance(eventId:\"" + event + "\"){shiftId registrationId conflict}}";
+  }
+
+  @Test
+  void applyTemplate_SelectedDates_CreatesIndependentHiddenDrafts() {
+    var owner = actor(OWNER);
+    var shift = fixture(2, 9);
+    var event = service.event(owner, eventForShift(shift));
+    var date = LocalDate.parse(event.eventDate());
+    var item = supplies.save(owner, new SupplyInput(event.id(), null, null, "Table", "", true, 4));
+    supplies.commit(actor(VOL), List.of(new SupplySelection(item, 0, 0, event.eventDate())), 2);
+    service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
+    service.addEventDates(owner, event.id(), event.revision(),
+        List.of(date.plusDays(2).toString(), date.plusDays(9).toString()));
+    var template = templates.save(owner, new TemplateInput(ORG, null, null, "Festival", "",
+        event.id(), true));
+    assertThat(template.dates()).extracting(Templates.Occurrence::offset).containsExactly(0, 2, 9);
+    assertThatThrownBy(() -> templates.list(actor(VOL), ORG)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> templates.apply(owner, ORG, template.id(), template.revision(),
+        "2034-02-01", List.of(0, 5))).isInstanceOf(DomainException.class);
+    var ids = templates.apply(owner, ORG, template.id(), template.revision(), "2034-02-01", List.of(2, 9));
+    assertThat(ids).hasSize(2);
+    var copy = service.event(owner, ids.getFirst());
+    assertThat(copy.eventDate()).isEqualTo("2034-02-03");
+    assertThat(service.event(owner, ids.getLast()).eventDate()).isEqualTo("2034-02-10");
+    assertThat(copy.seriesId()).isNotEqualTo(event.seriesId());
+    assertThat(copy.visibility()).isEqualTo("HIDDEN");
+    assertThat(copy.published() || copy.signupOpen()).isFalse();
+    var slot = copy.jobs().getFirst().shifts().getFirst();
+    assertThat(slot.startsAt()).isEqualTo("2034-02-03T09:00:00Z");
+    assertThat(slot.filled()).isZero();
+    var request = supplies.list(owner, copy.id()).getFirst();
+    assertThat(request.id()).isNotEqualTo(item);
+    assertThat(request.remaining()).isEqualTo(4);
+    assertThat(request.contributors()).isEmpty();
+    var edited = templates.save(owner, new TemplateInput(ORG, template.id(), template.revision(),
+        "New", "", event.id(), false));
+    assertThat(edited.dates()).hasSize(1);
+    assertThatThrownBy(() -> templates.delete(owner, ORG, template.id(), template.revision()))
+        .isInstanceOf(DomainException.class);
+    templates.delete(owner, ORG, edited.id(), edited.revision());
+    assertThat(service.seriesDates(owner, copy.id())).hasSize(2);
+  }
+
+  @Test
+  void applyTemplate_ClockChangeOnSecondDate_RollsBackEntireSeries() {
+    var owner = actor(OWNER);
+    var event = service.saveEvent(owner, new EventInput(null, ORG, "Early setup", "", "",
+        "2031-02-10", "America/Chicago", "HIDDEN", false, null));
+    var job = service.saveJob(owner, new JobInput(null, event.id(), "Setup", "", ""));
+    service.saveShift(owner, new ShiftInput(null, job.id(), "2031-02-10T08:15:00Z",
+        "2031-02-10T09:15:00Z", 1));
+    service.addEventDates(owner, event.id(), event.revision(), List.of("2031-02-11"));
+    var t = templates.save(owner, new TemplateInput(ORG, null, null, "Setup", "", event.id(), true));
+    long before = events.count();
+    assertThatThrownBy(() -> templates.apply(owner, ORG, t.id(), t.revision(),
+        "2031-03-08", List.of(0, 1))).hasMessageContaining("clock change");
+    assertThat(events.count()).isEqualTo(before);
+  }
+
+  @Test
+  void previousAnswers_SeriesQuestionChanged_DropsSuggestionsForEditedPrompt() {
+    var owner = actor(OWNER);
+    var shift = fixture(2, 9);
+    var event = service.event(owner, eventForShift(shift));
+    var job = event.jobs().getFirst();
+    var saved = service.saveJob(owner, new JobInput(job.id(), event.id(), job.name(), "", "",
+        job.revision(), List.of(new Question(null, "Can you drive?", QuestionKind.YES_NO, List.of()))));
+    var id = saved.questions().getFirst().id();
+    var registration = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false,
+        List.of(new AnswerInput(id, List.of("Yes"))));
+    var next = service.addEventDates(owner, event.id(), event.revision(),
+        List.of(LocalDate.parse(event.eventDate()).plusDays(7).toString())).getFirst();
+    service.saveEvent(owner, new EventInput(next.id(), ORG, next.title(), "", "", next.eventDate(),
+        next.timezone(), "PRIVATE", true, next.revision()));
+    var copied = next.jobs().getFirst();
+    var nextShift = copied.shifts().getFirst().id();
+    assertThat(service.previousAnswers(actor(VOL), nextShift)).isEqualTo(registration.answers());
+    var edited = service.saveJob(owner, new JobInput(copied.id(), next.id(), copied.name(), "", "",
+        copied.revision(), List.of(new Question(id, "Can you cook?", QuestionKind.YES_NO, List.of()))));
+    assertThat(edited.questions().getFirst().id()).isNotEqualTo(id);
+    assertThat(service.previousAnswers(actor(VOL), nextShift)).isEmpty();
+    assertThatThrownBy(() -> service.signup(actor(VOL), nextShift, VOL, UUID.randomUUID(), false,
+        List.of(new AnswerInput(id, List.of("Yes"))))).isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void signup_OptionalQuestions_ValidatesAndReusesOnlyOwnUnchangedAnswers() {
+    var owner = actor(OWNER);
+    var shift = fixture(2, 9);
+    var event = service.event(owner, eventForShift(shift));
+    var job = event.jobs().getFirst();
+    var saved = service.saveJob(owner, new JobInput(job.id(), event.id(), job.name(), "", "",
+        job.revision(), List.of(new Question(null, "Trained?", QuestionKind.YES_NO, List.of()))));
+    var q = saved.questions().getFirst().id();
+    var second = service.saveShift(owner, new ShiftInput(null, job.id(), event.eventDate() + "T11:00:00Z",
+        event.eventDate() + "T12:00:00Z", 3));
+    var request = UUID.randomUUID();
+    assertThatThrownBy(() -> service.signup(actor(VOL), shift, VOL, request, false,
+        List.of(new AnswerInput(q, List.of("Maybe"))))).isInstanceOf(DomainException.class);
+    var input = List.of(new AnswerInput(q, List.of("No")));
+    var row = service.signup(actor(VOL), shift, VOL, request, false, input);
+    assertThat(row.status()).isEqualTo("CONFIRMED");
+    assertThat(service.signup(actor(VOL), shift, VOL, request, false, input).id()).isEqualTo(row.id());
+    assertThatThrownBy(() -> service.signup(actor(VOL), shift, VOL, request, false, List.of()))
+        .isInstanceOf(DomainException.class);
+    assertThat(service.previousAnswers(actor(VOL), second.id())).isEqualTo(row.answers());
+    assertThat(service.previousAnswers(actor(OTHER), second.id())).isEmpty();
+    assertThat(service.signup(actor(OTHER), shift, OTHER, UUID.randomUUID(), false).answers()).isEmpty();
+    var template = templates.save(owner, new TemplateInput(ORG, null, null, "Single", "", event.id(), false));
+    var draft = templates.apply(owner, ORG, template.id(), template.revision(), "2034-01-01", List.of(0));
+    var copy = service.event(owner, draft.getFirst()).jobs().getFirst();
+    assertThat(copy.questions()).isEqualTo(saved.questions());
+    assertThat(copy.shifts().getFirst().filled()).isZero();
   }
 
   @Test

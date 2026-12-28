@@ -14,6 +14,9 @@ input SupplyInput {
 }
 input SupplySelection { id: ID!, revision: Int!, previous: Int!, eventDate: String! }
 type Query {
+  eventTemplates(organizationId: ID!): [EventTemplate!]!
+  previousAnswers(shiftId: ID!): [Answer!]!
+  guestPreviousAnswers(shiftId: ID!, returnKey: String!): [Answer!]!
   mySupplies(returnKey: String): [MySupply!]!
   supplies(eventId: ID!, returnKey: String): [SupplyRequest!]!
   "Browser only. Null when contact encryption is not configured."
@@ -84,6 +87,9 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  saveTemplate(input: TemplateInput!): EventTemplate!
+  deleteTemplate(organizationId: ID!, id: ID!, revision: Int!): Boolean!
+  applyTemplate(organizationId: ID!, id: ID!, revision: Int!, startDate: String!, offsets: [Int!]!): [ID!]!
   saveSupply(input: SupplyInput!): ID!
   removeSupply(id: ID!, revision: Int!): Boolean!
   "Set the caller's absolute quantity on each selected request. Zero withdraws."
@@ -133,7 +139,7 @@ type Mutation {
   "Guest access only. Do not send an API key."
   resumeGuest(ticket: String!, returnKey: String!): Boolean!
   "Guest access only. Do not send an API key."
-  guestSignup(returnKey: String!, shiftId: ID!, requestId: ID!): GuestRegistration!
+  guestSignup(answers: [AnswerInput!], returnKey: String!, shiftId: ID!, requestId: ID!): GuestRegistration!
   "Guest access only. Do not send an API key."
   guestCancel(returnKey: String!, id: ID!): GuestRegistration!
   "Browser session only. API keys cannot perform this operation."
@@ -159,7 +165,7 @@ type Mutation {
   "Event managers with write access. Remove a job and all its unbooked shifts. Supply every current shift ID and revision."
   deleteJob(id: ID!, revision: Int!, shifts: [ShiftRevisionInput!]!): Boolean!
   "Book your own shift with write access. Generate a UUID per action and reuse it for retries."
-  signup(shiftId: ID!, requestId: ID!): Registration!
+  signup(answers: [AnswerInput!], shiftId: ID!, requestId: ID!): Registration!
   "Cancel your own active registration with write access."
   cancelRegistration(id: ID!): Registration!
   "Event managers with write access. Reuse the same request UUID for retries."
@@ -173,7 +179,7 @@ type Mutation {
   "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
@@ -188,12 +194,12 @@ type Event {
   id: ID!, organizationId: ID!, organizationName: String!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
   visibility: Visibility!, signupOpen: Boolean!, revision: Int!, canManage: Boolean!, canParticipate: Boolean!, latitude: Float, longitude: Float, discoverable: Boolean!, jobs: [Job!]!
 }
-type Job { revision: Int!, id: ID!, eventId: ID!, name: String!, description: String!, eligibility: String!, shifts: [Shift!]! }
-type Shift { revision: Int!, id: ID!, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int!, filled: Int!, remaining: Int! }
+type Job { questions: [Question!]!, revision: Int!, id: ID!, eventId: ID!, name: String!, description: String!, eligibility: String!, shifts: [Shift!]! }
+type Shift { questions: [Question!]!, revision: Int!, id: ID!, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int!, filled: Int!, remaining: Int! }
 "Personal booking and time-conflict guidance; authoritative checks still run at signup."
 type SignupGuidance { shiftId: ID!, registrationId: ID, conflict: Boolean! }
 type BookedSchedule { jobName: String!, startsAt: String!, endsAt: String!, timezone: String! }
-type Registration { guest: Boolean!, booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
+type Registration { answers: [Answer!]!, guest: Boolean!, booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
 type AccessOverview { items: [AccessRow!]!, total: Int!, allEvents: [String!]! }
 type AccessRow { id: ID!, title: String!, eventDate: String!, managers: [String!]! }
 type Member { owner: Boolean!, reference: String!, directOrganizer: Boolean!, eventGrantCount: Int, id: ID!, displayName: String!, canManage: Boolean!, canOrganize: Boolean! }
@@ -204,9 +210,9 @@ input EventInput {
   id: ID, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
   visibility: Visibility!, signupOpen: Boolean!, revision: Int, latitude: Float, longitude: Float, discoverable: Boolean! = false
 }
-input JobInput { revision: Int, id: ID, eventId: ID!, name: String!, description: String!, eligibility: String! }
+input JobInput { questions: [QuestionInput!], revision: Int, id: ID, eventId: ID!, name: String!, description: String!, eligibility: String! }
 input ShiftRevisionInput { id: ID!, revision: Int! }
-input ShiftInput { revision: Int, id: ID, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int! }
+input ShiftInput { questions: [QuestionInput!], revision: Int, id: ID, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int! }
 
 type AccountCreated { id: ID!, recoveryKey: String! }
 type Organization { id: ID!, name: String! }
@@ -229,3 +235,12 @@ type GuestRegistration { booked: BookedSchedule!, id: ID!, status: RegistrationS
 type GuestChoice { title: String!, eventDate: String!, displayName: String!, reference: String!, ticket: String! }
 type SeriesDate { id: ID!, eventDate: String! }
 type GuestPortal { dates: [SeriesDate!]!, emailVerified: Boolean!, reference: String!, displayName: String!, event: GuestEvent!, registrations: [GuestRegistration!]!, signupGuidance: [SignupGuidance!]! }
+
+enum QuestionKind { YES_NO SHORT_TEXT LONG_TEXT SINGLE_CHOICE MULTIPLE_CHOICE NUMBER DATE }
+type Question { id: ID!, prompt: String!, kind: QuestionKind!, choices: [String!]! }
+input QuestionInput { id: ID, prompt: String!, kind: QuestionKind!, choices: [String!]! }
+type Answer { questionId: ID!, prompt: String!, values: [String!]! }
+input AnswerInput { questionId: ID!, values: [String!]! }
+type EventTemplate { id: ID!, revision: Int!, name: String!, description: String!, dates: [TemplateDate!]! }
+type TemplateDate { offset: Int!, title: String!, timezone: String!, jobs: Int!, shifts: Int!, supplies: Int! }
+input TemplateInput { organizationId: ID!, id: ID, revision: Int, name: String!, description: String!, sourceId: ID, entireSeries: Boolean! }

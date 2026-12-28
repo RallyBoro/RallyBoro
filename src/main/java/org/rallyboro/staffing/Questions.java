@@ -1,0 +1,101 @@
+package org.rallyboro.staffing;
+
+import static org.rallyboro.staffing.Models.*;
+import static org.rallyboro.staffing.StaffingService.require;
+import static org.rallyboro.staffing.StaffingService.text;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.rallyboro.persistence.ShiftEntity;
+import tools.jackson.databind.ObjectMapper;
+
+final class Questions {
+  private static final ObjectMapper JSON = new ObjectMapper();
+
+  static List<Question> read(String json) {
+    return List.of(JSON.readValue(json, Question[].class));
+  }
+
+  static List<Answer> answers(String json) {
+    return List.of(JSON.readValue(json, Answer[].class));
+  }
+
+  static String define(String existing, List<Question> input) {
+    if (input == null) return existing;
+    require(input.size() <= 10, "INVALID_INPUT", "Use up to ten questions per job or shift.");
+    var old = read(existing);
+    var seen = new HashSet<UUID>();
+    var result = new ArrayList<Question>();
+    for (var q : input) {
+      String prompt = text(q.prompt(), 250, true);
+      boolean choice = q.kind() == QuestionKind.SINGLE_CHOICE || q.kind() == QuestionKind.MULTIPLE_CHOICE;
+      var options = q.choices().stream().map(o -> text(o, 100, true)).toList();
+      require(choice ? options.size() >= 2 && options.size() <= 20
+          && Set.copyOf(options).size() == options.size() : options.isEmpty(),
+          "INVALID_INPUT", "Provide 2–20 distinct options for choice questions only.");
+      require(q.id() == null || seen.add(q.id()), "INVALID_INPUT", "Duplicate question.");
+      // An edit changes identity, so a previously submitted answer can never match a new prompt.
+      var normalized = new Question(q.id(), prompt, q.kind(), options);
+      result.add(old.contains(normalized) ? normalized :
+          new Question(UUID.randomUUID(), prompt, q.kind(), options));
+    }
+    return JSON.writeValueAsString(result);
+  }
+
+  static Map<UUID, Question> forShift(ShiftEntity shift) {
+    var questions = new HashMap<UUID, Question>();
+    for (var q : read(shift.getJob().getQuestions())) questions.put(q.id(), q);
+    for (var q : read(shift.getQuestions())) questions.put(q.id(), q);
+    return questions;
+  }
+
+  static String fingerprint(List<AnswerInput> input) {
+    return input == null || input.isEmpty() ? "" : JSON.writeValueAsString(input);
+  }
+
+  static String capture(ShiftEntity shift, List<AnswerInput> input) {
+    if (input == null || input.isEmpty()) return "[]";
+    var questions = forShift(shift);
+    var result = new ArrayList<Answer>();
+    for (var answer : input) {
+      var q = questions.remove(answer.questionId());
+      require(q != null, "INVALID_INPUT", "Questions changed. Reload and review the questions.");
+      var values = answer.values();
+      require(!values.isEmpty() && values.size() <= 20 &&
+          (values.size() == 1 || q.kind() == QuestionKind.MULTIPLE_CHOICE)
+          && Set.copyOf(values).size() == values.size(), "INVALID_INPUT", "Check your selections.");
+      for (String value : values)
+        require(valid(q, value), "INVALID_INPUT", "Check the format of your answer.");
+      result.add(new Answer(q.id(), q.prompt(), values));
+    }
+    return JSON.writeValueAsString(result);
+  }
+
+  private static boolean valid(Question q, String value) {
+    if (value.isBlank() || value.length() > 2000) return false;
+    try {
+      return switch (q.kind()) {
+        case YES_NO -> value.equals("Yes") || value.equals("No");
+        case SHORT_TEXT -> value.length() <= 250;
+        case LONG_TEXT -> true;
+        case SINGLE_CHOICE, MULTIPLE_CHOICE -> q.choices().contains(value);
+        case NUMBER -> {
+          if (value.length() > 50) yield false;
+          new BigDecimal(value);
+          yield true;
+        }
+        case DATE -> value.length() == 10 && LocalDate.parse(value).toString().equals(value);
+      };
+    } catch (NumberFormatException | DateTimeParseException e) {
+      return false;
+    }
+  }
+}

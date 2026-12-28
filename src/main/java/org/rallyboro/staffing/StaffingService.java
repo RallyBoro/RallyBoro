@@ -52,15 +52,15 @@ public class StaffingService {
     this.access = access;
   }
 
-  private static DomainException unavailable() {
+  static DomainException unavailable() {
     return new DomainException("NOT_FOUND", "This record is unavailable.");
   }
 
-  private static void require(boolean valid, String code, String message) {
+  static void require(boolean valid, String code, String message) {
     if (!valid) throw new DomainException(code, message);
   }
 
-  private static String text(String value, int max, boolean required) {
+  static String text(String value, int max, boolean required) {
     require(
         value != null && value.length() <= max && (!required || !value.isBlank()),
         "INVALID_INPUT",
@@ -293,7 +293,7 @@ public class StaffingService {
         "Remove confirmed assignments before changing event timing.");
   }
 
-  private static void requireCurrentDate(LocalDate day, String zone) {
+  static void requireCurrentDate(LocalDate day, String zone) {
     require(!day.isBefore(LocalDate.now(ZoneId.of(zone))), "INVALID_INPUT",
         "Choose today or a future date in the event timezone.");
   }
@@ -311,12 +311,12 @@ public class StaffingService {
         "A series can cover 12 months starting " + first + ". Start a new series for later dates.");
   }
 
-  private static void checkWindow(Instant start, Instant end) {
+  static void checkWindow(Instant start, Instant end) {
     require(end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)), "INVALID_INPUT",
         "Choose an event end after the start and within 24 hours.");
   }
 
-  private static void withinEvent(EventEntity event, Instant start, Instant end) {
+  static void withinEvent(EventEntity event, Instant start, Instant end) {
     require(!start.isBefore(event.getStartsAt()) && !end.isAfter(event.getEndsAt()),
         "INVALID_INPUT", "The entire shift must fit within the event.");
   }
@@ -508,11 +508,13 @@ public class StaffingService {
         job.setName(original.getName());
         job.setDescription(original.getDescription());
         job.setEligibility(original.getEligibility());
+        job.setQuestions(original.getQuestions());
         data.jobs().persist(job);
         for (var slot : shifts.getOrDefault(original.getId(), List.of())) {
           var copy = new ShiftEntity(UUID.randomUUID());
           copy.setJobId(job.getId());
           copy.setCapacity(slot.getCapacity());
+          copy.setQuestions(slot.getQuestions());
           var start = moveTime(slot.getStartsAt(), source, day, zone);
           var end = moveTime(slot.getEndsAt(), source, day, zone);
           require(
@@ -626,6 +628,7 @@ public class StaffingService {
     job.setName(name);
     job.setDescription(description);
     job.setEligibility(eligibility);
+    job.setQuestions(Questions.define(job.getQuestions(), input.questions()));
     if (input.id() == null) data.jobs().persist(job);
     return reader.jobData(
         job,
@@ -677,6 +680,7 @@ public class StaffingService {
     shift.setStartsAt(start);
     shift.setEndsAt(end);
     shift.setCapacity(input.capacity());
+    shift.setQuestions(Questions.define(shift.getQuestions(), input.questions()));
     if (input.id() == null) data.shifts().persist(shift);
     return reader.shiftData(shift);
   }
@@ -757,6 +761,31 @@ public class StaffingService {
   @Transactional
   public RegistrationData signup(
       Actor actor, UUID shiftId, UUID targetUser, UUID request, boolean assignment) {
+    return signup(actor, shiftId, targetUser, request, assignment, null);
+  }
+
+  public List<Answer> previousAnswers(Actor actor, UUID shiftId) {
+    var shift = shiftRow(shiftId);
+    if (shift.isRemoved() || shift.getJob().isRemoved()) throw unavailable();
+    var event = shift.getJob().getEvent();
+    if (!event.isPublished() || !access.participate(actor, event.getId(), event.getOrganizationId()))
+      Access.denied();
+    var wanted = Questions.forShift(shift);
+    if (wanted.isEmpty()) return List.of();
+    var matches = new HashMap<UUID, Answer>();
+    for (var row : data.registrations()
+        .findByParticipantUserIdAndStatusAndShiftJobEventSeriesIdOrderByCreatedAtDesc(
+            actor.id(), "CONFIRMED", event.getSeriesId())) {
+      for (var answer : Questions.answers(row.getAnswers()))
+        if (wanted.containsKey(answer.questionId())) matches.putIfAbsent(answer.questionId(), answer);
+      if (matches.size() == wanted.size()) break;
+    }
+    return List.copyOf(matches.values());
+  }
+
+  @Transactional
+  public RegistrationData signup(Actor actor, UUID shiftId, UUID targetUser, UUID request,
+      boolean assignment, List<AnswerInput> answers) {
     access.write(actor);
     var shift = shiftRow(shiftId);
     UUID eventId = shift.getJob().getEventId();
@@ -774,7 +803,8 @@ public class StaffingService {
     participant =
         data.participants().lockById(participant.getId()).orElseThrow(StaffingService::unavailable);
     String fingerprint =
-        SecurityConfig.digest((assignment ? "assign" : "signup") + shiftId + targetUser);
+        SecurityConfig.digest((assignment ? "assign" : "signup") + shiftId + targetUser
+            + Questions.fingerprint(answers));
     var receiptId = new ReceiptId(actor.id(), request);
     var receipt = data.receipts().findById(receiptId);
     if (receipt.isPresent()) {
@@ -818,6 +848,7 @@ public class StaffingService {
       registration.setStatus("CONFIRMED");
       // Resolving the event may have cached the job before we obtained the event lock.
       data.jobs().lockById(shift.getJobId()).orElseThrow(StaffingService::unavailable);
+      registration.setAnswers(Questions.capture(shift, answers));
       registration.captureSchedule(shift, event.getTimezone());
       data.registrations().persist(registration);
     }

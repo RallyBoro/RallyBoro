@@ -623,3 +623,72 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
     await volunteer.close();
   }
 });
+
+test("series templates preserve optional job and shift questions without bookings", async ({
+  page,
+}, info) => {
+  await login(page, "organizer");
+  const title = "Training " + info.project.name;
+  // All viewports share the same organizer and overlap protection.
+  const projectIndex = info.config.projects.findIndex((p) => p.name === info.project.name);
+  const base = Date.now() + projectIndex * 86400000;
+  const day = (n: number) =>
+    new Date(base + n * 86400000).toISOString().slice(0, 10);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByRole("link", { name: "Create event" }).click();
+  await page.getByLabel("Event title").fill(title);
+  await page.getByLabel("Date", { exact: true }).fill(day(40));
+  await page.getByLabel("Timezone", { exact: true }).fill("UTC");
+  await page.getByLabel("Visibility").selectOption("PRIVATE");
+  await button("Save event").click();
+  await button("New job").click();
+  await page.getByLabel("Job name").fill("Setup");
+  await button("Add a question").click();
+  await page.getByLabel("Question text").fill("Trained before?");
+  await page.getByLabel("Answer format").selectOption("YES_NO");
+  await button("Add job").click();
+  await button("Add shift for Setup").click();
+  await page.getByLabel("Start (UTC)").fill(day(40) + "T09:00");
+  await page.getByLabel("End (UTC)").fill(day(40) + "T10:00");
+  await button("Add a question").click();
+  await page.getByLabel("Question text").fill("Equipment preference");
+  await button("Add shift").click();
+  await expect(page.getByText("Shift saved.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "View event" }).click();
+  await button("Open signups").click();
+  await page.getByRole("button", { name: /Sign me up for Setup/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Trained before?").selectOption("No");
+  await dialog.getByLabel("Equipment preference").fill("Blue cart");
+  await button("Confirm signup").click();
+  await page.getByText("Signup answers", { exact: true }).click();
+  await expect(page.getByText("Blue cart", { exact: false })).toBeVisible();
+  await button("Add dates").click();
+  await page.getByLabel("Date 1", { exact: true }).fill(day(47));
+  await button("Add date").click();
+  await expect(page.getByText(/Added 1 hidden date/)).toBeVisible();
+  await button("Save as template").click();
+  await dialog.getByLabel("Include").selectOption("series");
+  await button("Save template").click();
+  await expect(dialog.getByRole("status")).toHaveText("Template saved.");
+  await button("Close").click();
+  await page.goto("/events");
+  await button("Event templates").click();
+  await dialog
+    .getByRole("combobox")
+    .selectOption({ label: title + " (2 dates)" });
+  await dialog.getByLabel("First date").fill(day(60));
+  await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+  await dialog.getByRole("checkbox").first().uncheck();
+  await button("Create 1 draft").click();
+  await expect(
+    page.getByRole("heading", { name: "Edit event", exact: true }),
+  ).toBeVisible();
+  await button("Edit details").click();
+  await expect(page.getByLabel("Date", { exact: true })).toHaveValue(day(67));
+  await expect(page.getByLabel("Visibility")).toHaveValue("HIDDEN");
+  await button("Cancel").click();
+  await button("Edit job Setup").click();
+  await expect(page.getByLabel("Question text")).toHaveValue("Trained before?");
+});

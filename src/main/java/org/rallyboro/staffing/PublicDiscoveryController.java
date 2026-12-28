@@ -13,12 +13,14 @@ import org.springframework.stereotype.Controller;
 public class PublicDiscoveryController {
   private final PublicDiscovery discovery;
 
+  private final Templates templates;
   private final Accounts accounts;
   private final Guests guests;
   private final ApiKeyPolicy policy;
 
   public PublicDiscoveryController(
-      PublicDiscovery discovery, Accounts accounts, Guests guests, ApiKeyPolicy policy) {
+      PublicDiscovery discovery, Accounts accounts, Guests guests, ApiKeyPolicy policy, Templates templates) {
+    this.templates = templates;
     this.policy = policy;
     this.accounts = accounts;
     this.guests = guests;
@@ -31,6 +33,7 @@ public class PublicDiscoveryController {
         "RallyBoro",
         "staffing-pilot",
         discovery.enabled(),
+        templates.enabled(),
         accounts.emailEnabled(),
         accounts.externalMessagingRequired(),
         policy.days(),

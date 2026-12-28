@@ -1,3 +1,4 @@
+import { useSignupQuestions } from "./Questions";
 import { MySupplies, Supplies } from "./Supplies";
 import { SeriesLinks } from "./EventActions";
 import { CalendarDownload, ShiftCalendar } from "./Calendar";
@@ -423,7 +424,9 @@ function GuestPortal({
   const [busy, setBusy] = useState("");
   const [feedback, setFeedback] = useState<SignupFeedback>();
   const cancellation = useRef<HTMLParagraphElement>(null);
-  const intents = useRef(new Map<string, string>());
+  const intents = useRef(
+    new Map<string, { requestId: string; payload: string }>(),
+  );
   const load = useLoad(
     () =>
       returnKey
@@ -479,15 +482,24 @@ function GuestPortal({
     else changeKey(next);
   }
 
-  async function signup(shiftId: string) {
+  const { signup, dialog } = useSignupQuestions(
+    portal?.event.jobs,
+    book,
+    returnKey,
+  );
+  async function book(shiftId: string, answers: G.AnswerInput[]) {
     setBusy(shiftId);
     setError("");
     setNotice("");
     setFeedback(undefined);
-    const requestId = intents.current.get(shiftId) ?? crypto.randomUUID();
-    intents.current.set(shiftId, requestId);
+    const payload = JSON.stringify(answers);
+    const prior = intents.current.get(shiftId);
+    const requestId =
+      prior?.payload === payload ? prior.requestId : crypto.randomUUID();
+    intents.current.set(shiftId, { requestId, payload });
     try {
       const result = await client.request(G.GuestSignupDocument, {
+        answers,
         returnKey,
         shiftId,
         requestId,
@@ -596,6 +608,7 @@ function GuestPortal({
     );
   return (
     <article className="event-schedule">
+      {dialog}
       <header className="schedule-heading">
         <div className="schedule-owner">
           {event.organizationName} · Guest access

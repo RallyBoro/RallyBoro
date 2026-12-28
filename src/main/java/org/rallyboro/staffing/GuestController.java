@@ -107,14 +107,21 @@ public class GuestController {
     return guests.portal(returnKey, eventId, first, offset);
   }
 
+  @QueryMapping
+  public List<Models.Answer> guestPreviousAnswers(Principal principal, @Argument String returnKey,
+      @Argument UUID shiftId) {
+    separateAgentCredentials(principal);
+    return guests.previousAnswers(returnKey, shiftId);
+  }
+
   @MutationMapping
   public GuestRegistration guestSignup(
       Principal principal,
       @Argument String returnKey,
       @Argument UUID shiftId,
-      @Argument UUID requestId) {
+      @Argument UUID requestId, @Argument List<Models.AnswerInput> answers) {
     separateAgentCredentials(principal);
-    return guests.signup(returnKey, shiftId, requestId);
+    return guests.signup(returnKey, shiftId, requestId, answers);
   }
 
   @MutationMapping

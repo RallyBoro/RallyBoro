@@ -114,6 +114,9 @@ test("audit_PublicAndAccountPages_RecordsResponsiveGeometry", async ({
   await page.goto("/login");
   await audit(page, "mixed sign in", button(page, "Continue with Google"));
   await login(page, "organizer");
+  await expect(button(page, "Event templates")).toHaveCount(
+    process.env.RALLYBORO_TEST_TEMPLATES === "false" ? 0 : 1,
+  );
   await page.goto("/account");
   await audit(page, "account", button(page, "Connect Google"));
   if (email) {

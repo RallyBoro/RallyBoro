@@ -11,6 +11,10 @@ import static org.rallyboro.billing.BillingPolicy.Status.DISABLED;
 import static org.rallyboro.billing.BillingPolicy.Status.RETIRING;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,6 +32,9 @@ import org.rallyboro.billing.BillingPolicy;
 import org.rallyboro.billing.BillingService;
 import org.rallyboro.billing.BillingService.Funding;
 import org.rallyboro.billing.BillingService.GrantInput;
+import org.rallyboro.billing.PaymentProvider.Paid;
+import org.rallyboro.billing.PaymentProvider.Reversed;
+import org.rallyboro.billing.Payments;
 import org.rallyboro.billing.Purchases;
 import org.rallyboro.persistence.OrganizationRepository;
 import org.rallyboro.security.Access.Actor;
@@ -37,12 +44,13 @@ import org.rallyboro.staffing.StaffingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = {
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "rallyboro.billing-enabled=true", "rallyboro.stripe-status=ACTIVE", "rallyboro.paypal-status=ACTIVE",
     "rallyboro.system-administrators=7563ace3-218b-4931-8ad5-661f36b08116"
 })
@@ -53,6 +61,9 @@ class BillingTest extends PostgresIntegrationTest {
     @Bean TestPaymentProvider paypal() { return new TestPaymentProvider(PAYPAL); }
   }
 
+  @LocalServerPort int port;
+  @Autowired Payments payments;
+  @Autowired TestPaymentProvider stripe;
   @Autowired BillingService billing;
   @Autowired Purchases purchases;
   @Autowired OrganizationRepository organizations;
@@ -195,6 +206,72 @@ class BillingTest extends PostgresIntegrationTest {
     assertThat(billing.account(owner, org, 0).balance().passExpiresAt()).isNull();
     purchases.settled(STRIPE, attempt, "b", 499, "USD");
     assertThat(billing.account(owner, org, 0).balance().passExpiresAt()).isNotNull();
+  }
+
+  private int notifyStripe(String token, String signature) throws Exception {
+    var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/billing/webhooks/stripe"))
+        .header("X-Test-Signature", signature)
+        .POST(HttpRequest.BodyPublishers.ofString(token)).build();
+    try (var client = HttpClient.newHttpClient()) {
+      return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+  }
+
+  @Test
+  void webhook_ConcurrentLookupAndReplay_FulfillsExactlyOnce() throws Exception {
+    var purchase = purchases.create(owner, org, EVENT_CREDITS, 10, null);
+    var session = payments.checkout(owner, purchase, STRIPE);
+    var id = session.attemptId();
+    assertThat(session.redirect().getHost()).isEqualTo("checkout.invalid");
+    payments.reconcile(STRIPE, id);
+    String token = id.toString();
+    var paid = new Paid(id, token, 900, "USD");
+    stripe.events.put(token, paid);
+    assertThat(notifyStripe(token, "invalid")).isEqualTo(400);
+    assertThat(notifyStripe(token + " ", token)).isEqualTo(400);
+    stripe.events.put(token, new Paid(id, token, 899, "USD"));
+    assertThat(notifyStripe(token, token)).isEqualTo(400);
+    stripe.results.put(id, new Paid(UUID.randomUUID(), token, 900, "USD"));
+    assertThatThrownBy(() -> payments.reconcile(STRIPE, id)).isInstanceOf(DomainException.class);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isZero();
+    stripe.events.put(token, paid);
+    stripe.results.put(id, paid);
+    assertThat(race(() -> notifyStripe(token, token), () -> {
+      payments.reconcile(STRIPE, id);
+      return 204;
+    })).containsOnly(204);
+    assertThat(notifyStripe(token, token)).isEqualTo(204);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(10);
+  }
+
+  @Test
+  void reconcile_CheckoutResponseLost_RecoversByAttemptWithoutSessionReference() {
+    var purchase = purchases.create(owner, org, EVENT_CREDITS, 10, null);
+    var id = purchases.attempt(owner, purchase, STRIPE);
+    stripe.results.put(id, new Paid(id, id.toString(), 900, "USD"));
+    payments.reconcile(STRIPE, id);
+    payments.reconcile(STRIPE, id);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(10);
+  }
+
+  @Test
+  void correctDuplicate_ReplayedCorrection_PreservesPaymentAndOriginalGrant() {
+    var purchase = purchases.create(owner, org, EVENT_CREDITS, 10, null);
+    var first = payments.checkout(owner, purchase, PAYPAL).attemptId();
+    var second = payments.checkout(owner, purchase, STRIPE).attemptId();
+    purchases.settled(PAYPAL, first, first.toString(), 900, "USD");
+    stripe.results.put(second, new Paid(second, second.toString(), 900, "USD"));
+    payments.reconcile(STRIPE, second);
+    assertThatThrownBy(() -> payments.correctDuplicate(PAYPAL, first)).isInstanceOf(DomainException.class);
+    stripe.results.put(second, new Reversed(second, "wrong", 900, "USD", "bad"));
+    assertThatThrownBy(() -> payments.reconcile(STRIPE, second)).isInstanceOf(DomainException.class);
+    payments.correctDuplicate(STRIPE, second);
+    payments.correctDuplicate(STRIPE, second);
+    assertThat(db.queryForObject("""
+        SELECT reversal_id FROM payment_attempt WHERE id=? AND status='DUPLICATE'
+        AND transaction_id=? AND reversed_at IS NOT NULL
+        """, String.class, second, second.toString())).isEqualTo("reversal-" + second);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(10);
   }
 
   private UUID draft() {

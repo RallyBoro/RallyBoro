@@ -25,6 +25,8 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -68,8 +70,10 @@ public class SecurityConfig {
       ObjectProvider<ClientRegistrationRepository> registrations)
       throws Exception {
     http.securityContext(c -> c.securityContextRepository(new NullSecurityContextRepository()));
+    var webhook = PathPatternRequestMatcher.withDefaults()
+        .matcher(HttpMethod.POST, "/billing/webhooks/{provider}");
     http.authorizeHttpRequests(a ->
-        a.requestMatchers(
+        a.requestMatchers(webhook).permitAll().requestMatchers(
                 "/auth/csrf",
                 "/auth/options",
                 "/auth/social/**",
@@ -109,7 +113,7 @@ public class SecurityConfig {
     http.addFilterBefore(guard, CsrfFilter.class);
     http.csrf(c ->
         c.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-            .ignoringRequestMatchers(r -> r.getAttribute("rallyboro.agent") != null));
+            .ignoringRequestMatchers(webhook, r -> r.getAttribute("rallyboro.agent") != null));
     http.addFilterBefore(
         new OncePerRequestFilter() {
           @Override

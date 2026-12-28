@@ -16,6 +16,11 @@ public class PaymentAttemptEntity {
   private String provider;
   @Column(length = 255)
   private String transactionId;
+  @Column(length = 255)
+  private String checkoutId;
+  @Column(length = 255)
+  private String reversalId;
+  private Instant reversedAt;
   private int expectedCents;
   private Integer collectedCents;
   @Column(length = 3)
@@ -40,6 +45,14 @@ public class PaymentAttemptEntity {
     this.createdAt = createdAt;
     this.currency = "USD";
     this.status = "PENDING";
+  }
+
+  public String getCheckoutId() { return checkoutId; }
+  public void attachCheckout(String reference) { checkoutId = reference; }
+  public String getReversalId() { return reversalId; }
+  public void reverse(String reference, Instant time) {
+    reversalId = reference;
+    reversedAt = time;
   }
 
   public void fail(String reason) {

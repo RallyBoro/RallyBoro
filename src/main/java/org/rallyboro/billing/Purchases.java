@@ -3,6 +3,8 @@ package org.rallyboro.billing;
 import java.util.UUID;
 import org.rallyboro.billing.BillingPolicy.Product;
 import org.rallyboro.billing.BillingPolicy.Provider;
+import org.rallyboro.billing.PaymentProvider.Attempt;
+import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.persistence.OrganizationRepository;
 import org.rallyboro.persistence.PaymentAttemptEntity;
 import org.rallyboro.persistence.PaymentAttemptRepository;
@@ -62,6 +64,43 @@ public class Purchases {
       throw new DomainException("CONFLICT", "Purchase already completed.");
     return attempts.persist(new PaymentAttemptEntity(purchaseId, provider.name(),
         purchase.getAmountCents(), BillingService.now())).getId();
+  }
+
+  Attempt snapshot(Provider provider, UUID id) {
+    var row = attempts.findById(id).filter(a -> a.getProvider().equals(provider.name()))
+        .orElseThrow(Purchases::missing);
+    return new Attempt(id, row.getPurchaseId(), row.getExpectedCents(), row.getCurrency(),
+        row.getCheckoutId(), row.getTransactionId());
+  }
+
+  boolean needsDuplicateCorrection(Provider provider, UUID id) {
+    var row = attempts.findById(id).filter(a -> a.getProvider().equals(provider.name()))
+        .orElseThrow(Purchases::missing);
+    if (!"DUPLICATE".equals(row.getStatus()))
+      throw new DomainException("CONFLICT", "Only duplicate charges can be corrected here.");
+    return row.getReversalId() == null;
+  }
+
+  void attach(Provider provider, UUID id, String checkoutId) {
+    var row = attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name()))
+        .orElseThrow(Purchases::missing);
+    if (row.getCheckoutId() != null && !checkoutId.equals(row.getCheckoutId()))
+      throw new DomainException("CONFLICT", "Checkout already attached.");
+    row.attachCheckout(checkoutId);
+  }
+
+  void reversed(Provider provider, Reversed update) {
+    var row = attempts.lockById(update.attemptId()).filter(a -> a.getProvider().equals(provider.name()))
+        .orElseThrow(Purchases::missing);
+    if (row.getSettledAt() == null)
+      throw new DomainException("CONFLICT", "Original payment has not been recorded.");
+    if (!row.getTransactionId().equals(update.transactionId())
+        || row.getCollectedCents() != update.cents() || !row.getCurrency().equals(update.currency())
+        || update.reversalId() == null || update.reversalId().isBlank() || update.reversalId().length() > 255)
+      throw new DomainException("INVALID_INPUT", "Correction does not match the payment.");
+    if (row.getReversalId() == null) row.reverse(update.reversalId(), BillingService.now());
+    else if (!row.getReversalId().equals(update.reversalId()))
+      throw new DomainException("CONFLICT", "Payment already reversed.");
   }
 
   public void failed(Provider provider, UUID id, String reason) {

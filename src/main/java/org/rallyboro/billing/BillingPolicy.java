@@ -18,12 +18,7 @@ public final class BillingPolicy {
   public enum Status { ACTIVE, RETIRING, DISABLED }
   public record Offer(Product product, int quantity, int amountCents, String currency) {}
 
-  /** A configured status alone cannot enable a provider. Real adapters must validate startup. */
-  public interface ProviderRegistration {
-    Provider provider();
-    void validateConfiguration();
-  }
-
+  private final Map<Provider, PaymentProvider> installed = new EnumMap<>(Provider.class);
   private final boolean enabled;
   private final Map<Provider, Status> states;
   private final List<Offer> offers;
@@ -34,7 +29,7 @@ public final class BillingPolicy {
       @Value("${rallyboro.paypal-status}") Status paypal,
       @Value("${rallyboro.credit-packs}") String packs,
       @Value("${rallyboro.pass-plans}") String passes,
-      List<ProviderRegistration> registrations) {
+      List<PaymentProvider> registrations) {
     this.enabled = enabled;
     states = Map.of(Provider.STRIPE, stripe, Provider.PAYPAL, paypal);
     if (!enabled) {
@@ -43,7 +38,6 @@ public final class BillingPolicy {
     }
     if (!states.containsValue(Status.ACTIVE))
       throw new IllegalArgumentException("Billing requires at least one active provider.");
-    var installed = new EnumMap<Provider, ProviderRegistration>(Provider.class);
     for (var registration : registrations) {
       if (installed.put(registration.provider(), registration) != null)
         throw new IllegalArgumentException("Duplicate provider registration.");
@@ -97,10 +91,11 @@ public final class BillingPolicy {
     return offers;
   }
 
-  public void requireProvider(Provider provider, boolean newAttempt) {
+  public PaymentProvider requireProvider(Provider provider, boolean newAttempt) {
     requireEnabled();
     var state = states.get(provider);
     if (state == Status.DISABLED || (newAttempt && state != Status.ACTIVE))
       throw new DomainException("FEATURE_DISABLED", "Payment method unavailable.");
+    return installed.get(provider);
   }
 }

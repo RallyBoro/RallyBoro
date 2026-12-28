@@ -311,7 +311,7 @@ Only signed-in browser accounts can use these tools. Organization ownership gran
 
 ## Billing foundation
 
-Leave `RALLYBORO_BILLING_ENABLED=false` in production. This release adds storage, configuration validation, internal transaction handling and administration. It does not ship a payment processor, accept payments or enforce event funding. Enabling billing requires at least one installed active adapter. Marking a provider active without installing it stops startup. The synthetic registration used by the integration and browser tests is excluded from the application JAR.
+Leave `RALLYBORO_BILLING_ENABLED=false` in production. This release adds storage, configuration validation, internal transaction handling and administration. It does not ship a payment processor, accept payments or enforce event funding. Enabling billing requires at least one installed active adapter. Marking a provider active without installing it stops startup. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
@@ -324,5 +324,7 @@ Leave `RALLYBORO_BILLING_ENABLED=false` in production. This release adds storage
 Use comma-separated pairs of positive integers with unique quantities per product. For example, `10:900` buys ten credits for $9. Each pass day is 86,400 seconds. A pass extends from the later of its existing expiration and the time the purchase or grant takes effect. Changes to the catalog do not change existing purchase amounts or quantities.
 
 An `ACTIVE` provider accepts new attempts. A `RETIRING` provider can service existing attempts only. A `DISABLED` provider cannot participate. Billing off takes precedence over these states and preserves previously stored data.
+
+Flyway V26 adds processor checkout and reversal references to payment attempts. The application accepts processor notifications at `POST /billing/webhooks/{provider}` with a 256 KiB body limit. Forward the original request bytes and signature headers unchanged. Only an enabled active or retiring adapter can verify a notification. No production adapters ship yet.
 
 Flyway V25 initializes organizations with zero credits and no pass. It preserves event publication state and defaults credit redemption to false. The runtime account must be a non-superuser. The migration revokes update, delete and truncate privileges on both activity ledgers from the migration user and PUBLIC. If runtime and migration roles differ, grant the runtime role only SELECT and INSERT on these ledgers and check inherited privileges. Include the organization, event, purchase, payment attempt, mutation receipt, audit and ledger tables in the same backup and restore operation.

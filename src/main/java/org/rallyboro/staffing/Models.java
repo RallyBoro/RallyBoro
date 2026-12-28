@@ -97,6 +97,7 @@ public final class Models {
       String stage,
       boolean publicDiscoveryEnabled,
       boolean templatesEnabled,
+      boolean billingEnabled,
       boolean emailEnabled,
       boolean externalMessagingRequired,
       List<Integer> apiKeyLifetimes,

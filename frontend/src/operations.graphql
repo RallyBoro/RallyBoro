@@ -50,7 +50,7 @@ mutation RotateRecoveryKey($currentPassword:String!) {rotateRecoveryKey(currentP
 query PublicEvents($input:PublicSearchInput!,$offset:Int!) {publicEvents(input:$input,first:12,offset:$offset){total items{id title description location eventDate timezone organizationName signupOpen distanceKm}}}
 query PublicEvent($id:ID!) {publicEvent(id:$id){id organizationId title description location eventDate timezone organizationName signupOpen jobs{...JobFields}}}
 
-query AppInfo {appInfo {templatesEnabled apiKeyLifetimes apiKeyNeverAllowed apiKeyDefaultDays publicDiscoveryEnabled emailEnabled externalMessagingRequired guestEmailEnabled minimumPasswordLength}}
+query AppInfo {appInfo {billingEnabled templatesEnabled apiKeyLifetimes apiKeyNeverAllowed apiKeyDefaultDays publicDiscoveryEnabled emailEnabled externalMessagingRequired guestEmailEnabled minimumPasswordLength}}
 
 fragment EventInvitationFields on EventInvitation {id eventId title description location eventDate timezone organizationName signupOpen allowGuests reusable expiresAt status}
 mutation CreateEventInvitation($eventId:ID!,$allowGuests:Boolean!) {createEventInvitation(eventId:$eventId,allowGuests:$allowGuests){token invitation{...EventInvitationFields}}}
@@ -113,4 +113,15 @@ mutation DeleteTemplate($organizationId:ID!,$id:ID!,$revision:Int!) {deleteTempl
 mutation ApplyTemplate($organizationId:ID!,$id:ID!,$revision:Int!,$startDate:String!,$offsets:[Int!]!) {applyTemplate(organizationId:$organizationId,id:$id,revision:$revision,startDate:$startDate,offsets:$offsets)}
 
 query SystemOrganizations($query:String!, $offset:Int!) {systemOrganizations(query:$query, offset:$offset){id name}}
-mutation ReviewSystemOrganization($organizationId:ID!) {reviewSystemOrganization(organizationId:$organizationId){organization{id name} activity{id actorId action createdAt}}}
+mutation ReviewSystemOrganization($organizationId:ID!) {reviewSystemOrganization(organizationId:$organizationId){organization{id name} activity{...AdminActivity}}}
+
+fragment AdminActivity on SystemActivity {id actorId action createdAt quantity reason}
+query BillingAccount($organizationId:ID!, $offset:Int!) {
+  billingAccount(organizationId:$organizationId,offset:$offset) {
+    balance {credits passExpiresAt}
+    purchases {id product quantity amountCents currency status createdAt completedAt taxCents}
+  }
+}
+mutation GrantBilling($input:BillingGrantInput!) {
+  grantBilling(input:$input){balance{credits passExpiresAt} activity{...AdminActivity}}
+}

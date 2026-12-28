@@ -3,6 +3,7 @@ package org.rallyboro.staffing;
 import static org.rallyboro.staffing.Models.*;
 
 import java.util.UUID;
+import org.rallyboro.billing.BillingPolicy;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.ApiKeyPolicy;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -13,13 +14,16 @@ import org.springframework.stereotype.Controller;
 public class PublicDiscoveryController {
   private final PublicDiscovery discovery;
 
+  private final BillingPolicy billing;
   private final Templates templates;
   private final Accounts accounts;
   private final Guests guests;
   private final ApiKeyPolicy policy;
 
   public PublicDiscoveryController(
-      PublicDiscovery discovery, Accounts accounts, Guests guests, ApiKeyPolicy policy, Templates templates) {
+      PublicDiscovery discovery, Accounts accounts, Guests guests, ApiKeyPolicy policy, Templates templates,
+      BillingPolicy billing) {
+    this.billing = billing;
     this.templates = templates;
     this.policy = policy;
     this.accounts = accounts;
@@ -34,6 +38,7 @@ public class PublicDiscoveryController {
         "staffing-pilot",
         discovery.enabled(),
         templates.enabled(),
+        billing.enabled(),
         accounts.emailEnabled(),
         accounts.externalMessagingRequired(),
         policy.days(),

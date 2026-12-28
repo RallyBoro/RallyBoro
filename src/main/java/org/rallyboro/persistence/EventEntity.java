@@ -54,6 +54,11 @@ public class EventEntity {
   @Column(name = "event_date")
   private LocalDate eventDate;
 
+  private boolean creditRedeemed;
+
+  public boolean isCreditRedeemed() { return creditRedeemed; }
+  public void markCreditRedeemed() { creditRedeemed = true; }
+
   private Instant startsAt;
   private Instant endsAt;
   private Instant firstPublishedAt;

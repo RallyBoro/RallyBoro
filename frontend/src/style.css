@@ -1373,3 +1373,17 @@ progress::-moz-progress-bar {
 .question-stack > button {
   justify-self: start;
 }
+
+.admin-grant {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: var(--tint);
+  border-radius: 0.75rem;
+}
+.admin-grant summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-grant form {
+  margin-top: 1rem;
+}

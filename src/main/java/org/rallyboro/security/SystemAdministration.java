@@ -22,7 +22,7 @@ public class SystemAdministration {
     }
   }
 
-  public record Activity(UUID id, UUID actorId, String action, String createdAt) {}
+  public record Activity(UUID id, UUID actorId, String action, String createdAt, Integer quantity, String reason) {}
   public record Review(OrganizationSummary organization, List<Activity> activity) {}
 
   private final SystemAdministrators administrators;
@@ -56,9 +56,13 @@ public class SystemAdministration {
     var org = organizations.findById(organizationId)
         .orElseThrow(() -> new DomainException("NOT_FOUND", "Organization unavailable."));
     audit.save(new SystemAdminAuditEntity(org.getId(), actor.id()));
-    var activity = audit.findTop25ByOrganizationIdOrderByCreatedAtDescIdDesc(org.getId()).stream()
+    return new Review(new OrganizationSummary(org), recent(actor, organizationId));
+  }
+
+  public List<Activity> recent(Actor actor, UUID organizationId) {
+    administrators.require(actor);
+    return audit.findTop25ByOrganizationIdOrderByCreatedAtDescIdDesc(organizationId).stream()
         .map(entry -> new Activity(entry.getId(), entry.getActorId(), entry.getAction(),
-            entry.getCreatedAt().toString())).toList();
-    return new Review(new OrganizationSummary(org), activity);
+            entry.getCreatedAt().toString(), entry.getQuantity(), entry.getReason())).toList();
   }
 }

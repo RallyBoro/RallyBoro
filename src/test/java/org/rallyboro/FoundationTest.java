@@ -9,6 +9,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.billing.BillingPolicy;
+import org.rallyboro.billing.BillingService;
+import org.rallyboro.billing.BillingService.GrantInput;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.Templates;
 import org.rallyboro.staffing.Templates.TemplateInput;
@@ -32,6 +35,18 @@ class FoundationTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate jdbc;
   @Autowired ExecutionGraphQlService execution;
+
+  @Test
+  void billing_Disabled_HidesCatalogAndRejectsGrants(@Autowired BillingService billing,
+      @Autowired BillingPolicy policy) {
+    var id = UUID.randomUUID();
+    var actor = new Actor(id, null, false, true);
+    assertThat(policy.enabled()).isFalse();
+    assertThatThrownBy(policy::catalog).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> billing.account(actor, id, 0)).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> billing.grant(actor,
+        new GrantInput(id, BillingPolicy.Product.PASS, 10, "Trial", id))).hasMessageContaining("disabled");
+  }
 
   @Test
   void templates_Disabled_RejectsEveryOperation(@Autowired Templates templates) {

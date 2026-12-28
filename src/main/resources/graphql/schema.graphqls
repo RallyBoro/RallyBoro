@@ -14,9 +14,23 @@ input SupplyInput {
 }
 input SupplySelection { id: ID!, revision: Int!, previous: Int!, eventDate: String! }
 type SystemOrganization { id: ID!, name: String! }
-type SystemActivity { id: ID!, actorId: ID!, action: String!, createdAt: String! }
+type SystemActivity { quantity: Int, reason: String, id: ID!, actorId: ID!, action: String!, createdAt: String! }
 type SystemReview { organization: SystemOrganization!, activity: [SystemActivity!]! }
+enum BillingProduct { EVENT_CREDITS PASS }
+type BillingBalance { credits: Int!, passExpiresAt: String }
+type BillingOffer { product: BillingProduct!, quantity: Int!, amountCents: Int!, currency: String! }
+type BillingPurchase {
+  id: ID!, product: BillingProduct!, quantity: Int!, amountCents: Int!, currency: String!,
+  taxCents: Int, status: String!, createdAt: String!, completedAt: String
+}
+type BillingAccount { balance: BillingBalance!, catalog: [BillingOffer!]!, purchases: [BillingPurchase!]! }
+input BillingGrantInput {
+  organizationId: ID!, product: BillingProduct!, quantity: Int!, reason: String!, requestId: ID!
+}
+type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  "Organizer or system administrator session only. Up to 21 purchases for a 20-row page."
+  billingAccount(organizationId: ID!, offset: Int! = 0): BillingAccount!
   "System administrator session only. Returns up to 21 matches for a 20-row page."
   systemOrganizations(query: String!, offset: Int! = 0): [SystemOrganization!]!
   eventTemplates(organizationId: ID!): [EventTemplate!]!
@@ -92,6 +106,8 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  "Configured system administrator session only. Reuse the same request ID on retry."
+  grantBilling(input: BillingGrantInput!): BillingGrant!
   "Record an administrator review and return the most recent 25 system actions for this organization."
   reviewSystemOrganization(organizationId: ID!): SystemReview!
   saveTemplate(input: TemplateInput!): EventTemplate!
@@ -186,7 +202,7 @@ type Mutation {
   "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { billingEnabled: Boolean!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }

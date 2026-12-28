@@ -6,7 +6,7 @@ title: "Event credits and prepaid passes"
 
 RallyBoro's planned hosted service charges organizations to publish events. Volunteers always participate for free. Every paid event includes the same features, whether public or private. The goal is a profitable side business at a price community organizers can afford. Covering operating costs is an acceptable outcome.
 
-This is the agreed design for [phase 7](../roadmap/07-prepaid-billing.md). Billing has not shipped.
+This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. Payment adapters, customer checkout and publication enforcement remain future work. Keep production billing disabled.
 
 ## Deployment policy
 
@@ -20,7 +20,7 @@ Billing is off by default. Hosts set their own prices and can offer Stripe, PayP
 | On | PayPal only | **Pay with PayPal** |
 | On | Stripe and PayPal | Offer both methods for the same purchase |
 
-The following settings are planned for billing deployments.
+The following settings control deployment access and provider availability.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ The following settings are planned for billing deployments.
 | `RALLYBORO_PAYPAL_STATUS` | `DISABLED` | PayPal [provider state](#provider-lifecycle) |
 | `RALLYBORO_SYSTEM_ADMINISTRATORS` | Empty | Comma-separated immutable user UUIDs authorized for [administrative grants](#system-administration) |
 
-Each provider accepts `ACTIVE`, `RETIRING` or `DISABLED`. Supply credentials separately through secrets or environment variables. When billing is enabled, validate credentials and configuration for active and retiring providers. A retiring provider cannot satisfy the active-provider requirement.
+The [catalog settings](running.md#billing-foundation) configure credit packs and pass durations with tax-inclusive USD prices. Each provider accepts `ACTIVE`, `RETIRING` or `DISABLED`. Supply credentials separately through secrets or environment variables. When billing is enabled, validate credentials and configuration for active and retiring providers. A retiring provider cannot satisfy the active-provider requirement.
 
 There is no processor-free credit mode. Event visibility, access permissions, signup availability and notification eligibility remain independent of payment. Privacy safeguards, API rate limits and protections against automated creation and publication apply on every deployment. Keep notification volume restricted independently of purchases. No plan imposes commercial limits on volunteers, organizers, jobs or shifts. Organizers can still set staffing capacities.
 

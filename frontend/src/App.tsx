@@ -461,7 +461,12 @@ export function App() {
             {viewer.systemAdministrator && (
               <Route
                 path="/system-administration"
-                element={<SystemAdministration viewerId={viewer.id} />}
+                element={
+                  <SystemAdministration
+                    viewerId={viewer.id}
+                    billingEnabled={session.data.appInfo.billingEnabled}
+                  />
+                }
               />
             )}
             <Route

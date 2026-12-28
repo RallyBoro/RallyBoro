@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { today, Empty, availability, shiftRange, shiftOpen } from "../ui";
+import { Empty, availability, shiftRange, shiftOpen } from "../ui";
 import type * as G from "../generated";
 import "./schedule.css";
 
@@ -15,8 +15,7 @@ export function shiftStatus(
   now: number,
 ) {
   if (own?.registrationId) return "Registered";
-  if (event.eventDate < today(event.timezone, now) || !shiftOpen(shift, now))
-    return "Ended";
+  if (!shiftOpen(shift, now)) return "Ended";
   if (!event.signupOpen) return "Closed";
   if (!event.canParticipate) return "Invitation required";
   if (own?.conflict) return "Time conflict";
@@ -57,7 +56,9 @@ export function VolunteerSchedule({
   const byShift = new Map(guidance.map((item) => [item.shiftId, item]));
   if (!shifts.length)
     return (
-      <Empty title="Schedule coming soon">No shifts have been added yet.</Empty>
+      <Empty title="No shifts scheduled">
+        This event has no volunteer shifts.
+      </Empty>
     );
   return (
     <div className="volunteer-schedule">

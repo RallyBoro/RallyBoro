@@ -62,12 +62,19 @@ function shiftDefaults(event: Event, job: Job, shift?: Shift) {
   const local = (iso: string) => localInput(iso, event.timezone);
   if (shift) return [local(shift.startsAt), local(shift.endsAt)];
   const latest = Math.max(...job.shifts.map((s) => Date.parse(s.endsAt)));
-  if (Number.isFinite(latest)) {
-    const start = local(new Date(latest).toISOString());
-    if (start.startsWith(event.eventDate))
-      return [start, local(new Date(latest + 7200000).toISOString())];
-  }
-  return [event.eventDate + "T09:00", event.eventDate + "T11:00"];
+  const first = Date.parse(event.startsAt);
+  const last = Date.parse(event.endsAt);
+  const start = latest < last && Number.isFinite(latest) ? latest : first;
+  if (
+    !Number.isFinite(latest) &&
+    local(event.startsAt).endsWith("T00:00") &&
+    local(event.endsAt).endsWith("T00:00")
+  )
+    return [event.eventDate + "T09:00", event.eventDate + "T11:00"];
+  return [
+    local(new Date(start).toISOString()),
+    local(new Date(Math.min(start + 7200000, last)).toISOString()),
+  ];
 }
 
 function DetailsFields({ event }: { event?: Event }) {
@@ -82,7 +89,16 @@ function DetailsFields({ event }: { event?: Event }) {
     event?.discoverable ?? false,
   );
   const [open, setOpen] = useState(event?.signupOpen ?? false);
-  const scheduled = event?.jobs.some((j) => j.shifts.length);
+  const scheduled =
+    !!event &&
+    ((!!event.firstPublishedAt && Date.parse(event.startsAt) <= Date.now()) ||
+      event.jobs.some((j) => j.shifts.some((s) => s.filled > 0)));
+  const [start, setStart] = useState(
+    event ? localInput(event.startsAt, event.timezone).slice(11) : "00:00",
+  );
+  const [end, setEnd] = useState(
+    event ? localInput(event.endsAt, event.timezone).slice(11) : "00:00",
+  );
   return (
     <>
       <label>
@@ -128,10 +144,38 @@ function DetailsFields({ event }: { event?: Event }) {
           />
         </label>
       </div>
+      <div className="form-grid">
+        <label>
+          Event start
+          <input
+            name="eventStart"
+            type="time"
+            required
+            readOnly={scheduled}
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+          />
+        </label>
+        <label>
+          Event end
+          <input
+            name="eventEnd"
+            type="time"
+            required
+            readOnly={scheduled}
+            value={end}
+            onChange={(e) => setEnd(e.target.value)}
+          />
+        </label>
+      </div>
       <p className="small muted">
         {scheduled
-          ? "Date and timezone are fixed because shifts have been added. Create a new event to reschedule."
-          : "Check the date and timezone before adding the first shift. They’ll be locked once it’s saved."}
+          ? "Event times are locked after publication once the event starts, or while shifts are booked."
+          : start === end
+            ? "Full day, ending at the same time tomorrow (24 hours maximum)."
+            : end < start
+              ? "Overnight event. The end time is on the following date."
+              : "Times use the event timezone. All shifts must fit within this interval."}
       </p>
       <label>
         Location
@@ -163,11 +207,13 @@ function DetailsFields({ event }: { event?: Event }) {
             if (e.target.value === "HIDDEN") setOpen(false);
           }}
         >
-          <option value="HIDDEN">Hidden — organizers only</option>
+          <option value="HIDDEN">Draft — organizers only</option>
           <option value="PRIVATE">
-            Private — members and invited attendees
+            Publish privately — members and invited attendees
           </option>
-          <option value="PUBLIC">Public — anyone with the link</option>
+          <option value="PUBLIC">
+            Publish publicly — anyone with the link
+          </option>
         </select>
       </label>
       {event && (
@@ -190,8 +236,7 @@ function DetailsFields({ event }: { event?: Event }) {
       ) : (
         visibility === "HIDDEN" && (
           <p className="small muted">
-            Hidden events have signup closed. Choose Private or Public to open
-            signup.
+            Drafts have signup closed. Choose Private or Public to open signup.
           </p>
         )
       )}
@@ -296,8 +341,8 @@ function ShiftFields({
             name="start"
             readOnly={!!shift?.filled}
             type="datetime-local"
-            min={event.eventDate + "T00:00"}
-            max={event.eventDate + "T23:59"}
+            min={localInput(event.startsAt, event.timezone)}
+            max={localInput(event.endsAt, event.timezone)}
             required
             defaultValue={start}
           />
@@ -306,6 +351,8 @@ function ShiftFields({
           End ({event.timezone})
           <input
             name="end"
+            min={localInput(event.startsAt, event.timezone)}
+            max={localInput(event.endsAt, event.timezone)}
             type="datetime-local"
             readOnly={!!shift?.filled}
             required
@@ -332,7 +379,7 @@ function ShiftFields({
       )}
       {!event.jobs.some((j) => j.shifts.length) && (
         <p className="small muted">
-          Saving the first shift locks the event date and timezone.
+          Changing the event date moves unbooked shifts with it.
         </p>
       )}
     </>
@@ -462,6 +509,37 @@ export function EventEditor() {
     const visibility = String(f.get("visibility")) as G.Visibility;
     if (!!f.get("latitude") !== !!f.get("longitude"))
       throw new Error("Enter both venue coordinates or leave both blank.");
+    const { Temporal } = await import("@js-temporal/polyfill");
+    const day = Temporal.PlainDate.from(String(f.get("date")));
+    const start = String(f.get("eventStart"));
+    const end = String(f.get("eventEnd"));
+    const unchanged =
+      event &&
+      event.eventDate === day.toString() &&
+      zone === event.timezone &&
+      localInput(event.startsAt, zone).endsWith(start) &&
+      localInput(event.endsAt, zone).endsWith(end);
+    let startsAt = event?.startsAt,
+      endsAt = event?.endsAt;
+    if (!unchanged) {
+      try {
+        const from = day
+          .toPlainDateTime(start)
+          .toZonedDateTime(zone, { disambiguation: "reject" })
+          .toInstant();
+        const until = day
+          .add({ days: end <= start ? 1 : 0 })
+          .toPlainDateTime(end)
+          .toZonedDateTime(zone, { disambiguation: "reject" })
+          .toInstant();
+        startsAt = from.toString();
+        endsAt = until.toString();
+      } catch {
+        throw new Error(
+          "A clock change skips or repeats this time. Choose another time.",
+        );
+      }
+    }
     const result = await client.request(G.SaveEventDocument, {
       input: {
         id: event?.id ?? null,
@@ -484,7 +562,9 @@ export function EventEditor() {
           (publicDiscoveryEnabled
             ? f.has("discoverable")
             : (event?.discoverable ?? false)),
-        eventDate: String(f.get("date")),
+        eventDate: day.toString(),
+        startsAt,
+        endsAt,
         timezone: zone,
         visibility,
         signupOpen: !!event && visibility !== "HIDDEN" && f.has("open"),
@@ -766,9 +846,11 @@ export function EventEditor() {
             {event.location && <p className="small muted">{event.location}</p>}
             <p className="editor-visibility">
               {event.visibility === "HIDDEN"
-                ? "Hidden"
+                ? event.firstPublishedAt
+                  ? "Unpublished"
+                  : "Draft"
                 : event.visibility === "PRIVATE"
-                  ? "Private"
+                  ? "Published · Private"
                   : event.discoverable && publicDiscoveryEnabled
                     ? "Public · listed"
                     : "Public · unlisted"}

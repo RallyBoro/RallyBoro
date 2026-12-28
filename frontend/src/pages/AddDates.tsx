@@ -71,10 +71,11 @@ export function AddDates({
           ) : (
             <form onSubmit={submit} data-unsaved={days.some(Boolean)}>
               <p>
-                Copy the {dateLabel(event.eventDate)} event, including its jobs,
-                capacities and local shift times ({event.timezone}). Each date
-                starts hidden with signup closed. Bookings stay on the original
-                date. Series guests can join each date once it becomes visible.
+                Copy jobs, shifts and supply requests from{" "}
+                {dateLabel(event.eventDate)} at local times ({event.timezone}).
+                Keep all dates within 12 months of the first. New dates are
+                drafts without bookings or supply commitments. Series guests can
+                join once signup opens.
               </p>
               {days.map((day, i) => (
                 <div className="action-row" key={i}>

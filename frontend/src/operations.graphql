@@ -1,6 +1,6 @@
 fragment Slot on Shift {revision id jobId startsAt endsAt capacity filled remaining}
 fragment JobFields on Job {revision id eventId name description eligibility shifts {...Slot}}
-fragment EventFields on Event {seriesId canAddDates reference id organizationId organizationName title description location eventDate timezone visibility signupOpen revision canManage canParticipate latitude longitude discoverable jobs {...JobFields}}
+fragment EventFields on Event {startsAt endsAt published firstPublishedAt publishedAt seriesId canAddDates reference id organizationId organizationName title description location eventDate timezone visibility signupOpen revision canManage canParticipate latitude longitude discoverable jobs {...JobFields}}
 fragment Booked on BookedSchedule {jobName startsAt endsAt timezone}
 fragment RegistrationFields on Registration {id status reference event {id title location organizationName} booked {...Booked}}
 query Viewer {viewer {id displayName memberships {reference organizationId organizationName canManage canOrganize}}}
@@ -68,7 +68,7 @@ mutation BeginGuestParticipation($token:String!,$displayName:String!,$returnKey:
 mutation RequestGuestCode($email:String!,$invitation:String) {requestGuestCode(email:$email,invitation:$invitation)}
 mutation GuestChoices($email:String!,$verificationCode:String!) {guestChoices(email:$email,verificationCode:$verificationCode){title eventDate displayName reference ticket}}
 mutation ResumeGuest($ticket:String!,$returnKey:String!) {resumeGuest(ticket:$ticket,returnKey:$returnKey)}
-query GuestPortal($returnKey:String!,$eventId:ID) {guestPortal(returnKey:$returnKey,eventId:$eventId){dates{id eventDate} emailVerified displayName reference event{id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} signupGuidance{shiftId registrationId conflict}}}
+query GuestPortal($returnKey:String!,$eventId:ID) {guestPortal(returnKey:$returnKey,eventId:$eventId){dates{id eventDate} emailVerified displayName reference event{startsAt endsAt id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} signupGuidance{shiftId registrationId conflict}}}
 mutation GuestSignup($returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignup(returnKey:$returnKey,shiftId:$shiftId,requestId:$requestId){id status}}
 mutation GuestCancel($returnKey:String!,$id:ID!) {guestCancel(returnKey:$returnKey,id:$id){id status}}
 query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInvitationFields}}
@@ -87,3 +87,19 @@ query ContactProfile {contactProfile{revision contact{phone email} sharing{organ
 mutation SaveContact($revision:Int!,$phone:String,$email:String,$sharePhone:[ID!]!,$shareEmail:[ID!]!,$eventPhone:[ID!]!,$eventEmail:[ID!]!){saveContact(revision:$revision,phone:$phone,email:$email,sharePhone:$sharePhone,shareEmail:$shareEmail,eventPhone:$eventPhone,eventEmail:$eventEmail)}
 query MemberContact($organizationId:ID!,$userId:ID!){contact:memberContact(organizationId:$organizationId,userId:$userId){phone email}}
 query AssignmentContact($registrationId:ID!){contact:assignmentContact(registrationId:$registrationId){phone email}}
+
+query MySupplies($returnKey:String) {
+  mySupplies(returnKey:$returnKey) {id eventId title eventDate name quantity revision}
+}
+query Supplies($eventId:ID!, $returnKey:String) {
+  supplies(eventId:$eventId, returnKey:$returnKey) {
+    id name description durable quantity revision remaining mine
+    dates { id eventDate revision remaining mine open }
+    contributors { name quantity }
+  }
+}
+mutation SaveSupply($input:SupplyInput!) { saveSupply(input:$input) }
+mutation RemoveSupply($id:ID!, $revision:Int!) { removeSupply(id:$id,revision:$revision) }
+mutation CommitSupply($dates:[SupplySelection!]!, $quantity:Int!, $returnKey:String) {
+  commitSupply(dates:$dates, quantity:$quantity, returnKey:$returnKey)
+}

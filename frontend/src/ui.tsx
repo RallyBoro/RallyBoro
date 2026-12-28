@@ -245,26 +245,28 @@ type Schedule = Pick<
   "signupOpen" | "jobs" | "eventDate" | "timezone"
 > & {
   visibility?: string;
+  endsAt?: string;
+  firstPublishedAt?: string | null;
 };
 export function availability(event: Schedule, now: number) {
   const shifts = event.jobs.flatMap((job) => job.shifts);
-  const active =
-    event.eventDate < today(event.timezone, now)
-      ? []
-      : shifts.filter((s) => shiftOpen(s, now));
+  const active = shifts.filter((s) => shiftOpen(s, now));
   const openings = active.reduce((n, s) => n + s.remaining, 0);
+  const ended = event.endsAt
+    ? Date.parse(event.endsAt) <= now
+    : shifts.length > 0 && !active.length;
   const label =
     event.visibility === "HIDDEN"
-      ? "Draft"
-      : shifts.length && !active.length
+      ? event.firstPublishedAt
+        ? "Unpublished"
+        : "Draft"
+      : ended
         ? "Ended"
         : !event.signupOpen
           ? "Signup closed"
-          : !shifts.length
-            ? "Schedule coming soon"
-            : !openings
-              ? "Full"
-              : "Signup open";
+          : shifts.length && !openings
+            ? "Full"
+            : "Signup open";
   return { label, openings, active, shifts, open: label === "Signup open" };
 }
 

@@ -69,9 +69,25 @@ Write inputs have bounded strings and validated date/time, visibility, revision,
 
 ## Event series
 
-Every `saveEvent` creation starts a new series. Read `Event.seriesId` on each dated event. With `groupSeries: true`, `events` and `invitedEvents` count and page series after access and period filtering. Match each representative in `items` to `series { id title dates }` by ID. Open the event directly for one visible date. For multiple dates, repeat the query with `seriesId` and grouping off to list the individual schedules. The default remains one result per event. Use `seriesDates(eventId)` for chronological navigation within the caller’s memberships and invitations. Creation, date changes, opening signup, and new bookings use the event timezone to reject past dates. Retrying a completed request still returns its original result.
+Every `saveEvent` creation starts a new series. Read `Event.seriesId` on each dated event. With `groupSeries: true`, `events` and `invitedEvents` count and page series after access and period filtering. Match each representative in `items` to `series { id title dates }` by ID. Open the event directly for one visible date. For multiple dates, repeat the query with `seriesId` and grouping off to list the individual schedules. The default remains one result per event. Use `seriesDates(eventId)` for chronological navigation within the caller’s memberships and invitations. Creation and date changes use the event timezone. Opening signup and new bookings check the event end instant, including overnight events. Retrying a completed request still returns its original result.
 
-`addEventDates(sourceId, revision, dates)` requires organization organizer access via a browser or writable organization key. Check `Event.canAddDates`. Pass 1–12 distinct ISO dates and the source event revision. Each new date copies the selected schedule and capacities at local wall times with fresh IDs, hidden visibility and closed signup. A conflicting date or invalid clock transition rejects the batch. New titles include the date. Bookings, management grants and signed-in attendee invitations stay on the original event. Guests with series access receive individual attendee grants for new dates while their original grant remains active.
+`addEventDates(sourceId, revision, dates)` requires organization organizer access via a browser or writable organization key. Check `Event.canAddDates`. Pass 1–12 distinct ISO dates and the source event revision. All local start dates in the series, including earlier additions and drafts, must fit in 12 months from the earliest date. Each new date copies the selected event interval, shifts, capacities and supply requests at local wall times with fresh IDs, hidden visibility and closed signup. No supply commitments carry over. A conflicting date or invalid clock transition rejects the batch. New titles include the date. Bookings, management grants and signed-in attendee invitations stay on the original event. Guests with series access receive individual attendee grants for new dates while their original grant remains active.
+
+### Time and publication
+
+Supply both `EventInput.startsAt` and `endsAt` as ISO instants. Omitting both on creation defaults to a local day capped at 24 elapsed hours. Omitting both on an unchanged date and timezone preserves the saved interval. The local start date must match `eventDate`. Each shift fits entirely within the event and can start after midnight. A move preserves unbooked shifts at local wall times. Resolve confirmed assignments and supply commitments before changing timing. Once a previously published event starts, its interval is locked.
+
+Saving as `PRIVATE` or `PUBLIC` publishes the event. `HIDDEN` is a draft or an unpublished event and requires signup closed. Read `published`, `publishedAt` and `firstPublishedAt` to distinguish those states. Publication and unpublication transitions appear in the organization audit history. Opening signup is a separate choice. Previously visible events use their creation timestamp as the initial publication estimate. Existing active shifts determine the migrated interval. Review any legacy schedules spanning more than 24 hours before rollout.
+
+## Supplies
+
+Organizers and event managers use `saveSupply` with the event ID, item name, description, positive integer quantity and `durable` flag. Include the request ID and current revision for edits and deletion via `removeSupply`. While committed, only the requested quantity can change and it cannot fall below the committed total.
+
+Use `supplies(eventId)` for quantities, your own commitment and available dates. Only managers receive contributor names for the selected event. Guests pass their private `returnKey` on both reads and commitments. Do not log or put it in a URL.
+
+Read `mySupplies` for your own unended commitments. If event access ends, personal withdrawal remains possible and the event link and title are omitted.
+
+For `commitSupply`, pass each selected request’s `id`, `revision`, `eventDate` and `mine` as `previous`. The quantity is your new total on each date. Zero withdraws. Consumables require one date per operation. Matching durable requests copied within a series support multiple dates. Choose specific returned dates even for the entire series. If one date cannot accommodate the change, the whole operation fails. Refresh before trying again.
 
 ## Errors and limits
 

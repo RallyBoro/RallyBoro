@@ -1,3 +1,4 @@
+import { Supplies } from "./Supplies";
 import { useContext, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -16,7 +17,7 @@ import {
   useBookingRequests,
   Loader,
   LoadError,
-  dateLabel,
+  shiftRange,
   Badge,
   Session,
   useNow,
@@ -159,7 +160,7 @@ function Schedule({ id }: { id: string }) {
         <div className="schedule-meta">
           <span>
             <CalendarDays aria-hidden />
-            {dateLabel(event.eventDate)}
+            {shiftRange(event, event.timezone)}
           </span>
           <span>
             <Clock3 aria-hidden />
@@ -197,6 +198,14 @@ function Schedule({ id }: { id: string }) {
         </details>
       </div>
       {event.description && <p className="event-intro">{event.description}</p>}
+      {(event.canParticipate || event.canManage) && (
+        <Supplies
+          key={event.id + String(event.signupOpen)}
+          eventId={event.id}
+          ended={Date.parse(event.endsAt) <= now}
+          manager={event.canManage}
+        />
+      )}
       <div className="schedule-toolbar">
         <h2>Shifts</h2>
         <button

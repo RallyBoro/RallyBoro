@@ -48,6 +48,11 @@ class ScheduleReader {
         event.getLatitude(),
         event.getLongitude(),
         event.isDiscoverable(),
+        event.getStartsAt().toString(),
+        event.getEndsAt().toString(),
+        event.isPublished(),
+        event.getFirstPublishedAt() == null ? null : event.getFirstPublishedAt().toString(),
+        event.getPublishedAt() == null ? null : event.getPublishedAt().toString(),
         schedule(event.getId()));
   }
 

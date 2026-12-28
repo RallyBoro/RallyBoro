@@ -1,3 +1,4 @@
+import { MySupplies } from "./Supplies";
 import { CalendarTools, ShiftCalendar } from "./Calendar";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -61,6 +62,7 @@ export function Registrations() {
         <h1>My registrations</h1>
       </div>
       <CalendarTools />
+      <MySupplies />
       {error && <Alert>{error}</Alert>}
       {notice && (
         <p role="status" className="success">

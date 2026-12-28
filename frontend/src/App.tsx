@@ -501,6 +501,7 @@ export function App() {
       value={{
         viewer,
         organization,
+        templatesEnabled: session.data?.appInfo.templatesEnabled ?? false,
         publicDiscoveryEnabled: discoveryEnabled,
         reload: (id) => {
           if (id) setSelected(id);

@@ -36,6 +36,7 @@ import {
   LoadError,
 } from "../ui";
 import * as G from "../generated";
+import { QuestionEditor, readQuestions } from "./Questions";
 import "./editor.css";
 
 type Event = G.EventFieldsFragment;
@@ -289,6 +290,27 @@ function DetailsFields({ event }: { event?: Event }) {
   );
 }
 
+function QuestionSummary({
+  questions,
+}: {
+  questions: G.QuestionFieldsFragment[];
+}) {
+  if (!questions?.length) return null;
+  return (
+    <details className="small">
+      <summary>
+        {questions.length} optional{" "}
+        {questions.length === 1 ? "question" : "questions"}
+      </summary>
+      <ol>
+        {questions.map((q) => (
+          <li key={q.id}>{q.prompt}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function JobFields({ job }: { job?: Job }) {
   return (
     <>
@@ -318,6 +340,7 @@ function JobFields({ job }: { job?: Job }) {
           defaultValue={job?.eligibility}
         />
       </label>
+      <QuestionEditor questions={job?.questions} />
     </>
   );
 }
@@ -371,6 +394,10 @@ function ShiftFields({
           />
         </label>
       </div>
+      <QuestionEditor
+        questions={shift?.questions}
+        inherited={job.questions?.length}
+      />
       {!!shift?.filled && (
         <p className="small muted">
           This shift has {shift.filled} confirmed. You can change capacity, but
@@ -432,6 +459,7 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
       startsAt: start.toString(),
       endsAt: end.toString(),
       capacity: Number(f.get("capacity")),
+      questions: readQuestions(f),
     },
   });
   return result.saveShift.id;
@@ -584,6 +612,7 @@ export function EventEditor() {
         name: String(f.get("name")),
         description: String(f.get("description")),
         eligibility: String(f.get("eligibility")),
+        questions: readQuestions(f),
       },
     });
     return result.saveJob.id;
@@ -665,6 +694,13 @@ export function EventEditor() {
         className="editor-form"
         key={editing}
         onSubmit={submit}
+        onClick={(e) => {
+          if (
+            editor.current &&
+            (e.target as HTMLElement).closest(".question-stack button")
+          )
+            editor.current.dataset.unsaved = "true";
+        }}
         onChange={() => {
           if (editor.current) editor.current.dataset.unsaved = "true";
           setError("");
@@ -761,6 +797,7 @@ export function EventEditor() {
             {job.eligibility && (
               <p className="small">Eligibility · {job.eligibility}</p>
             )}
+            <QuestionSummary questions={job.questions} />
           </>
         )}
         {!job.shifts.length && !adding && (
@@ -801,6 +838,7 @@ export function EventEditor() {
                   )}
                 </div>
               )}
+              {editing !== s.id && <QuestionSummary questions={s.questions} />}
               {savedHere(s.id)}
             </div>
           );

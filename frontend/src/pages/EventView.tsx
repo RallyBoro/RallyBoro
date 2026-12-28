@@ -1,3 +1,5 @@
+import { Templates } from "./Templates";
+import { useSignupQuestions } from "./Questions";
 import { Supplies } from "./Supplies";
 import { useContext, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -60,14 +62,17 @@ function Schedule({ id }: { id: string }) {
   const [feedback, setFeedback] = useState<SignupFeedback>();
   const submit = useBookingRequests();
 
-  async function signup(shiftId: string) {
+  const { signup, dialog } = useSignupQuestions(load.data?.event.jobs, book);
+  async function book(shiftId: string, answers: G.AnswerInput[]) {
     setBusy(shiftId);
     setNotice("");
     setError("");
     setFeedback(undefined);
     try {
-      const { signup } = await submit(shiftId, (requestId) =>
-        client.request(G.SignupDocument, { shiftId, requestId }),
+      const { signup } = await submit(
+        JSON.stringify([shiftId, answers]),
+        (requestId) =>
+          client.request(G.SignupDocument, { shiftId, requestId, answers }),
       );
       setFeedback(
         signup.status === "CONFIRMED"
@@ -146,6 +151,7 @@ function Schedule({ id }: { id: string }) {
   const edit = "/events/" + id + "/edit";
   return (
     <article className="event-schedule">
+      {dialog}
       <div className="schedule-path">
         {back}
         {open && !event.canManage && !event.canParticipate ? (
@@ -180,6 +186,12 @@ function Schedule({ id }: { id: string }) {
             <Pencil size={16} aria-hidden /> Edit event
           </Link>
           {event.canAddDates && <AddDates event={event} onChanged={refresh} />}
+          {session?.templatesEnabled && event.canAddDates && (
+            <Templates
+              organizationId={event.organizationId}
+              source={{ event, count: load.data.seriesDates.length }}
+            />
+          )}
           <EventAccess event={event} onChanged={refresh} />
         </div>
       )}

@@ -312,8 +312,18 @@ public class Guests {
         staffing.signupGuidance(actor, selected));
   }
 
+  public List<Models.Answer> previousAnswers(String key, UUID shiftId) {
+    return staffing.previousAnswers(actor(entry(key)), shiftId);
+  }
+
   @Transactional
   public GuestRegistration signup(String returnKey, UUID shiftId, UUID requestId) {
+    return signup(returnKey, shiftId, requestId, null);
+  }
+
+  @Transactional
+  public GuestRegistration signup(String returnKey, UUID shiftId, UUID requestId,
+      List<Models.AnswerInput> answers) {
     var guest = entry(returnKey);
     data.shifts()
         .findById(shiftId)
@@ -321,7 +331,7 @@ public class Guests {
             new EventAttendeeId(s.getJob().getEventId(), guest.getUserId())))
         .orElseThrow(Guests::unavailable);
     return registration(
-        staffing.signup(actor(guest), shiftId, guest.getUserId(), requestId, false));
+        staffing.signup(actor(guest), shiftId, guest.getUserId(), requestId, false, answers));
   }
 
   @Transactional

@@ -284,3 +284,17 @@ Policy changes apply only to new keys. Non-expiring keys count toward the active
 Account subscriptions cover upcoming confirmed shifts across all organizations and invited events. Guests can import a single date’s full schedule or their own upcoming bookings from the guest portal. Opening Google Calendar or Outlook sends the selected shift title, time and location to that provider.
 
 Serve the calendar path over HTTPS. Exclude `/calendar/*` paths from proxy, access and analytics logs because they contain private bearer credentials. Never cache those responses. The application stores only a token hash and returns HTTP 404 for unknown or revoked links. External calendar providers need network access to the deployment to subscribe. A one-time .ics download also works on a private network.
+
+## Event and series templates
+
+Templates are off by default. Set `RALLYBORO_TEMPLATES_ENABLED=true` in the application environment and restart the app (recreate the container for Compose). Set it to `false` to hide the controls and block all template queries and mutations. Saved templates stay in the database. Existing events, adding dates to a series and optional signup questions work either way.
+
+Organization organizers can open a past or upcoming event and choose **Save as template**. Save one event or its entire series, including jobs, shifts, questions and supply requests. Select an existing template to replace it after confirmation. Use **Event templates** on the events page to rename, delete or apply a template. Choose a starting date and review the projected dates. Removing a date leaves every other date in place. Local times and gaps between dates are preserved. A clock change may require choosing another date to avoid ambiguous times or a duration over 24 hours.
+
+Each new event starts hidden with signup closed. Review each draft before publishing. Invitations, manager grants, registrations, answers and supply commitments stay with the source. Changes to events and templates are independent.
+
+## Optional signup questions
+
+In a job or shift editor, choose **Add a question**. Job questions apply to every shift in that job. Add a shift question only when it needs extra information. Prompts and options are visible wherever that schedule is visible. Avoid asking for sensitive information.
+
+Volunteers and guests can answer, edit suggested previous answers or skip the questions. Suggestions come from their own confirmed registrations for unchanged questions in that series. Answers never determine eligibility. Event managers can expand **Signup answers** in coverage. Direct assignments do not supply answers.

@@ -1,5 +1,5 @@
-fragment Slot on Shift {revision id jobId startsAt endsAt capacity filled remaining}
-fragment JobFields on Job {revision id eventId name description eligibility shifts {...Slot}}
+fragment Slot on Shift {questions {...QuestionFields} revision id jobId startsAt endsAt capacity filled remaining}
+fragment JobFields on Job {questions {...QuestionFields} revision id eventId name description eligibility shifts {...Slot}}
 fragment EventFields on Event {startsAt endsAt published firstPublishedAt publishedAt seriesId canAddDates reference id organizationId organizationName title description location eventDate timezone visibility signupOpen revision canManage canParticipate latitude longitude discoverable jobs {...JobFields}}
 fragment Booked on BookedSchedule {jobName startsAt endsAt timezone}
 fragment RegistrationFields on Registration {id status reference event {id title location organizationName} booked {...Booked}}
@@ -7,7 +7,7 @@ query Viewer {viewer {id displayName memberships {reference organizationId organ
 query Events($organizationId:ID!,$offset:Int!,$past:Boolean!,$group:Boolean!,$seriesId:ID) {events(organizationId:$organizationId,past:$past,first:12,offset:$offset,groupSeries:$group,seriesId:$seriesId){total series{id title dates} items {...EventFields}}}
 query Event($id:ID!) {seriesDates(eventId:$id){id eventDate} event(id:$id) {...EventFields} signupGuidance(eventId:$id) {shiftId registrationId conflict}}
 query Registrations($offset:Int!,$past:Boolean!) {myRegistrations(first:26,past:$past,offset:$offset) {...RegistrationFields}}
-query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id participantName guest reference shift{id}}}
+query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id answers {questionId prompt values} participantName guest reference shift{id}}}
 query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt lastUsedAt revoked expired}}
 mutation AddEventDates($sourceId:ID!,$revision:Int!,$dates:[String!]!){addEventDates(sourceId:$sourceId,revision:$revision,dates:$dates){id seriesId eventDate}}
 mutation SaveEvent($input:EventInput!) {saveEvent(input:$input) {...EventFields}}
@@ -15,7 +15,7 @@ mutation DeleteShift($id:ID!, $revision:Int!) {deleteShift(id:$id, revision:$rev
 mutation DeleteJob($id:ID!, $revision:Int!, $shifts:[ShiftRevisionInput!]!) {deleteJob(id:$id, revision:$revision, shifts:$shifts)}
 mutation SaveJob($input:JobInput!) {saveJob(input:$input) {...JobFields}}
 mutation SaveShift($input:ShiftInput!) {saveShift(input:$input) {...Slot}}
-mutation Signup($shiftId:ID!,$requestId:ID!) {signup(shiftId:$shiftId,requestId:$requestId) {id status}}
+mutation Signup($answers:[AnswerInput!],$shiftId:ID!,$requestId:ID!) {signup(answers:$answers,shiftId:$shiftId,requestId:$requestId) {id status}}
 mutation Cancel($id:ID!) {cancelRegistration(id:$id) {id status}}
 mutation Assign($shiftId:ID!,$userId:ID!,$requestId:ID!) {assignVolunteer(shiftId:$shiftId,userId:$userId,requestId:$requestId) {id status}}
 mutation Remove($id:ID!) {removeAssignment(id:$id) {id status}}
@@ -50,7 +50,7 @@ mutation RotateRecoveryKey($currentPassword:String!) {rotateRecoveryKey(currentP
 query PublicEvents($input:PublicSearchInput!,$offset:Int!) {publicEvents(input:$input,first:12,offset:$offset){total items{id title description location eventDate timezone organizationName signupOpen distanceKm}}}
 query PublicEvent($id:ID!) {publicEvent(id:$id){id organizationId title description location eventDate timezone organizationName signupOpen jobs{...JobFields}}}
 
-query AppInfo {appInfo {apiKeyLifetimes apiKeyNeverAllowed apiKeyDefaultDays publicDiscoveryEnabled emailEnabled externalMessagingRequired guestEmailEnabled minimumPasswordLength}}
+query AppInfo {appInfo {templatesEnabled apiKeyLifetimes apiKeyNeverAllowed apiKeyDefaultDays publicDiscoveryEnabled emailEnabled externalMessagingRequired guestEmailEnabled minimumPasswordLength}}
 
 fragment EventInvitationFields on EventInvitation {id eventId title description location eventDate timezone organizationName signupOpen allowGuests reusable expiresAt status}
 mutation CreateEventInvitation($eventId:ID!,$allowGuests:Boolean!) {createEventInvitation(eventId:$eventId,allowGuests:$allowGuests){token invitation{...EventInvitationFields}}}
@@ -69,7 +69,7 @@ mutation RequestGuestCode($email:String!,$invitation:String) {requestGuestCode(e
 mutation GuestChoices($email:String!,$verificationCode:String!) {guestChoices(email:$email,verificationCode:$verificationCode){title eventDate displayName reference ticket}}
 mutation ResumeGuest($ticket:String!,$returnKey:String!) {resumeGuest(ticket:$ticket,returnKey:$returnKey)}
 query GuestPortal($returnKey:String!,$eventId:ID) {guestPortal(returnKey:$returnKey,eventId:$eventId){dates{id eventDate} emailVerified displayName reference event{startsAt endsAt id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} signupGuidance{shiftId registrationId conflict}}}
-mutation GuestSignup($returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignup(returnKey:$returnKey,shiftId:$shiftId,requestId:$requestId){id status}}
+mutation GuestSignup($answers:[AnswerInput!],$returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignup(answers:$answers,returnKey:$returnKey,shiftId:$shiftId,requestId:$requestId){id status}}
 mutation GuestCancel($returnKey:String!,$id:ID!) {guestCancel(returnKey:$returnKey,id:$id){id status}}
 query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInvitationFields}}
 mutation CreateEventShareLink($eventId:ID!,$allowGuests:Boolean!,$expiresInDays:Int,$replaceId:ID) {createEventShareLink(eventId:$eventId,allowGuests:$allowGuests,expiresInDays:$expiresInDays,replaceId:$replaceId){token invitation{...EventInvitationFields}}}
@@ -103,3 +103,11 @@ mutation RemoveSupply($id:ID!, $revision:Int!) { removeSupply(id:$id,revision:$r
 mutation CommitSupply($dates:[SupplySelection!]!, $quantity:Int!, $returnKey:String) {
   commitSupply(dates:$dates, quantity:$quantity, returnKey:$returnKey)
 }
+
+fragment QuestionFields on Question { id prompt kind choices }
+query PreviousAnswers($shiftId:ID!) {previousAnswers(shiftId:$shiftId){questionId values}}
+query GuestPreviousAnswers($shiftId:ID!, $returnKey:String!) {guestPreviousAnswers(shiftId:$shiftId,returnKey:$returnKey){questionId values}}
+query EventTemplates($organizationId:ID!) {eventTemplates(organizationId:$organizationId){id revision name description dates{offset title timezone jobs shifts supplies}}}
+mutation SaveTemplate($input:TemplateInput!) {saveTemplate(input:$input){id}}
+mutation DeleteTemplate($organizationId:ID!,$id:ID!,$revision:Int!) {deleteTemplate(organizationId:$organizationId,id:$id,revision:$revision)}
+mutation ApplyTemplate($organizationId:ID!,$id:ID!,$revision:Int!,$startDate:String!,$offsets:[Int!]!) {applyTemplate(organizationId:$organizationId,id:$id,revision:$revision,startDate:$startDate,offsets:$offsets)}

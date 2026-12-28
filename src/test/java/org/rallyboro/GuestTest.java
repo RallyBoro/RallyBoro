@@ -42,6 +42,9 @@ import org.rallyboro.staffing.Guests;
 import org.rallyboro.staffing.Supplies;
 import org.rallyboro.staffing.Supplies.SupplyInput;
 import org.rallyboro.staffing.Supplies.SupplySelection;
+import org.rallyboro.staffing.Models.AnswerInput;
+import org.rallyboro.staffing.Models.Question;
+import org.rallyboro.staffing.Models.QuestionKind;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
@@ -367,6 +370,27 @@ class GuestTest extends PostgresIntegrationTest {
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(bearer.statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void guestSignup_OptionalQuestions_OnlySameGuestCanReuseAnswers() {
+    var job = staffing.event(owner, event).jobs().getFirst();
+    var question = new Question(null, "Preferred roles", QuestionKind.MULTIPLE_CHOICE,
+        List.of("Welcome", "Cleanup"));
+    var updated = staffing.saveJob(owner, new JobInput(job.id(), event, job.name(), "", "",
+        job.revision(), List.of(question)));
+    var answer = new AnswerInput(updated.questions().getFirst().id(), List.of("Welcome", "Cleanup"));
+    var key = guest("Same name");
+    var other = guest("Same name");
+    var shifts = shifts();
+    guests.signup(key, shifts.getFirst(), UUID.randomUUID(), List.of(answer));
+    var responses = guests.previousAnswers(key, shifts.getLast());
+    assertThat(responses).hasSize(1);
+    assertThat(responses.getFirst().values()).isEqualTo(answer.values());
+    assertThat(guests.previousAnswers(other, shifts.getLast())).isEmpty();
+    assertThat(staffing.coverage(owner, event, 10, 0).getFirst().answers()).isEqualTo(responses);
+    assertThatThrownBy(() -> staffing.coverage(guests.supplyActor(other), event, 10, 0))
+        .isInstanceOf(DomainException.class);
   }
 
   @Test

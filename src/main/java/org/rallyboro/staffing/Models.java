@@ -59,20 +59,34 @@ public final class Models {
 
   public record ShiftRevision(UUID id, int revision) {}
 
+  public enum QuestionKind { YES_NO, SHORT_TEXT, LONG_TEXT, SINGLE_CHOICE, MULTIPLE_CHOICE, NUMBER, DATE }
+
+  public record Question(UUID id, String prompt, QuestionKind kind, List<String> choices) {}
+  public record AnswerInput(UUID questionId, List<String> values) {}
+  public record Answer(UUID questionId, String prompt, List<String> values) {}
+
   public record JobInput(
       UUID id,
       UUID eventId,
       String name,
       String description,
       String eligibility,
-      Integer revision) {
+      Integer revision, List<Question> questions) {
+    public JobInput(UUID id, UUID eventId, String name, String description, String eligibility, Integer revision) {
+      this(id, eventId, name, description, eligibility, revision, null);
+    }
+
     public JobInput(UUID id, UUID eventId, String name, String description, String eligibility) {
       this(id, eventId, name, description, eligibility, null);
     }
   }
 
   public record ShiftInput(
-      UUID id, UUID jobId, String startsAt, String endsAt, int capacity, Integer revision) {
+      UUID id, UUID jobId, String startsAt, String endsAt, int capacity, Integer revision, List<Question> questions) {
+    public ShiftInput(UUID id, UUID jobId, String startsAt, String endsAt, int capacity, Integer revision) {
+      this(id, jobId, startsAt, endsAt, capacity, revision, null);
+    }
+
     public ShiftInput(UUID id, UUID jobId, String startsAt, String endsAt, int capacity) {
       this(id, jobId, startsAt, endsAt, capacity, null);
     }
@@ -82,6 +96,7 @@ public final class Models {
       String name,
       String stage,
       boolean publicDiscoveryEnabled,
+      boolean templatesEnabled,
       boolean emailEnabled,
       boolean externalMessagingRequired,
       List<Integer> apiKeyLifetimes,
@@ -179,6 +194,7 @@ public final class Models {
       String description,
       String eligibility,
       int revision,
+      List<Question> questions,
       List<ShiftData> shifts) {}
 
   public record ShiftData(
@@ -189,7 +205,7 @@ public final class Models {
       int capacity,
       int filled,
       int remaining,
-      int revision) {}
+      int revision, List<Question> questions) {}
 
   public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict) {}
 
@@ -204,7 +220,7 @@ public final class Models {
       String reference,
       EventData event,
       ShiftData shift,
-      BookedSchedule booked) {}
+      BookedSchedule booked, List<Answer> answers) {}
 
   public record AgentToken(
       UUID id,

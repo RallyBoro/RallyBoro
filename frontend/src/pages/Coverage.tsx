@@ -422,6 +422,18 @@ export function Coverage({
                                 />
                               )}{" "}
                               <small className="muted">· {row.reference}</small>
+                              {!!row.answers?.length && (
+                                <details>
+                                  <summary>Signup answers</summary>
+                                  {row.answers.map((answer) => (
+                                    <p key={answer.questionId}>
+                                      <strong>{answer.prompt}</strong>
+                                      <br />
+                                      {answer.values.join(", ")}
+                                    </p>
+                                  ))}
+                                </details>
+                              )}
                             </div>
                             {row.id !== own && (
                               <button

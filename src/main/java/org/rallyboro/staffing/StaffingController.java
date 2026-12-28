@@ -135,11 +135,17 @@ public class StaffingController {
     return service.deleteShift(access.actor(principal), id, revision);
   }
 
+  @QueryMapping
+  public List<Answer> previousAnswers(Principal principal, @Argument UUID shiftId) {
+    return service.previousAnswers(access.actor(principal), shiftId);
+  }
+
   @MutationMapping
   public RegistrationData signup(
-      Principal principal, @Argument UUID shiftId, @Argument UUID requestId) {
+      Principal principal, @Argument UUID shiftId, @Argument UUID requestId,
+      @Argument List<AnswerInput> answers) {
     var actor = access.actor(principal);
-    return service.signup(actor, shiftId, actor.id(), requestId, false);
+    return service.signup(actor, shiftId, actor.id(), requestId, false, answers);
   }
 
   @MutationMapping

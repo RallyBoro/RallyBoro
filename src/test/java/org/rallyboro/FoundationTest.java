@@ -1,12 +1,17 @@
 package org.rallyboro;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.UUID;
+import org.rallyboro.security.Access.Actor;
+import org.rallyboro.staffing.Templates;
+import org.rallyboro.staffing.Templates.TemplateInput;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,12 +25,26 @@ import org.springframework.jdbc.core.JdbcTemplate;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "spring.profiles.active=production",
-      "rallyboro.fixture.enabled=true"
+      "rallyboro.fixture.enabled=true",
+      "rallyboro.templates-enabled=false"
     })
 class FoundationTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate jdbc;
   @Autowired ExecutionGraphQlService execution;
+
+  @Test
+  void templates_Disabled_RejectsEveryOperation(@Autowired Templates templates) {
+    var id = UUID.randomUUID();
+    var actor = new Actor(id, null, false, true);
+    assertThat(templates.enabled()).isFalse();
+    assertThatThrownBy(() -> templates.list(actor, id)).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> templates.save(actor,
+        new TemplateInput(id, null, null, "Event", "", id, false))).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> templates.delete(actor, id, id, 1)).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> templates.apply(actor, id, id, 1, "2034-01-01", List.of(0)))
+        .hasMessageContaining("disabled");
+  }
 
   private HttpResponse<String> get(String path) throws Exception {
     return HttpClient.newHttpClient()

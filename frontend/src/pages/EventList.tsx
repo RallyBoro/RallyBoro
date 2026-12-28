@@ -1,3 +1,4 @@
+import { Templates } from "./Templates";
 import { useContext, useEffect } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ArrowRight, CalendarCheck, Clock3, MapPin, Plus } from "lucide-react";
@@ -71,7 +72,8 @@ export function EventList({ invited = false }: { invited?: boolean }) {
   const seriesId = query.get("series");
   const { past, offset, change } = useListing(12, seriesId);
   const options = { offset, past, seriesId, group: !seriesId };
-  const organization = useContext(Session)?.organization;
+  const session = useContext(Session);
+  const organization = session?.organization;
   const now = useNow();
   const location = useLocation();
   const load = useLoad(
@@ -110,10 +112,15 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                 : "Find your next shift"}
         </h1>
         {organizer && !seriesId && (
-          <Link className="button primary" to="/events/new">
-            <Plus size={18} />
-            Create event
-          </Link>
+          <div className="action-row">
+            {session?.templatesEnabled && (
+              <Templates organizationId={organization.organizationId} />
+            )}
+            <Link className="button primary" to="/events/new">
+              <Plus size={18} />
+              Create event
+            </Link>
+          </div>
         )}
       </div>
       {!seriesId && !past && !offset && <NextShift now={now} />}

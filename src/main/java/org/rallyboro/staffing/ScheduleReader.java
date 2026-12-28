@@ -76,6 +76,7 @@ class ScheduleReader {
         job.getDescription(),
         job.getEligibility(),
         job.getRevision(),
+        Questions.read(job.getQuestions()),
         shifts.stream()
             .map(shift -> shiftData(shift, counts.getOrDefault(shift.getId(), 0)))
             .toList());
@@ -96,7 +97,7 @@ class ScheduleReader {
         shift.getCapacity(),
         filled,
         shift.getCapacity() - filled,
-        shift.getRevision());
+        shift.getRevision(), Questions.read(shift.getQuestions()));
   }
 
   static BookedSchedule booked(RegistrationEntity row) {
@@ -133,7 +134,7 @@ class ScheduleReader {
           Access.reference(event.id(), user),
           event,
           registrationShift(shifts, registration),
-          booked(registration));
+          booked(registration), Questions.answers(registration.getAnswers()));
     }
 
     RegistrationData row(RegistrationEntity registration) {

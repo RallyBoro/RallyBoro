@@ -48,6 +48,12 @@ public class RegistrationEntity {
     return bookedZone;
   }
 
+  @Column(columnDefinition = "text")
+  private String answers = "[]";
+
+  public String getAnswers() { return answers; }
+  public void setAnswers(String value) { answers = value; }
+
   @Id
   @Column(name = "id")
   private UUID id;

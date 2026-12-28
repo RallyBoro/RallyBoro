@@ -35,6 +35,12 @@ public class JobEntity {
     revision++;
   }
 
+  @Column(columnDefinition = "text")
+  private String questions = "[]";
+
+  public String getQuestions() { return questions; }
+  public void setQuestions(String value) { questions = value; }
+
   @Id
   @Column(name = "id")
   private UUID id;

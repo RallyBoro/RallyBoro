@@ -105,7 +105,7 @@ public final class Models {
       boolean guestEmailEnabled,
       int minimumPasswordLength) {}
 
-  public record Viewer(UUID id, String displayName, List<Membership> memberships) {}
+  public record Viewer(UUID id, String displayName, boolean systemAdministrator, List<Membership> memberships) {}
 
   public record Membership(
       UUID organizationId,

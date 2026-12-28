@@ -39,6 +39,7 @@ const EventInvite = lazy(async () => ({
 }));
 
 import { Account } from "./pages/Account";
+const SystemAdministration = lazy(() => import("./pages/SystemAdministration"));
 const EventEditor = lazy(async () => ({
   default: (await import("./pages/EventEditor")).EventEditor,
 }));
@@ -343,6 +344,12 @@ export function App() {
                 <Settings2 />
                 Account settings
               </Link>
+              {viewer.systemAdministrator && (
+                <Link to="/system-administration">
+                  <Settings2 />
+                  System administration
+                </Link>
+              )}
               <Link to="/organizations/new">
                 <Plus />
                 Create organization
@@ -451,10 +458,17 @@ export function App() {
               }
             />
             <Route path="/my-registrations" element={<Registrations />} />
+            {viewer.systemAdministrator && (
+              <Route
+                path="/system-administration"
+                element={<SystemAdministration viewerId={viewer.id} />}
+              />
+            )}
             <Route
               path="/account"
               element={
                 <Account
+                  accountId={viewer.id}
                   externalMessagingRequired={
                     session.data.appInfo.externalMessagingRequired
                   }

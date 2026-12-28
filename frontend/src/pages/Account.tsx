@@ -6,11 +6,13 @@ import * as G from "../generated";
 import { RecoveryEmail } from "./RecoveryEmail";
 import { SignInMethods } from "./SocialLogin";
 export function Account({
+  accountId,
   externalMessagingRequired,
   emailEnabled,
   minimum,
   onChanged,
 }: {
+  accountId: string;
   externalMessagingRequired: boolean;
   emailEnabled: boolean;
   minimum: number;
@@ -67,6 +69,11 @@ export function Account({
       </div>
       <SignInMethods onPassword={setPassword} />
       <ContactSettings />
+      <details className="panel">
+        <summary>Account ID</summary>
+        <p>{accountId}</p>
+        <CopyButton value={accountId} label="Copy account ID" />
+      </details>
       {password && (
         <>
           {emailEnabled && (

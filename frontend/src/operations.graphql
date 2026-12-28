@@ -3,7 +3,7 @@ fragment JobFields on Job {questions {...QuestionFields} revision id eventId nam
 fragment EventFields on Event {startsAt endsAt published firstPublishedAt publishedAt seriesId canAddDates reference id organizationId organizationName title description location eventDate timezone visibility signupOpen revision canManage canParticipate latitude longitude discoverable jobs {...JobFields}}
 fragment Booked on BookedSchedule {jobName startsAt endsAt timezone}
 fragment RegistrationFields on Registration {id status reference event {id title location organizationName} booked {...Booked}}
-query Viewer {viewer {id displayName memberships {reference organizationId organizationName canManage canOrganize}}}
+query Viewer {viewer {id systemAdministrator displayName memberships {reference organizationId organizationName canManage canOrganize}}}
 query Events($organizationId:ID!,$offset:Int!,$past:Boolean!,$group:Boolean!,$seriesId:ID) {events(organizationId:$organizationId,past:$past,first:12,offset:$offset,groupSeries:$group,seriesId:$seriesId){total series{id title dates} items {...EventFields}}}
 query Event($id:ID!) {seriesDates(eventId:$id){id eventDate} event(id:$id) {...EventFields} signupGuidance(eventId:$id) {shiftId registrationId conflict}}
 query Registrations($offset:Int!,$past:Boolean!) {myRegistrations(first:26,past:$past,offset:$offset) {...RegistrationFields}}
@@ -111,3 +111,6 @@ query EventTemplates($organizationId:ID!) {eventTemplates(organizationId:$organi
 mutation SaveTemplate($input:TemplateInput!) {saveTemplate(input:$input){id}}
 mutation DeleteTemplate($organizationId:ID!,$id:ID!,$revision:Int!) {deleteTemplate(organizationId:$organizationId,id:$id,revision:$revision)}
 mutation ApplyTemplate($organizationId:ID!,$id:ID!,$revision:Int!,$startDate:String!,$offsets:[Int!]!) {applyTemplate(organizationId:$organizationId,id:$id,revision:$revision,startDate:$startDate,offsets:$offsets)}
+
+query SystemOrganizations($query:String!, $offset:Int!) {systemOrganizations(query:$query, offset:$offset){id name}}
+mutation ReviewSystemOrganization($organizationId:ID!) {reviewSystemOrganization(organizationId:$organizationId){organization{id name} activity{id actorId action createdAt}}}

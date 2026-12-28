@@ -298,3 +298,13 @@ Each new event starts hidden with signup closed. Review each draft before publis
 In a job or shift editor, choose **Add a question**. Job questions apply to every shift in that job. Add a shift question only when it needs extra information. Prompts and options are visible wherever that schedule is visible. Avoid asking for sensitive information.
 
 Volunteers and guests can answer, edit suggested previous answers or skip the questions. Suggestions come from their own confirmed registrations for unchanged questions in that series. Answers never determine eligibility. Event managers can expand **Signup answers** in coverage. Direct assignments do not supply answers.
+
+## System administration
+
+The default deployment has no system administrators. To designate one, sign in to the intended account and open **Account → Account settings → Account ID**. Verify the account and copy its UUID. In the application's external environment file set `RALLYBORO_SYSTEM_ADMINISTRATORS` to one UUID or a comma-separated list of account UUIDs. Use the account ID shown on this deployment. The short organization reference, username and email address cannot identify an administrator.
+
+Restart all application instances with the updated environment, recreating containers when using Compose. Malformed UUIDs and empty entries in a nonempty list prevent startup. To revoke access, remove the ID and restart with the new configuration. An empty setting removes all administrator access. Refresh the browser to update the account menu.
+
+In **Account → System administration**, search by organization name or exact organization ID. Check the ID when organizations share a name. Choosing **Review** records the administrator ID, organization ID, action and time. The page shows the 25 most recent system actions for that organization. Directory searches do not create review entries. The audit table is separate from organization access history.
+
+Only signed-in browser accounts can use these tools. Organization ownership grants no system access. System access grants no membership, event management, private event access or volunteer information. Billing history and complimentary grants are planned with the billing foundation.

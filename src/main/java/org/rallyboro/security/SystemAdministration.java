@@ -1,0 +1,64 @@
+package org.rallyboro.security;
+
+import java.util.List;
+import java.util.UUID;
+import org.rallyboro.persistence.OffsetPage;
+import org.rallyboro.persistence.OrganizationEntity;
+import org.rallyboro.persistence.OrganizationRepository;
+import org.rallyboro.persistence.SystemAdminAuditEntity;
+import org.rallyboro.persistence.SystemAdminAuditRepository;
+import org.rallyboro.security.Access.Actor;
+import org.rallyboro.staffing.DomainException;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class SystemAdministration {
+  public record OrganizationSummary(UUID id, String name) {
+    OrganizationSummary(OrganizationEntity org) {
+      this(org.getId(), org.getName());
+    }
+  }
+
+  public record Activity(UUID id, UUID actorId, String action, String createdAt) {}
+  public record Review(OrganizationSummary organization, List<Activity> activity) {}
+
+  private final SystemAdministrators administrators;
+  private final OrganizationRepository organizations;
+  private final SystemAdminAuditRepository audit;
+
+  public SystemAdministration(SystemAdministrators administrators, OrganizationRepository organizations,
+      SystemAdminAuditRepository audit) {
+    this.administrators = administrators;
+    this.organizations = organizations;
+    this.audit = audit;
+  }
+
+  public List<OrganizationSummary> search(Actor actor, String query, int offset) {
+    administrators.require(actor);
+    var term = query.strip();
+    if (term.isEmpty() || term.length() > 120 || offset < 0 || offset > 10000)
+      throw new DomainException("INVALID_INPUT", "Check the organization name or ID and page.");
+    if (term.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
+      if (offset != 0) return List.of();
+      return organizations.findById(UUID.fromString(term)).stream().map(OrganizationSummary::new).toList();
+    }
+    var page = new OffsetPage(21, offset, Sort.by("name", "id"));
+    return organizations.findByNameContainingIgnoreCase(term, page).stream()
+        .map(OrganizationSummary::new).toList();
+  }
+
+  @Transactional
+  public Review review(Actor actor, UUID organizationId) {
+    administrators.require(actor);
+    var org = organizations.findById(organizationId)
+        .orElseThrow(() -> new DomainException("NOT_FOUND", "Organization unavailable."));
+    audit.save(new SystemAdminAuditEntity(org.getId(), actor.id()));
+    var activity = audit.findTop25ByOrganizationIdOrderByCreatedAtDescIdDesc(org.getId()).stream()
+        .map(entry -> new Activity(entry.getId(), entry.getActorId(), entry.getAction(),
+            entry.getCreatedAt().toString())).toList();
+    return new Review(new OrganizationSummary(org), activity);
+  }
+}

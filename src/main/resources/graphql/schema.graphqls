@@ -13,7 +13,12 @@ input SupplyInput {
   eventId: ID!, id: ID, revision: Int, name: String!, description: String!, durable: Boolean!, quantity: Int!
 }
 input SupplySelection { id: ID!, revision: Int!, previous: Int!, eventDate: String! }
+type SystemOrganization { id: ID!, name: String! }
+type SystemActivity { id: ID!, actorId: ID!, action: String!, createdAt: String! }
+type SystemReview { organization: SystemOrganization!, activity: [SystemActivity!]! }
 type Query {
+  "System administrator session only. Returns up to 21 matches for a 20-row page."
+  systemOrganizations(query: String!, offset: Int! = 0): [SystemOrganization!]!
   eventTemplates(organizationId: ID!): [EventTemplate!]!
   previousAnswers(shiftId: ID!): [Answer!]!
   guestPreviousAnswers(shiftId: ID!, returnKey: String!): [Answer!]!
@@ -87,6 +92,8 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  "Record an administrator review and return the most recent 25 system actions for this organization."
+  reviewSystemOrganization(organizationId: ID!): SystemReview!
   saveTemplate(input: TemplateInput!): EventTemplate!
   deleteTemplate(organizationId: ID!, id: ID!, revision: Int!): Boolean!
   applyTemplate(organizationId: ID!, id: ID!, revision: Int!, startDate: String!, offsets: [Int!]!): [ID!]!
@@ -180,7 +187,7 @@ type Mutation {
   revokeAgentToken(id: ID!): Boolean!
 }
 type AppInfo { templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
-type Viewer { id: ID!, displayName: String!, memberships: [Membership!]! }
+type Viewer { systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
 enum RegistrationStatus { CONFIRMED CANCELLED }

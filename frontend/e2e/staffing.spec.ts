@@ -692,3 +692,33 @@ test("series templates preserve optional job and shift questions without booking
   await button("Edit job Setup").click();
   await expect(page.getByLabel("Question text")).toHaveValue("Trained before?");
 });
+
+test("system administration limits organization reviews to configured accounts", async ({
+  page,
+}) => {
+  await login(page, "helper");
+  await page.locator(".account-menu summary").click();
+  await page.getByRole("link", { name: "System administration" }).click();
+  await page.reload();
+  await page.getByLabel("Organization name or ID").fill("RallyBoro Pilot");
+  await page.getByRole("button", { name: "Search organizations" }).click();
+  await page.getByRole("button", { name: /^Review RallyBoro Pilot/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recent administrator activity" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Organization reviewed", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText(/^You · /).first()).toBeVisible();
+  await page.getByRole("button", { name: "Back to results" }).click();
+  await page.locator(".account-menu summary").click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Username")).toBeVisible();
+  await login(page, "organizer");
+  await page.locator(".account-menu summary").click();
+  await expect(
+    page.getByRole("link", { name: "System administration" }),
+  ).toHaveCount(0);
+  await page.goto("/system-administration");
+  await expect(page.getByText("Page not found")).toBeVisible();
+});

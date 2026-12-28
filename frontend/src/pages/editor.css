@@ -177,3 +177,7 @@
   color: var(--accent-text);
   margin-inline-start: auto;
 }
+
+.editor-form .question-stack {
+  margin-bottom: 1rem;
+}

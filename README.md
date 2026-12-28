@@ -2,7 +2,7 @@
 
 RallyBoro is an early-stage project for volunteer staffing and event signup, with committee planning to follow later. Mobile and desktop experiences are equally important.
 
-The goal is simple, privacy-conscious event coordination: organizations, reusable templates and event series, jobs and shifts, capacity management, volunteer signup, waitlists, and approval-required roles. The product is intended to support independent hosting and data portability. Event credits and payment processors are optional deployment features.
+The goal is simple, privacy-conscious event coordination: organizations, reusable templates and event series, jobs and shifts, capacity management, volunteer signup, waitlists, and approval-required roles. The product is intended to support independent hosting and data portability. [Event credits and prepaid passes](docs/billing.md) are planned for deployments that explicitly enable billing and configure a payment processor.
 
 ## Project status
 

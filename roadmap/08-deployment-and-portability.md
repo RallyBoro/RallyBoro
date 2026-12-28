@@ -1,8 +1,8 @@
 ---
-title: "Phase 7 \u2014 Independent deployment and data portability"
+title: "Phase 8 — Independent deployment and data portability"
 ---
 
-# Phase 7 — Independent deployment and data portability
+# Phase 8 — Independent deployment and data portability
 
 ## Outcome
 
@@ -30,4 +30,4 @@ Resolve migration consent, historical attribution for people not moving, contact
 
 ## Dependency
 
-Backup and configuration work begins in phase 1, with recovery checks repeated as the schema evolves. Full portability follows the implemented domain from phases 3–6; calendar/provider additions need not block migration of core records. Applicable operational checks are required before public exposure, even if full migration ships later.
+Begin support for other operators and cross-deployment migration after [phase 7 billing](07-prepaid-billing.md) and public launch of the hosted site. Continue configuration, backup and recovery checks for our own site throughout development. Decide how to handle purchase history, unused credits and active passes across hosts before implementing transfers. Never migrate payment credentials or push subscriptions.

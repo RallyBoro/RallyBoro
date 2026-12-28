@@ -4,7 +4,7 @@ title: RallyBoro planning
 
 # RallyBoro planning
 
-Start with the [roadmap and eight initiatives](roadmap/README.md), or read the [design brief](docs/design-brief.md).
+Start with the [roadmap and nine initiatives](roadmap/README.md), or read the [design brief](docs/design-brief.md).
 
 ## Active initiatives
 

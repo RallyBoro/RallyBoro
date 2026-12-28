@@ -26,7 +26,7 @@ Manual series dates and [personal calendar tools](../docs/api.md#personal-calend
 | 4 | [Staffing controls](04-staffing-controls.md) | Approval-required roles, waitlists, and safe management of changes after signup. |
 | 5 | [Templates, series and event lifecycle](05-templates-and-series.md) | Independent occurrences within a 12-month window, event intervals and publication history, reusable templates, supply signups and custom qualification questions. |
 | 6 | [Calendars, Web Push and outputs](06-notifications-calendars-outputs.md) | Leave reminders to calendar apps, deliver significant changes by opt-in Web Push and prioritize operational reports. |
-| 7 | [Event credits, prepaid passes and payment processing](07-prepaid-billing.md) | One-time purchases through Stripe, PayPal or both, with coverage checks at publication and rescheduling. |
+| 7 | [Event credits, prepaid passes and payment processing](07-prepaid-billing.md) | Configured administrators, audited grants, one-time Stripe and PayPal purchases, and funding checks on publication, republication and published interval changes. |
 | 8 | [Independent deployment and portability](08-deployment-and-portability.md) | After billing and public launch, support other operators and verify personal and organization migration. |
 | 9 | [Optional extensions](09-optional-extensions.md) | Committee planning and other independently scoped additions. |
 

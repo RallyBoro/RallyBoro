@@ -108,11 +108,11 @@ Decide who can view answers, how long to retain them and whether organizers need
 
 Publication is required for participation on every deployment. An organizer can keep drafts indefinitely and preview signup without creating registrations. The server must reject new volunteer signups, guest signups and organizer assignments unless the occurrence is published, signup is open and access checks pass. Invitations, QR codes and public discovery do not override these checks. A published event can be private or unlisted. Unpublishing prevents new signups and preserves billing history.
 
-Core staffing works without checkout. Only hosts that explicitly enable billing and configure at least one active payment provider enforce [event credits and prepaid passes](billing.md). Check coverage for each occurrence at publication, including private events. Applying a pass or spending a credit never grants participant access.
+Core staffing works without checkout. Only hosts that explicitly enable billing and configure at least one active payment provider enforce [event credits and prepaid passes](billing.md). Check each occurrence on publication, republication and changes to a published start or end instant, including private events. Permission to publish includes spending a credit. A prior redemption permanently covers that occurrence. Routine edits and changes to signup availability never trigger billing. Applying a pass or spending a credit never grants participant access.
 
 ## Event timing
 
-Schedule in the event's time zone, defaulting to the organizer's local zone. Store timestamps in UTC. An occurrence can cross midnight and spans at most 24 elapsed hours. Split longer schedules into separate occurrences. Before the start, allow rescheduling without moving into the past, preserve event identity and recheck any applicable pass coverage. Lock the interval at the start. Show changes to affected volunteers even when notifications are unavailable.
+Schedule in the event's time zone, defaulting to the organizer's local zone. Store timestamps in UTC. An occurrence can cross midnight and spans at most 24 elapsed hours. Split longer schedules into separate occurrences. Before the start, resolve confirmed shifts and supply commitments before moving the event. Preserve event identity, reject moves into the past and recheck pass coverage for published events without a redeemed credit. Lock the interval at the start. Show changes to affected volunteers even when notifications are unavailable.
 
 ## Event templates, series, and individual events
 

@@ -75,7 +75,7 @@ The first phase-3 implementation slice adds local username/password accounts and
 | --- | --- | --- |
 | Event creation and sharing | Public/private events; share links/QR codes and organization-context sharing, independent of payment. | Meaning of private access and sharing permissions. |
 | Local public-event discovery | Search for public events by proximity to a location on mobile, desktop, and through the API. Private/hidden events remain excluded. | Initial boundary: anonymous/current-deployment browsing, explicit listing, optional device/manual search coordinates, manual venue coordinates, bounded dates/radius, no saved search location. City/address lookup remains future work; see decision 006. |
-| [Optional billing](billing.md) | Organization-owned credits and passes, one-time purchases and coverage per published occurrence. | Refunds, disputes, migration and pass calendar arithmetic. |
+| [Optional billing](billing.md) | Organization-owned credits and passes, one-time purchases and coverage per published occurrence. | Dispute handling, payment recovery and cross-deployment transfers. |
 | Organization access | Any signed-in user can create an organization and manage/invite within it; organization/event-scoped permissions, membership, and event creation. No organization bootstrap is required. | Exact grants, delegation/inheritance, ownership transfer, event ownership, and personal versus organization ownership. |
 | Staffing | Jobs, shifts, capacities, signup/cancellation, organizer assignment/removal, overlap prevention, waitlists, and approval-required shifts. Pending requests do not reserve places; pending counts are visible. | Qualification review, reviewer permissions, capacity at approval, waitlist interaction, conflict overrides, and changes after signup. |
 | [Supply signups](volunteer-signup.md#supply-signups) | Request item, quantity, type and optional description. Commit consumables per event. Durable items can cover one, selected or all remaining dates, with later withdrawals by date. Commitments cannot exceed the unfilled quantity on any selected date. | — |
@@ -103,11 +103,11 @@ The open-source product is deployable independently of any particular commercial
 
 [Event credits and prepaid passes](billing.md) are planned for hosts that explicitly enable billing and configure at least one active payment provider. Enabling billing without an active provider is a configuration error. With billing off, omit billing controls, accounting and payment checks entirely.
 
-Any organization-level organizer can make one-time purchases for the organization. Volunteers always participate free. Drafts are free and cannot accept signups or assignments. Publication requires one credit per occurrence unless a prepaid pass covers its entire interval. Public and private events have the same price and features. Recurring billing is deferred.
+Any organization-level organizer can make one-time purchases for the organization. Volunteers always participate free. Drafts are free and cannot accept signups or assignments. Anyone authorized to publish an occurrence may spend one organization credit if it has no prior redemption and a pass does not cover its full interval. Only configured system administrators may grant credits or pass days without payment. Public and private events have the same price and features. Recurring billing is deferred.
 
 Offer Stripe card checkout and PayPal independently or together. Each [payment provider adapter](billing.md#provider-responsibilities) handles its own checkout and transaction lifecycle. RallyBoro tracks multiple payment attempts against one purchase and grants credits or extends a pass only once. Retiring a provider preserves existing transactions and organization balances.
 
-Keep prices and processor calls outside staffing logic. Use a common publication check for every access path. Visibility, discovery and notification eligibility remain separate from billing. Privacy and abuse protections apply on every deployment.
+Use [organization balances and event funding](billing.md#operational-billing-state) for coverage. The billing service updates these fields and appends audit records in one transaction. Keep processor calls and ledger queries out of staffing checks. Visibility, discovery and notification eligibility remain separate from billing. Privacy and abuse protections apply on every deployment.
 
 ## 6. Proposed initial delivery sequence
 
@@ -135,7 +135,7 @@ The following logical boundaries are proposed within one maintainable applicatio
 | Application API | GraphQL for browser users, agents, and integrations; a schema contract for the interface, agents, and integrations; input validation, consistent errors, authorization, and safe retry behavior. |
 | Identity and authorization | Separate authentication from permissions; scope actions to the relevant person, event, or organization. Use established identity components rather than custom authentication protocols. |
 | Event and staffing domain | Organizations, templates, series, occurrences, jobs, shifts, registrations, waitlists, visibility, and signup availability. Enforce capacity and business invariants at the server. |
-| Deployment policy and optional billing | Check organization coverage on publication and rescheduling. Keep provider calls and host pricing outside staffing logic. |
+| Deployment policy and optional billing | Check funding on publication, republication and published interval changes. Keep provider calls and host pricing outside staffing logic. |
 | Contact protection and notifications | Encrypt contacts, track verification and scoped disclosure consent, authorize manager access, and enforce preferences and abuse controls for any future alerts. |
 | Persistence and background work | Durable domain records, migrations, historical attribution, and reliable deferred work where needed. Prefer a model that preserves relationships and supports atomic capacity changes; storage technology remains open. |
 | External adapters | Replaceable interfaces for identity, app notifications, calendar outputs, optional payment processors, and later integrations. Built-in SMS is not part of the preferred initial scope; verification channels remain open. Authenticate applicable provider callbacks. |

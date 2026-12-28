@@ -23,8 +23,9 @@ public class PaymentWebhooks {
   }
 
   @PostMapping("/billing/webhooks/{provider}")
-  ResponseEntity<Void> receive(@PathVariable String provider, @RequestHeader HttpHeaders headers,
-      HttpServletRequest request) throws IOException {
+  ResponseEntity<Void> receive(
+      @PathVariable String provider, @RequestHeader HttpHeaders headers, HttpServletRequest request)
+      throws IOException {
     Provider method;
     try {
       method = Provider.valueOf(provider.toUpperCase(Locale.ROOT));
@@ -32,18 +33,22 @@ public class PaymentWebhooks {
       return ResponseEntity.notFound().build();
     }
     byte[] body = request.getInputStream().readNBytes(MAX_BYTES + 1);
-    if (body.length > MAX_BYTES) return ResponseEntity.status(413).build();
+    if (body.length > MAX_BYTES) {
+      return ResponseEntity.status(413).build();
+    }
     try {
       payments.webhook(method, headers, body);
       return ResponseEntity.noContent().build();
     } catch (InvalidWebhook invalid) {
       return ResponseEntity.badRequest().build();
     } catch (DomainException failure) {
-      return ResponseEntity.status(switch (failure.code()) {
-        case "FEATURE_DISABLED", "NOT_FOUND" -> 404;
-        case "INVALID_INPUT" -> 400;
-        default -> 503;
-      }).build();
+      return ResponseEntity.status(
+              switch (failure.code()) {
+                case "FEATURE_DISABLED", "NOT_FOUND" -> 404;
+                case "INVALID_INPUT" -> 400;
+                default -> 503;
+              })
+          .build();
     }
   }
 }

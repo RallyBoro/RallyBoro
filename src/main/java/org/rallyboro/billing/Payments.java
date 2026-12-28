@@ -39,8 +39,7 @@ public class Payments {
   }
 
   public void webhook(Provider provider, HttpHeaders headers, byte[] body) throws InvalidWebhook {
-    policy.requireProvider(provider, false).verify(headers, body)
-        .ifPresent(update -> apply(provider, update));
+    policy.requireProvider(provider, false).verify(headers, body).ifPresent(update -> apply(provider, update));
   }
 
   public void reconcile(Provider provider, UUID id) {
@@ -53,25 +52,29 @@ public class Payments {
   /** Internal reconciliation only. No organizer refund operation. */
   public void correctDuplicate(Provider provider, UUID id) {
     var adapter = policy.requireProvider(provider, false);
-    if (!purchases.needsDuplicateCorrection(provider, id)) return;
+    if (!purchases.needsDuplicateCorrection(provider, id)) {
+      return;
+    }
     var update = adapter.reverse(purchases.snapshot(provider, id));
     requireAttempt(id, update);
-    if (!(update instanceof Reversed || update instanceof Pending))
+    if (!(update instanceof Reversed || update instanceof Pending)) {
       throw new DomainException("CONFLICT", "Correction was not accepted.");
+    }
     apply(provider, update);
   }
 
   private static void requireAttempt(UUID id, Update update) {
-    if (!id.equals(update.attemptId()))
+    if (!id.equals(update.attemptId())) {
       throw new DomainException("INVALID_INPUT", "Unexpected payment attempt.");
+    }
   }
 
   private void apply(Provider provider, Update update) {
     switch (update) {
-      case Pending ignored -> { }
+      case Pending ignored -> {}
       case Failed failed -> purchases.failed(provider, failed.attemptId(), failed.reason());
-      case Paid paid -> purchases.settled(provider, paid.attemptId(), paid.transactionId(),
-          paid.cents(), paid.currency());
+      case Paid paid ->
+          purchases.settled(provider, paid.attemptId(), paid.transactionId(), paid.cents(), paid.currency());
       case Reversed reversed -> purchases.reversed(provider, reversed);
     }
   }

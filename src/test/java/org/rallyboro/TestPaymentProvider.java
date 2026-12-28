@@ -17,33 +17,47 @@ final class TestPaymentProvider implements PaymentProvider {
   final Map<UUID, Update> results = new ConcurrentHashMap<>();
   final Map<String, Update> events = new ConcurrentHashMap<>();
 
-  TestPaymentProvider(Provider provider) { this.provider = provider; }
+  TestPaymentProvider(Provider provider) {
+    this.provider = provider;
+  }
 
-  public Provider provider() { return provider; }
+  @Override
+  public Provider provider() {
+    return provider;
+  }
+
+  @Override
   public void validateConfiguration() {}
 
+  @Override
   public Checkout checkout(Attempt attempt) {
-    if (TransactionSynchronizationManager.isActualTransactionActive())
+    if (TransactionSynchronizationManager.isActualTransactionActive()) {
       throw new AssertionError("Processor called inside a transaction");
+    }
     results.putIfAbsent(attempt.id(), new Pending(attempt.id()));
     return new Checkout("session-" + attempt.id(), URI.create("https://checkout.invalid/" + attempt.id()));
   }
 
+  @Override
   public Update lookup(Attempt attempt) {
-    if (attempt.checkoutId() != null && !("session-" + attempt.id()).equals(attempt.checkoutId()))
+    if (attempt.checkoutId() != null && !("session-" + attempt.id()).equals(attempt.checkoutId())) {
       throw new AssertionError("Incorrect session");
+    }
     return results.get(attempt.id());
   }
 
+  @Override
   public Optional<Update> verify(HttpHeaders headers, byte[] body) throws InvalidWebhook {
     String token = new String(body, StandardCharsets.UTF_8);
-    if (!token.equals(headers.getFirst("X-Test-Signature")) || !events.containsKey(token))
+    if (!token.equals(headers.getFirst("X-Test-Signature")) || !events.containsKey(token)) {
       throw new InvalidWebhook();
+    }
     return Optional.of(events.get(token));
   }
 
+  @Override
   public Update reverse(Attempt attempt) {
-    return new Reversed(attempt.id(), attempt.transactionId(), attempt.cents(), attempt.currency(),
-        "reversal-" + attempt.id());
+    return new Reversed(
+        attempt.id(), attempt.transactionId(), attempt.cents(), attempt.currency(), "reversal-" + attempt.id());
   }
 }

@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -25,12 +26,11 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.NullSecurityContextRepository;
-import org.springframework.http.HttpMethod;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -52,8 +52,7 @@ public class SecurityConfig {
   public static String digest(String value) {
     try {
       return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+          .formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }
@@ -70,10 +69,11 @@ public class SecurityConfig {
       ObjectProvider<ClientRegistrationRepository> registrations)
       throws Exception {
     http.securityContext(c -> c.securityContextRepository(new NullSecurityContextRepository()));
-    var webhook = PathPatternRequestMatcher.withDefaults()
-        .matcher(HttpMethod.POST, "/billing/webhooks/{provider}");
+    var webhook = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/billing/webhooks/{provider}");
     http.authorizeHttpRequests(a ->
-        a.requestMatchers(webhook).permitAll().requestMatchers(
+        a.requestMatchers(webhook)
+            .permitAll()
+            .requestMatchers(
                 "/auth/csrf",
                 "/auth/options",
                 "/auth/social/**",
@@ -117,8 +117,7 @@ public class SecurityConfig {
     http.addFilterBefore(
         new OncePerRequestFilter() {
           @Override
-          protected void doFilterInternal(
-              HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+          protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
               throws ServletException, IOException {
             String header = request.getHeader("Authorization");
             String path = request.getServletPath();
@@ -133,25 +132,27 @@ public class SecurityConfig {
                 return;
               }
               var context = SecurityContextHolder.createEmptyContext();
-              context.setAuthentication(
-                  new UsernamePasswordAuthenticationToken(actor, "", List.of()));
+              context.setAuthentication(new UsernamePasswordAuthenticationToken(actor, "", List.of()));
               SecurityContextHolder.setContext(context);
               request.setAttribute("rallyboro.agent", true);
-            } else if (header == null && (path.equals("/graphql")
-                || path.startsWith("/auth/social/") || path.startsWith("/login/oauth2/"))) {
+            } else if (header == null
+                && (path.equals("/graphql") || path.startsWith("/auth/social/") || path.startsWith("/login/oauth2/"))) {
               var auth = browsers.restore(request, response);
-              if (auth != null) SecurityContextHolder.getContext().setAuthentication(auth);
+              if (auth != null) {
+                SecurityContextHolder.getContext().setAuthentication(auth);
+              }
             }
             try {
               chain.doFilter(request, response);
             } finally {
-              if (request.getAttribute("rallyboro.agent") != null)
+              if (request.getAttribute("rallyboro.agent") != null) {
                 SecurityContextHolder.clearContext();
+              }
             }
           }
         },
         CsrfFilter.class);
-    if (local)
+    if (local) {
       http.formLogin(f ->
           f.loginPage("/login")
               .loginProcessingUrl("/auth/login")
@@ -160,19 +161,21 @@ public class SecurityConfig {
                 s.setStatus(204);
               })
               .failureHandler((r, s, e) -> s.sendError(401)));
+    }
     if (registrations.getIfAvailable() != null) {
       // The validated ID token provides issuer and subject. No profile request is needed.
       var oidc = new OidcUserService();
       oidc.setRetrieveUserInfo(request -> false);
-      http.oauth2Login(o -> o.loginPage("/login")
-          .userInfoEndpoint(u -> u.oidcUserService(oidc))
-          .authorizationEndpoint(a -> a.authorizationRequestRepository(social.requests))
-          .authorizedClientRepository(social.clients)
-          .successHandler(social::completed)
-          .failureHandler(social::failed));
+      http.oauth2Login(o ->
+          o.loginPage("/login")
+              .userInfoEndpoint(u -> u.oidcUserService(oidc))
+              .authorizationEndpoint(a -> a.authorizationRequestRepository(social.requests))
+              .authorizedClientRepository(social.clients)
+              .successHandler(social::completed)
+              .failureHandler(social::failed));
     }
-    http.logout(
-        l -> l.logoutUrl("/auth/logout")
+    http.logout(l ->
+        l.logoutUrl("/auth/logout")
             .addLogoutHandler((r, s, a) -> browsers.revoke(r, s))
             .logoutSuccessHandler((r, s, a) -> s.setStatus(204)));
     http.exceptionHandling(e -> e.authenticationEntryPoint((r, s, x) -> s.sendError(401)));
@@ -191,9 +194,7 @@ public class SecurityConfig {
     private final boolean local;
     private final SocialProviders providers;
 
-    AuthSupport(
-        @Value("${rallyboro.local-accounts:true}") boolean local,
-        SocialProviders providers) {
+    AuthSupport(@Value("${rallyboro.local-accounts:true}") boolean local, SocialProviders providers) {
       this.local = local;
       this.providers = providers;
     }

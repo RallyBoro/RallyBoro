@@ -50,15 +50,26 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "rallyboro.billing-enabled=true", "rallyboro.stripe-status=ACTIVE", "rallyboro.paypal-status=ACTIVE",
-    "rallyboro.system-administrators=7563ace3-218b-4931-8ad5-661f36b08116"
-})
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "rallyboro.billing-enabled=true",
+      "rallyboro.stripe-status=ACTIVE",
+      "rallyboro.paypal-status=ACTIVE",
+      "rallyboro.system-administrators=7563ace3-218b-4931-8ad5-661f36b08116"
+    })
 class BillingTest extends PostgresIntegrationTest {
   @TestConfiguration
   static class Providers {
-    @Bean TestPaymentProvider stripe() { return new TestPaymentProvider(STRIPE); }
-    @Bean TestPaymentProvider paypal() { return new TestPaymentProvider(PAYPAL); }
+    @Bean
+    TestPaymentProvider stripe() {
+      return new TestPaymentProvider(STRIPE);
+    }
+
+    @Bean
+    TestPaymentProvider paypal() {
+      return new TestPaymentProvider(PAYPAL);
+    }
   }
 
   @LocalServerPort int port;
@@ -70,8 +81,8 @@ class BillingTest extends PostgresIntegrationTest {
   @Autowired StaffingService staffing;
   @Autowired TransactionTemplate transactions;
   @Autowired JdbcTemplate db;
-  private static final Actor ADMIN = new Actor(
-      UUID.fromString("7563ace3-218b-4931-8ad5-661f36b08116"), null, false, true);
+  private static final Actor ADMIN =
+      new Actor(UUID.fromString("7563ace3-218b-4931-8ad5-661f36b08116"), null, false, true);
   private final Actor owner = new Actor(UUID.randomUUID(), null, false, true);
   private final UUID org = UUID.randomUUID();
 
@@ -82,15 +93,22 @@ class BillingTest extends PostgresIntegrationTest {
 
   @BeforeEach
   void organization() {
-    new TestAccounts(db, org).add(owner.id(), "u" + owner.id().toString().substring(0, 12),
-        "Owner", "test-only", true);
+    new TestAccounts(db, org).add(owner.id(), "u" + owner.id().toString().substring(0, 12), "Owner", "test-only", true);
   }
 
   private static <T> List<T> race(Callable<T> one, Callable<T> two) throws Exception {
     var barrier = new CyclicBarrier(2);
     try (var pool = Executors.newFixedThreadPool(2)) {
-      var first = pool.submit(() -> { barrier.await(5, TimeUnit.SECONDS); return one.call(); });
-      var second = pool.submit(() -> { barrier.await(5, TimeUnit.SECONDS); return two.call(); });
+      var first =
+          pool.submit(() -> {
+            barrier.await(5, TimeUnit.SECONDS);
+            return one.call();
+          });
+      var second =
+          pool.submit(() -> {
+            barrier.await(5, TimeUnit.SECONDS);
+            return two.call();
+          });
       return List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
     }
   }
@@ -98,16 +116,16 @@ class BillingTest extends PostgresIntegrationTest {
   @Test
   void configure_MissingOrRetiringOnlyProvider_RejectsEnabledBilling() {
     var adapter = new TestPaymentProvider(STRIPE);
-    assertThatThrownBy(() -> new BillingPolicy(true, RETIRING, DISABLED, "1:100", "32:499",
-        List.of(adapter))).hasMessageContaining("active provider");
-    assertThatThrownBy(() -> new BillingPolicy(true, ACTIVE, DISABLED, "1:100", "32:499",
-        List.of())).hasMessageContaining("Missing payment adapter");
+    assertThatThrownBy(() -> new BillingPolicy(true, RETIRING, DISABLED, "1:100", "32:499", List.of(adapter)))
+        .hasMessageContaining("active provider");
+    assertThatThrownBy(() -> new BillingPolicy(true, ACTIVE, DISABLED, "1:100", "32:499", List.of()))
+        .hasMessageContaining("Missing payment adapter");
     for (String packs : List.of("0:3", "1:0", "1:100,1:200", "bad")) {
-      assertThatThrownBy(() -> new BillingPolicy(true, ACTIVE, DISABLED, packs, "32:499",
-          List.of(adapter))).isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> new BillingPolicy(true, ACTIVE, DISABLED, packs, "32:499", List.of(adapter)))
+          .isInstanceOf(IllegalArgumentException.class);
     }
-    var policy = new BillingPolicy(true, RETIRING, ACTIVE, "2:175", "40:600",
-        List.of(adapter, new TestPaymentProvider(PAYPAL)));
+    var policy =
+        new BillingPolicy(true, RETIRING, ACTIVE, "2:175", "40:600", List.of(adapter, new TestPaymentProvider(PAYPAL)));
     assertThat(policy.catalog().getFirst().amountCents()).isEqualTo(175);
     policy.requireProvider(STRIPE, false);
     assertThatThrownBy(() -> policy.requireProvider(STRIPE, true)).isInstanceOf(DomainException.class);
@@ -123,8 +141,7 @@ class BillingTest extends PostgresIntegrationTest {
     try {
       stats.clear();
       var start = Instant.now().plusSeconds(3600);
-      assertThat(billing.funding(row, false, start, start.plusSeconds(3600)))
-          .isEqualTo(Funding.CREDIT_REQUIRED);
+      assertThat(billing.funding(row, false, start, start.plusSeconds(3600))).isEqualTo(Funding.CREDIT_REQUIRED);
       assertThat(stats.getPrepareStatementCount()).isZero();
     } finally {
       stats.setStatisticsEnabled(previous);
@@ -148,16 +165,19 @@ class BillingTest extends PostgresIntegrationTest {
     var account = billing.account(owner, org, 0);
     assertThat(account.purchases()).isEmpty();
     assertThat(account.catalog()).hasSize(7);
-    assertThatThrownBy(() -> purchases.create(ADMIN, org, PASS, 32, null))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> purchases.create(owner, org, PASS, 31, null))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> purchases.create(owner, org, EVENT_CREDITS, 1, 101))
-        .isInstanceOf(DomainException.class);
-    assertThat(db.queryForObject("""
-        SELECT a.reason FROM credit_ledger l JOIN system_admin_audit a ON a.id=l.grant_id
-        WHERE l.organization_id=? AND a.actor_id=? AND l.delta=5
-        """, String.class, org, ADMIN.id())).isEqualTo("Community outreach");
+    assertThatThrownBy(() -> purchases.create(ADMIN, org, PASS, 32, null)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> purchases.create(owner, org, PASS, 31, null)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> purchases.create(owner, org, EVENT_CREDITS, 1, 101)).isInstanceOf(DomainException.class);
+    assertThat(
+            db.queryForObject(
+                """
+                SELECT a.reason FROM credit_ledger l JOIN system_admin_audit a ON a.id=l.grant_id
+                WHERE l.organization_id=? AND a.actor_id=? AND l.delta=5
+                """,
+                String.class,
+                org,
+                ADMIN.id()))
+        .isEqualTo("Community outreach");
     assertThatThrownBy(() -> billing.account(owner, UUID.randomUUID(), 0)).isInstanceOf(DomainException.class);
   }
 
@@ -165,17 +185,17 @@ class BillingTest extends PostgresIntegrationTest {
   void grant_ConcurrentExtensions_AddsElapsedDaysFromActiveOrExpiredCoverage() throws Exception {
     db.update("UPDATE organization SET pass_expires_at='2020-01-01' WHERE id=?", org);
     Instant start = Instant.now().minusSeconds(1);
-    var expiration = Instant.parse(billing.grant(ADMIN,
-        new GrantInput(org, PASS, 32, "Pilot", UUID.randomUUID())).passExpiresAt());
+    var expiration =
+        Instant.parse(billing.grant(ADMIN, new GrantInput(org, PASS, 32, "Pilot", UUID.randomUUID())).passExpiresAt());
     assertThat(expiration).isBetween(start.plus(Duration.ofDays(32)), Instant.now().plus(Duration.ofDays(32)));
-    race(() -> billing.grant(ADMIN, new GrantInput(org, PASS, 92, "Quarter", UUID.randomUUID())),
+    race(
+        () -> billing.grant(ADMIN, new GrantInput(org, PASS, 92, "Quarter", UUID.randomUUID())),
         () -> billing.grant(ADMIN, new GrantInput(org, PASS, 366, "Year", UUID.randomUUID())));
     var row = organizations.findById(org).orElseThrow();
     var end = expiration.plus(Duration.ofDays(458));
     assertThat(row.getPassExpiresAt()).isEqualTo(end);
     assertThat(billing.funding(row, false, end.minusSeconds(3600), end)).isEqualTo(Funding.PASS);
-    assertThat(billing.funding(row, false, end.minusSeconds(3600), end.plusSeconds(1)))
-        .isEqualTo(Funding.UNCOVERED);
+    assertThat(billing.funding(row, false, end.minusSeconds(3600), end.plusSeconds(1))).isEqualTo(Funding.UNCOVERED);
     assertThat(billing.funding(row, true, end, end.plusSeconds(1))).isEqualTo(Funding.REDEEMED);
   }
 
@@ -184,13 +204,13 @@ class BillingTest extends PostgresIntegrationTest {
     var purchase = purchases.create(owner, org, EVENT_CREDITS, 10, 45);
     var card = purchases.attempt(owner, purchase, STRIPE);
     var wallet = purchases.attempt(owner, purchase, PAYPAL);
-    assertThatThrownBy(() -> purchases.settled(STRIPE, card, "a", 899, "USD"))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> purchases.settled(STRIPE, card, "a", 900, "EUR"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> purchases.settled(STRIPE, card, "a", 899, "USD")).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> purchases.settled(STRIPE, card, "a", 900, "EUR")).isInstanceOf(DomainException.class);
     purchases.failed(STRIPE, card, "Timeout");
-    var results = race(() -> purchases.settled(STRIPE, card, "a", 900, "USD"),
-        () -> purchases.settled(PAYPAL, wallet, "a", 900, "USD"));
+    var results =
+        race(
+            () -> purchases.settled(STRIPE, card, "a", 900, "USD"),
+            () -> purchases.settled(PAYPAL, wallet, "a", 900, "USD"));
     assertThat(results).containsExactlyInAnyOrder("SETTLED", "DUPLICATE");
     assertThat(purchases.settled(STRIPE, card, "a", 900, "USD")).isEqualTo(results.getFirst());
     var account = billing.account(ADMIN, org, 0);
@@ -209,9 +229,11 @@ class BillingTest extends PostgresIntegrationTest {
   }
 
   private int notifyStripe(String token, String signature) throws Exception {
-    var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/billing/webhooks/stripe"))
-        .header("X-Test-Signature", signature)
-        .POST(HttpRequest.BodyPublishers.ofString(token)).build();
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/billing/webhooks/stripe"))
+            .header("X-Test-Signature", signature)
+            .POST(HttpRequest.BodyPublishers.ofString(token))
+            .build();
     try (var client = HttpClient.newHttpClient()) {
       return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
@@ -236,10 +258,14 @@ class BillingTest extends PostgresIntegrationTest {
     assertThat(billing.account(owner, org, 0).balance().credits()).isZero();
     stripe.events.put(token, paid);
     stripe.results.put(id, paid);
-    assertThat(race(() -> notifyStripe(token, token), () -> {
-      payments.reconcile(STRIPE, id);
-      return 204;
-    })).containsOnly(204);
+    assertThat(
+            race(
+                () -> notifyStripe(token, token),
+                () -> {
+                  payments.reconcile(STRIPE, id);
+                  return 204;
+                }))
+        .containsOnly(204);
     assertThat(notifyStripe(token, token)).isEqualTo(204);
     assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(10);
   }
@@ -267,22 +293,33 @@ class BillingTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> payments.reconcile(STRIPE, second)).isInstanceOf(DomainException.class);
     payments.correctDuplicate(STRIPE, second);
     payments.correctDuplicate(STRIPE, second);
-    assertThat(db.queryForObject("""
-        SELECT reversal_id FROM payment_attempt WHERE id=? AND status='DUPLICATE'
-        AND transaction_id=? AND reversed_at IS NOT NULL
-        """, String.class, second, second.toString())).isEqualTo("reversal-" + second);
+    assertThat(
+            db.queryForObject(
+                """
+                SELECT reversal_id FROM payment_attempt WHERE id=? AND status='DUPLICATE'
+                AND transaction_id=? AND reversed_at IS NOT NULL
+                """,
+                String.class,
+                second,
+                second.toString()))
+        .isEqualTo("reversal-" + second);
     assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(10);
   }
 
   private UUID draft() {
-    return staffing.saveEvent(owner, new EventInput(null, org, "Event", "", "",
-        LocalDate.now().plusDays(10).toString(), "UTC", "HIDDEN", false, null)).id();
+    return staffing
+        .saveEvent(
+            owner,
+            new EventInput(
+                null, org, "Event", "", "", LocalDate.now().plusDays(10).toString(), "UTC", "HIDDEN", false, null))
+        .id();
   }
 
   private boolean redeem(UUID eventId) {
     try {
-      transactions.executeWithoutResult(tx -> billing.fundOccurrence(owner, org, eventId,
-          Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200), true));
+      transactions.executeWithoutResult(tx ->
+          billing.fundOccurrence(
+              owner, org, eventId, Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200), true));
       return true;
     } catch (DomainException e) {
       assertThat(e.code()).isEqualTo("COVERAGE_REQUIRED");
@@ -299,8 +336,10 @@ class BillingTest extends PostgresIntegrationTest {
     assertThat(result).containsExactlyInAnyOrder(true, false);
     assertThat(redeem(result.getFirst() ? a : b)).isTrue();
     assertThat(billing.account(owner, org, 0).balance().credits()).isZero();
-    assertThat(db.queryForObject("SELECT count(*) FROM credit_ledger WHERE organization_id=? AND delta=-1",
-        Integer.class, org)).isOne();
+    assertThat(
+            db.queryForObject(
+                "SELECT count(*) FROM credit_ledger WHERE organization_id=? AND delta=-1", Integer.class, org))
+        .isOne();
   }
 
   @Test
@@ -310,8 +349,9 @@ class BillingTest extends PostgresIntegrationTest {
     try {
       assertThatThrownBy(() -> billing.grant(ADMIN, input)).isInstanceOf(DataIntegrityViolationException.class);
       assertThat(billing.account(owner, org, 0).balance().credits()).isZero();
-      assertThat(db.queryForObject("SELECT count(*) FROM system_admin_audit WHERE organization_id=?",
-          Integer.class, org)).isZero();
+      assertThat(
+              db.queryForObject("SELECT count(*) FROM system_admin_audit WHERE organization_id=?", Integer.class, org))
+          .isZero();
     } finally {
       db.execute("ALTER TABLE credit_ledger DROP CONSTRAINT reject_test");
     }

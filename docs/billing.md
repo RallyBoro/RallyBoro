@@ -10,13 +10,17 @@ This is the agreed design for [phase 7](../roadmap/07-prepaid-billing.md). Billi
 
 ## Deployment policy
 
-Billing is off by default. Hosts can set their own prices and configure a supported payment processor. The prices below apply to the planned hosted service.
+Billing is off by default. Hosts set their own prices and can offer Stripe, PayPal or both. The prices below apply to the planned hosted service.
 
-| Billing setting | Processor configured | Result |
+| Billing | Active providers | Result |
 | --- | --- | --- |
-| Off | Either | Free operation with no billing UI, balance tracking, checkout or payment restrictions |
-| On | No | Report a configuration error |
-| On | Yes | Enforce coverage at publication and when rescheduling |
+| Off | Any or none | Free operation without billing UI, accounting, payment checks or provider calls |
+| On | None | Configuration error, including when all providers are retiring |
+| On | Stripe only | **Pay with card** |
+| On | PayPal only | **Pay with PayPal** |
+| On | Stripe and PayPal | Offer both methods for the same purchase |
+
+The planned deployment switches are `RALLYBORO_BILLING_ENABLED`, `RALLYBORO_STRIPE_ENABLED` and `RALLYBORO_PAYPAL_ENABLED`. Supply provider credentials separately through secrets or environment variables. An active provider needs valid configuration. The provider switches control new checkouts. A separate [retirement setting](#provider-lifecycle) must distinguish servicing existing payments from disabling all interaction.
 
 There is no processor-free credit mode. Event visibility, access permissions, signup availability and notification eligibility remain independent of payment. Privacy safeguards, API rate limits and protections against automated creation and publication apply on every deployment. Keep notification volume restricted independently of purchases. No plan imposes commercial limits on volunteers, organizers, jobs or shifts. Organizers can still set staffing capacities.
 
@@ -53,6 +57,36 @@ Any organization-level organizer can buy credits, purchase or extend a pass with
 
 Recurring billing is deferred. Revisit explicit opt-in and separate billing management permissions if customers request automatic renewal. Prepaid purchases need no dedicated billing role.
 
+## Checkout and payment processing
+
+After choosing a credit pack or pass, the organizer reviews the purchase and selects an available payment method. Card checkout through Stripe requires no PayPal account. PayPal customers can use their account directly. RallyBoro never requires linking a payment account to a volunteer or organization. Keep the price, recipient and benefits identical across methods.
+
+### Provider responsibilities
+
+RallyBoro owns the catalog, host prices, purchases, payment attempts, transaction history, organization credit and pass ledger, and publication decisions. Staffing checks coverage against that ledger without contacting a processor.
+
+Each provider has a small adapter behind a common interface. It creates hosted checkout sessions, looks up payment status, authenticates and translates webhooks, issues refunds and reconciles transactions. Keep SDKs, credentials, provider-specific identifiers and error handling inside the adapter boundary. Store external references as opaque values alongside the originating provider. Adding a processor must leave credit, pass and publication rules unchanged.
+
+### Purchases and attempts
+
+A **purchase** records the organization, purchasing organizer, product, quantity or pass term, total and currency. A **payment attempt** records one checkout for that purchase. Changing payment methods starts another attempt on the same purchase. Retain the originating provider and external transaction ID permanently for each payment, even after the provider is disabled.
+
+1. Confirm payment through an authenticated provider notification or status lookup. A browser redirect alone cannot grant credits or coverage. Match the payment to its attempt and verify the expected amount and currency.
+2. Record the successful payment and grant the purchase in one transaction. Enforce one grant per purchase and deduplicate external transactions within each provider. Repeated, delayed or concurrent notifications must never grant a second credit pack or pass extension.
+3. If a different attempt also succeeds, record the additional charge and flag it for resolution through its originating provider. Keep both payments visible to reconciliation. An abandoned or failed attempt grants nothing and cannot undo another attempt's success.
+
+For example, an organizer starts a $9 card checkout for ten credits, then pays through PayPal. If the card charge also settles later, the organization receives ten credits in total. The additional charge needs review even though the ledger balance is correct.
+
+### Provider lifecycle
+
+| State | New checkouts | Existing transactions |
+| --- | --- | --- |
+| Active | Allowed | Process confirmations, refunds, disputes and reconciliation |
+| Retiring | Hidden in checkout and rejected by the server | Continue servicing transactions through the original adapter, including late confirmations |
+| Disabled | Unavailable | No provider interaction. Retain local history. |
+
+When replacing a provider, activate its replacement before retiring the old one. Keep the retiring adapter's credentials and webhook handling available until outstanding transactions and refund and dispute obligations have been resolved. Switching providers leaves balances, pass dates and funded events intact. Turning all billing off stops all provider calls, so it cannot serve as a retirement period.
+
 ## From draft to published event
 
 **Only published events with signup open can accept new registrations or assignments.** Enforce this on the server for every deployment. Drafts may remain unpublished indefinitely. Creating, copying, previewing or moving a draft never enables participation. Invitations, guest links, QR codes and direct API requests cannot bypass publication. A private event can be published without appearing in public search. Unpublishing closes signup.
@@ -86,6 +120,7 @@ At the scheduled start, lock the published event's time interval permanently. Ne
 
 ## Remaining decisions
 
-- Choose a processor and settle refunds, disputes, failed payments and migration of purchased balances and coverage. Deletion alone never grants a refund.
+- Specify how hosts configure retirement alongside the provider switches and how startup validation handles conflicting settings.
+- Settle refund and dispute policies, duplicate-charge resolution, failed payment recovery and migration of purchased balances and coverage between deployments. Deletion alone never grants a refund.
 - Specify the time zone and month-end arithmetic for pass expiration, including leap years and successive extensions.
 - Map publication and the event interval to the staffing API, including private invitations and events with no shifts. Ensure a publishable event cannot bypass coverage by remaining unlisted.

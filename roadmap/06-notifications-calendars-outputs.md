@@ -8,6 +8,10 @@ title: "Phase 6 — Calendars, Web Push and operational outputs"
 
 Volunteers can track commitments and see changes on mobile and desktop without granting notification permission. Organizers can use accurate staffing information during an event.
 
+## Current status
+
+Calendar tools and the organizer coverage view are available. Printable check-in sheets, CSV exports, hours reports and Web Push remain planned. The existing mail options for identity and recovery are independent of staffing alerts.
+
 ## Calendar support already delivered
 
 - Account holders can download one confirmed shift or all upcoming bookings as iCalendar files. They can also subscribe to one private, replaceable and revocable feed covering upcoming bookings across organizations and invited events.
@@ -18,7 +22,7 @@ One-time imports and provider links create snapshots. Subscriptions depend on cl
 
 ## Remaining calendar work
 
-Verify Apple Calendar, Google Calendar and Outlook behavior for time zones, overnight shifts, feed replacement and revocation. As phases 4–5 introduce schedule changes, check how rescheduled and cancelled commitments appear after refresh, including duplicate and stale entries. Make refresh limitations clear at signup. Direct provider synchronization and guest subscriptions have no committed scope.
+Verify Apple Calendar, Google Calendar and Outlook behavior for time zones, overnight shifts, feed replacement and revocation. Check whether canceled bookings disappear after refresh. Repeat for rescheduled commitments when phase 4 supports keeping them through a move. Look for duplicate and stale entries. Make refresh limitations clear at signup. Direct provider synchronization and guest subscriptions have no committed scope.
 
 ## Opt-in Web Push for significant changes
 
@@ -40,7 +44,9 @@ Ask for permission on mobile and desktop only when a volunteer opts in. Allow op
 
 ## Operational outputs
 
-Prioritize coverage and roster views, printable check-in sheets, CSV and hours reports from pilot feedback. Decide how to distinguish scheduled from actual hours. Verify counts and permissions on mobile and desktop. Contact-sharing consent does not automatically authorize export.
+Organizers can already review assignments and open places in Coverage. The proposed first output is a printable roster for one event date, grouped by job and shift, with space for manual check-in. Verify the roster against current assignments, including guest bookings, cancellations and overnight shifts. Restrict it to authorized event managers.
+
+Use pilot feedback to prioritize CSV and hours reports. Define permitted fields before export. Contact-sharing consent does not automatically authorize export. Report scheduled time separately from actual attendance. A confirmed booking alone cannot establish hours worked.
 
 ## Dependencies
 

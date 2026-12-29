@@ -8,9 +8,15 @@ title: "Phase 7 — Event credits, prepaid passes and payment processing"
 
 Implement the [event credit and prepaid pass design](../docs/billing.md) so occasional and frequent organizers can pay for the same full set of features. Defer recurring billing and automatic replenishment.
 
+## Current release decision
+
+**Further transaction processor work is deferred** pending the sole proprietorship and DBA arrangements. Keep billing disabled in production. Continue staffing development independently. The remaining processor work includes sandbox validation, reconciliation against processor records and recovery rehearsals.
+
+[PR #61](https://github.com/RallyBoro/RallyBoro/pull/61) delivered organizer checkout. [PR #62](https://github.com/RallyBoro/RallyBoro/pull/62) added publication enforcement. Production billing remains disabled.
+
 ## Dependencies and release boundary
 
-Start once [phase 4](04-staffing-controls.md) supports safe rescheduling and the start-time lock, and [phase 5](05-templates-and-series.md) provides explicit event intervals, publication history and independent occurrences. Waitlists, approvals, reusable templates, phase 6 notifications and reports, and full data portability do not block implementation.
+The [staffing safeguards](04-staffing-controls.md#existing-safeguards) and [event lifecycle](05-templates-and-series.md#delivered-event-lifecycle) provide the scheduling and publication prerequisites. Waitlists, approvals, reusable templates, phase 6 notifications and reports, and full data portability do not block implementation.
 
 Before taking payments, verify configuration, backup, restore, upgrades and recovery of payment records on the hosted site. [Independent deployment and portability](08-deployment-and-portability.md) follow billing and public launch. Billing remains optional for every core release.
 

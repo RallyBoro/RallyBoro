@@ -28,26 +28,24 @@ public class ApiGuide {
 
   private static String operations(GraphQLObjectType type) {
     return type.getFieldDefinitions().stream()
-        .map(
-            field -> {
-              String args =
-                  field.getArguments().stream()
-                      .map(arg -> arg.getName() + ": " + GraphQLTypeUtil.simplePrint(arg.getType()))
-                      .collect(Collectors.joining(", "));
-              String signature =
-                  field.getName()
-                      + (args.isEmpty() ? "" : "(" + args + ")")
-                      + ": "
-                      + GraphQLTypeUtil.simplePrint(field.getType());
-              return "<details><summary>"
-                  + field.getName()
-                  + "</summary><p>"
-                  + HtmlUtils.htmlEscape(
-                      field.getDescription() == null ? "" : field.getDescription())
-                  + "</p><code>"
-                  + HtmlUtils.htmlEscape(signature)
-                  + "</code></details>";
-            })
+        .map(field -> {
+          String args =
+              field.getArguments().stream()
+                  .map(arg -> arg.getName() + ": " + GraphQLTypeUtil.simplePrint(arg.getType()))
+                  .collect(Collectors.joining(", "));
+          String signature =
+              field.getName()
+                  + (args.isEmpty() ? "" : "(" + args + ")")
+                  + ": "
+                  + GraphQLTypeUtil.simplePrint(field.getType());
+          return "<details><summary>"
+              + field.getName()
+              + "</summary><p>"
+              + HtmlUtils.htmlEscape(field.getDescription() == null ? "" : field.getDescription())
+              + "</p><code>"
+              + HtmlUtils.htmlEscape(signature)
+              + "</code></details>";
+        })
         .collect(Collectors.joining("\n"));
   }
 

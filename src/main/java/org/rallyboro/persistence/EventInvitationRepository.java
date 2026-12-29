@@ -14,10 +14,8 @@ public interface EventInvitationRepository extends LockedRepository<EventInvitat
 
   Page<EventInvitationEntity> findByEventIdAndReusableFalse(UUID event, Pageable page);
 
-  long countByEventIdAndReusableFalseAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(
-      UUID event, Instant now);
+  long countByEventIdAndReusableFalseAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(UUID event, Instant now);
 
-  List<EventInvitationEntity>
-      findByCreatedByAndAcceptedByIsNullAndRevokedFalseAndEventOrganizationId(
-          UUID user, UUID organization);
+  List<EventInvitationEntity> findByCreatedByAndAcceptedByIsNullAndRevokedFalseAndEventOrganizationId(
+      UUID user, UUID organization);
 }

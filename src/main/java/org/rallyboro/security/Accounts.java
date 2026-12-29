@@ -33,9 +33,9 @@ public class Accounts {
   }
 
   private void requireKeyRecoveryEnabled() {
-    if (externalMessagingRequired)
-      throw new DomainException(
-          "FEATURE_DISABLED", "This site requires email for password recovery.");
+    if (externalMessagingRequired) {
+      throw new DomainException("FEATURE_DISABLED", "This site requires email for password recovery.");
+    }
   }
 
   public boolean emailEnabled() {
@@ -65,8 +65,9 @@ public class Accounts {
       Optional<AccountMail> mail) {
     this.externalMessagingRequired = enabled && requireExternalMessaging && mail.isPresent();
     this.mail = mail;
-    if (minimum < 8 || minimum > 72)
+    if (minimum < 8 || minimum > 72) {
       throw new IllegalArgumentException("Password minimum must be between 8 and 72.");
+    }
     this.minimum = minimum;
     this.data = data;
     this.encoder = encoder;
@@ -81,26 +82,29 @@ public class Accounts {
   }
 
   private void throttle(String address) {
-    if (!enabled)
+    if (!enabled) {
       throw new DomainException("FORBIDDEN", "Local account creation and recovery are disabled.");
-    if (!attempts.allow(address, limit))
-      throw new DomainException(
-          "LIMIT_EXCEEDED", "Too many account requests. Please try again later.");
+    }
+    if (!attempts.allow(address, limit)) {
+      throw new DomainException("LIMIT_EXCEEDED", "Too many account requests. Please try again later.");
+    }
   }
 
   public static String username(String value) {
-    if (value == null || !value.matches("[a-zA-Z0-9_-]{3,40}"))
-      throw new DomainException(
-          "INVALID_INPUT", "Username must be 3–40 letters, digits, underscores, or hyphens.");
+    if (value == null || !value.matches("[a-zA-Z0-9_-]{3,40}")) {
+      throw new DomainException("INVALID_INPUT", "Username must be 3–40 letters, digits, underscores, or hyphens.");
+    }
     return value.toLowerCase(Locale.ROOT);
   }
 
   private String hash(String password) {
     int bytes = password == null ? 0 : password.getBytes(StandardCharsets.UTF_8).length;
-    if (password == null || password.codePointCount(0, password.length()) < minimum)
+    if (password == null || password.codePointCount(0, password.length()) < minimum) {
       throw new DomainException("INVALID_INPUT", "Use at least " + minimum + " characters.");
-    if (bytes > 72)
+    }
+    if (bytes > 72) {
       throw new DomainException("INVALID_INPUT", "That password is too long. Try a shorter one.");
+    }
     return encoder.encode(password);
   }
 
@@ -114,10 +118,12 @@ public class Accounts {
       String name, String displayName, String password, String email, String code, String address) {
     throttle(address);
     String normalized = username(name);
-    if (displayName == null || displayName.isBlank() || displayName.length() > 80)
+    if (displayName == null || displayName.isBlank() || displayName.length() > 80) {
       throw new DomainException("INVALID_INPUT", "Display name must be 1–80 characters.");
-    if (data.credentials().existsByUsername(normalized))
+    }
+    if (data.credentials().existsByUsername(normalized)) {
       throw new DomainException("CONFLICT", "This username is unavailable.");
+    }
     String passwordHash = hash(password), key = secret();
     UUID id = UUID.randomUUID();
     var user = new UserEntity(id);
@@ -127,8 +133,9 @@ public class Accounts {
     credential.setUsername(normalized);
     credential.setPasswordHash(passwordHash);
     credential.setRecoveryHash(SecurityConfig.digest(key));
-    if (externalMessagingRequired || email != null || code != null)
+    if (externalMessagingRequired || email != null || code != null) {
       mail().verify(credential, "register", email, code);
+    }
     data.credentials().persist(credential);
     var participant = new ParticipantEntity(id);
     participant.setUserId(id);
@@ -140,13 +147,14 @@ public class Accounts {
   public String recover(String name, String key, String password, String address) {
     throttle(address);
     requireKeyRecoveryEnabled();
-    if (key == null || key.length() > 100)
+    if (key == null || key.length() > 100) {
       throw new DomainException("FORBIDDEN", "Invalid username or recovery key.");
+    }
     var found = data.credentials().findByUsername(username(name));
-    var credential =
-        found.isEmpty() ? null : data.credentials().lockById(found.get().getId()).orElse(null);
-    if (credential == null || !SecurityConfig.digest(key).equals(credential.getRecoveryHash()))
+    var credential = found.isEmpty() ? null : data.credentials().lockById(found.get().getId()).orElse(null);
+    if (credential == null || !SecurityConfig.digest(key).equals(credential.getRecoveryHash())) {
       throw new DomainException("FORBIDDEN", "Invalid username or recovery key.");
+    }
     return replacePassword(credential, hash(password));
   }
 
@@ -189,20 +197,22 @@ public class Accounts {
     if (credential == null
         || current == null
         || current.length() > 100
-        || !encoder.matches(current, credential.getPasswordHash()))
+        || !encoder.matches(current, credential.getPasswordHash())) {
       throw new DomainException("FORBIDDEN", "The current password is incorrect.");
+    }
     return credential;
   }
 
   private void passwordNotice(CredentialEntity credential) {
-    mail.ifPresent(
-        m -> m.notifyChange(m.email(credential), "Your RallyBoro password was changed."));
+    mail.ifPresent(m -> m.notifyChange(m.email(credential), "Your RallyBoro password was changed."));
   }
 
   @Transactional
   public boolean requestVerification(Actor actor, String email, String address) {
     throttle(address);
-    if (actor != null) Access.requireSession(actor);
+    if (actor != null) {
+      Access.requireSession(actor);
+    }
     String purpose = actor == null ? "register" : verificationPurpose(local(actor));
     mail().sendCode(purpose, email);
     return true;
@@ -225,8 +235,7 @@ public class Accounts {
   }
 
   @Transactional
-  public boolean changeEmail(
-      Actor actor, String current, String email, String code, String address) {
+  public boolean changeEmail(Actor actor, String current, String email, String code, String address) {
     Access.requireSession(actor);
     throttle(address);
     var credential = verifiedCredential(actor, current);
@@ -241,8 +250,9 @@ public class Accounts {
   public boolean requestReset(String name, String address) {
     throttle(address);
     var provider = mail();
-    if (name != null && name.matches("[a-zA-Z0-9_-]{3,40}"))
+    if (name != null && name.matches("[a-zA-Z0-9_-]{3,40}")) {
       data.credentials().findByUsername(username(name)).ifPresent(provider::requestReset);
+    }
     return true;
   }
 
@@ -253,7 +263,9 @@ public class Accounts {
     String encoded = hash(password);
     var reset = provider.consume(token);
     var credential = data.credentials().lockById(reset.id()).orElseThrow(AccountMail::invalidLink);
-    if (!AccountMail.state(credential).equals(reset.state())) throw AccountMail.invalidLink();
+    if (!AccountMail.state(credential).equals(reset.state())) {
+      throw AccountMail.invalidLink();
+    }
     return replacePassword(credential, encoded);
   }
 

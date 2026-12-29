@@ -6,7 +6,9 @@ import org.springframework.data.domain.Sort;
 /** Preserve the API's arbitrary offset, rather than silently rounding to a page boundary. */
 public record OffsetPage(int size, long offset, Sort sort) implements Pageable {
   public OffsetPage {
-    if (size < 1 || offset < 0) throw new IllegalArgumentException("Invalid pagination");
+    if (size < 1 || offset < 0) {
+      throw new IllegalArgumentException("Invalid pagination");
+    }
   }
 
   @Override

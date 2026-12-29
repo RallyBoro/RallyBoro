@@ -56,19 +56,38 @@ public class EventEntity {
 
   private boolean creditRedeemed;
 
-  public boolean isCreditRedeemed() { return creditRedeemed; }
-  public void markCreditRedeemed() { creditRedeemed = true; }
+  public boolean isCreditRedeemed() {
+    return creditRedeemed;
+  }
+
+  public void markCreditRedeemed() {
+    creditRedeemed = true;
+  }
 
   private Instant startsAt;
   private Instant endsAt;
   private Instant firstPublishedAt;
   private Instant publishedAt;
 
-  public Instant getStartsAt() { return startsAt; }
-  public Instant getEndsAt() { return endsAt; }
-  public Instant getFirstPublishedAt() { return firstPublishedAt; }
-  public Instant getPublishedAt() { return publishedAt; }
-  public boolean isPublished() { return publishedAt != null && !"HIDDEN".equals(visibility); }
+  public Instant getStartsAt() {
+    return startsAt;
+  }
+
+  public Instant getEndsAt() {
+    return endsAt;
+  }
+
+  public Instant getFirstPublishedAt() {
+    return firstPublishedAt;
+  }
+
+  public Instant getPublishedAt() {
+    return publishedAt;
+  }
+
+  public boolean isPublished() {
+    return publishedAt != null && !"HIDDEN".equals(visibility);
+  }
 
   public void setWindow(Instant start, Instant end) {
     startsAt = start;
@@ -76,10 +95,13 @@ public class EventEntity {
   }
 
   public void publish(boolean publish) {
-    if (!publish) publishedAt = null;
-    else if (publishedAt == null) {
+    if (!publish) {
+      publishedAt = null;
+    } else if (publishedAt == null) {
       publishedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-      if (firstPublishedAt == null) firstPublishedAt = publishedAt;
+      if (firstPublishedAt == null) {
+        firstPublishedAt = publishedAt;
+      }
     }
   }
 

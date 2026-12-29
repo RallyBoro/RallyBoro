@@ -17,24 +17,30 @@ public final class ApiKeyPolicy {
     var values = new ArrayList<Integer>();
     for (String option : options.split(",", -1)) {
       Integer value = parse(option);
-      if (values.contains(value))
+      if (values.contains(value)) {
         throw new IllegalArgumentException("Duplicate API key lifetime: " + option);
+      }
       values.add(value);
     }
     neverAllowed = values.remove(null);
     days = List.copyOf(values);
     defaultDays = parse(defaultLifetime);
-    if (!allows(defaultDays))
+    if (!allows(defaultDays)) {
       throw new IllegalArgumentException("Default API key lifetime must be an allowed lifetime.");
+    }
   }
 
   private static Integer parse(String option) {
     String value = option.strip();
-    if (value.equalsIgnoreCase("never")) return null;
+    if (value.equalsIgnoreCase("never")) {
+      return null;
+    }
     try {
       int days = Integer.parseInt(value);
       // Keep even the longest finite lifetime within PostgreSQL's timestamp range.
-      if (days > 0 && days <= 100_000_000) return days;
+      if (days > 0 && days <= 100_000_000) {
+        return days;
+      }
     } catch (NumberFormatException ignored) {
       // Report the same configuration error for malformed and out-of-range values.
     }

@@ -27,7 +27,9 @@ public final class MinuteLimit {
       minute = current;
     }
     int count = counts.getOrDefault(key, 0);
-    if (count >= limit || (count == 0 && counts.size() >= capacity)) return false;
+    if (count >= limit || (count == 0 && counts.size() >= capacity)) {
+      return false;
+    }
     counts.put(key, count + 1);
     return true;
   }

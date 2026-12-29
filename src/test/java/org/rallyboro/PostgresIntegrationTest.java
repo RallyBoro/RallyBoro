@@ -12,8 +12,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 abstract class PostgresIntegrationTest {
   // Testcontainers cleans up at JVM exit. A class-scoped extension would stop it too early.
-  private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:18.7-bookworm");
+  private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.7-bookworm");
 
   static {
     POSTGRES.start();
@@ -23,8 +22,7 @@ abstract class PostgresIntegrationTest {
   static void database(DynamicPropertyRegistry properties) throws SQLException {
     String name = "suite_" + UUID.randomUUID().toString().replace("-", "");
     String url = POSTGRES.getJdbcUrl();
-    try (var connection =
-            DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+    try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
         var statement = connection.createStatement()) {
       statement.execute("CREATE DATABASE " + name);
     }

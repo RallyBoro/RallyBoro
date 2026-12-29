@@ -37,10 +37,8 @@ public class PilotUiServer {
     System.setProperty("spring.datasource.username", database.getUsername());
     System.setProperty("spring.datasource.password", database.getPassword());
     System.setProperty(
-        "rallyboro.public-discovery",
-        System.getenv().getOrDefault("RALLYBORO_TEST_PUBLIC_DISCOVERY", "true"));
-    System.setProperty("rallyboro.templates-enabled",
-        System.getenv().getOrDefault("RALLYBORO_TEST_TEMPLATES", "true"));
+        "rallyboro.public-discovery", System.getenv().getOrDefault("RALLYBORO_TEST_PUBLIC_DISCOVERY", "true"));
+    System.setProperty("rallyboro.templates-enabled", System.getenv().getOrDefault("RALLYBORO_TEST_TEMPLATES", "true"));
     System.setProperty("rallyboro.api-key-lifetimes", "7,30,90,never");
     System.setProperty("rallyboro.api-key-default-lifetime", "never");
     // All Playwright contexts share loopback. One viewport alone makes over 600
@@ -70,25 +68,23 @@ public class PilotUiServer {
     System.setProperty("rallyboro.stripe-status", testBilling ? "ACTIVE" : "DISABLED");
     System.setProperty("rallyboro.paypal-status", "DISABLED");
     var application = new SpringApplication(RallyBoroApplication.class);
-    application.addInitializers(
-        context -> {
-          if (testBilling) context.getBeanFactory().registerSingleton(
-              "testPaymentProvider", new TestPaymentProvider(Provider.STRIPE));
-          ApplicationRunner seed =
-              ignored -> {
-                var fixtures =
-                    new TestAccounts(context.getBean(JdbcTemplate.class), UUID.randomUUID());
-                users.forEach(
-                    (name, password) ->
-                        fixtures.add(
-                            name.equals("helper") ? systemAdmin : UUID.randomUUID(),
-                            name,
-                            "Synthetic " + name,
-                            password,
-                            name.equals("organizer")));
-              };
-          context.getBeanFactory().registerSingleton("browserTestAccounts", seed);
-        });
+    application.addInitializers(context -> {
+      if (testBilling) {
+        context.getBeanFactory().registerSingleton("testPaymentProvider", new TestPaymentProvider(Provider.STRIPE));
+      }
+      ApplicationRunner seed =
+          ignored -> {
+            var fixtures = new TestAccounts(context.getBean(JdbcTemplate.class), UUID.randomUUID());
+            users.forEach((name, password) ->
+                fixtures.add(
+                    name.equals("helper") ? systemAdmin : UUID.randomUUID(),
+                    name,
+                    "Synthetic " + name,
+                    password,
+                    name.equals("organizer")));
+          };
+      context.getBeanFactory().registerSingleton("browserTestAccounts", seed);
+    });
     application.run(args);
   }
 }

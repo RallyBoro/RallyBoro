@@ -23,7 +23,8 @@ public class PassLedgerEntity {
 
   protected PassLedgerEntity() {}
 
-  public PassLedgerEntity(UUID organizationId,
+  public PassLedgerEntity(
+      UUID organizationId,
       UUID actorId,
       Instant createdAt,
       int days,

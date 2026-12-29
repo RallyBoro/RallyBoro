@@ -176,6 +176,12 @@ On first sign-in, choose a display name and explicitly create an account. To kee
 
 Before enabling a provider publicly, verify registration, canceled consent, returning sign-in, invitation return, connection to an existing account and disconnection with test identities. Verify personal and work/school Microsoft accounts separately. Keep local login available until existing users have a working alternative.
 
+## Java formatting and style
+
+Run `./mvnw spotless:apply` to format Java sources and tests using Google Java Format with a 120-column limit. Review the diff before committing. Use two spaces per block and at least four additional spaces for continuation lines.
+
+Run `./mvnw validate` for a quick check without Docker or Node. Maven runs Spotless and Checkstyle before compilation in local builds and CI. Neither check rewrites files. Fix remaining [Checkstyle violations](../config/checkstyle.xml) by hand, including wildcard imports, missing braces and long unbroken strings that the formatter cannot wrap.
+
 ## Frontend and browser verification
 
 `./mvnw clean verify` validates GraphQL operations, checks TypeScript, builds the frontend and runs the PostgreSQL integration tests. The first dependency download requires internet access.

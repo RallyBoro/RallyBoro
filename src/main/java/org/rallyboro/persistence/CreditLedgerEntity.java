@@ -22,13 +22,8 @@ public class CreditLedgerEntity {
 
   protected CreditLedgerEntity() {}
 
-  public CreditLedgerEntity(UUID organizationId,
-      UUID actorId,
-      Instant createdAt,
-      int delta,
-      UUID purchaseId,
-      UUID grantId,
-      UUID eventId) {
+  public CreditLedgerEntity(
+      UUID organizationId, UUID actorId, Instant createdAt, int delta, UUID purchaseId, UUID grantId, UUID eventId) {
     this.id = UUID.randomUUID();
     this.organizationId = organizationId;
     this.actorId = actorId;

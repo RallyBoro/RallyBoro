@@ -7,8 +7,7 @@ import org.springframework.data.jpa.repository.support.JpaEntityInformation;
 import org.springframework.data.jpa.repository.support.SimpleJpaRepository;
 import org.springframework.transaction.annotation.Transactional;
 
-public class LockedJpaRepository<T, ID> extends SimpleJpaRepository<T, ID>
-    implements LockedRepository<T, ID> {
+public class LockedJpaRepository<T, ID> extends SimpleJpaRepository<T, ID> implements LockedRepository<T, ID> {
   private final EntityManager entities;
   private final Class<T> type;
 
@@ -30,7 +29,9 @@ public class LockedJpaRepository<T, ID> extends SimpleJpaRepository<T, ID>
   public Optional<T> lockById(ID id) {
     T entity = entities.find(type, id, LockModeType.PESSIMISTIC_WRITE);
     // A prior non-locking lookup may have cached state before a competing transaction committed.
-    if (entity != null) entities.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+    if (entity != null) {
+      entities.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
+    }
     return Optional.ofNullable(entity);
   }
 }

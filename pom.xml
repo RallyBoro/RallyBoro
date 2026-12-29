@@ -75,6 +75,51 @@
         </resources>
         <plugins>
         <plugin>
+            <groupId>com.diffplug.spotless</groupId>
+            <artifactId>spotless-maven-plugin</artifactId>
+            <version>3.12.0</version>
+            <configuration>
+                <java>
+                    <googleJavaFormat>
+                        <version>2.0.0</version>
+                        <maxLineLength>120</maxLineLength>
+                    </googleJavaFormat>
+                </java>
+            </configuration>
+            <executions>
+                <execution>
+                    <id>check-java-format</id>
+                    <phase>validate</phase>
+                    <goals><goal>check</goal></goals>
+                </execution>
+            </executions>
+        </plugin>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-checkstyle-plugin</artifactId>
+            <version>3.6.0</version>
+            <dependencies>
+                <dependency>
+                    <groupId>com.puppycrawl.tools</groupId>
+                    <artifactId>checkstyle</artifactId>
+                    <version>14.5.0</version>
+                </dependency>
+            </dependencies>
+            <configuration>
+                <configLocation>config/checkstyle.xml</configLocation>
+                <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                <includeResources>false</includeResources>
+                <includeTestResources>false</includeTestResources>
+            </configuration>
+            <executions>
+                <execution>
+                    <id>check-java-style</id>
+                    <phase>validate</phase>
+                    <goals><goal>check</goal></goals>
+                </execution>
+            </executions>
+        </plugin>
+        <plugin>
             <groupId>com.github.eirslett</groupId><artifactId>frontend-maven-plugin</artifactId><version>2.0.2</version>
             <configuration><workingDirectory>frontend</workingDirectory><installDirectory>target/frontend-tools</installDirectory><skip>${frontend.skip}</skip></configuration>
             <executions>

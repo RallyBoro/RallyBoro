@@ -1,6 +1,7 @@
 package org.rallyboro;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.CookieManager;
 import java.net.URI;
@@ -18,16 +19,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
-import org.springframework.core.env.Environment;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access;
@@ -39,25 +30,32 @@ import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
+import org.rallyboro.staffing.Models.AnswerInput;
+import org.rallyboro.staffing.Models.EventInput;
+import org.rallyboro.staffing.Models.JobInput;
+import org.rallyboro.staffing.Models.Question;
+import org.rallyboro.staffing.Models.QuestionKind;
+import org.rallyboro.staffing.Models.ShiftInput;
+import org.rallyboro.staffing.StaffingService;
 import org.rallyboro.staffing.Supplies;
 import org.rallyboro.staffing.Supplies.SupplyInput;
 import org.rallyboro.staffing.Supplies.SupplySelection;
-import org.rallyboro.staffing.Models.AnswerInput;
-import org.rallyboro.staffing.Models.Question;
-import org.rallyboro.staffing.Models.QuestionKind;
-import org.rallyboro.staffing.Models.EventInput;
-import org.rallyboro.staffing.Models.JobInput;
-import org.rallyboro.staffing.Models.ShiftInput;
-import org.rallyboro.staffing.StaffingService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = {
-      "rallyboro.account-attempts-per-minute=1000",
-      "rallyboro.guest-starts-per-minute=1000"
-    })
+    properties = {"rallyboro.account-attempts-per-minute=1000", "rallyboro.guest-starts-per-minute=1000"})
 class GuestTest extends PostgresIntegrationTest {
   @TestConfiguration
   static class FastPasswords {
@@ -101,25 +99,10 @@ class GuestTest extends PostgresIntegrationTest {
     var created =
         staffing.saveEvent(
             owner,
-            new EventInput(
-                null,
-                org,
-                title,
-                "Private details",
-                "Community hall",
-                date,
-                "UTC",
-                "PRIVATE",
-                false,
-                null));
-    UUID job =
-        staffing
-            .saveJob(owner, new JobInput(null, created.id(), "Welcome team", "", "Training needed"))
-            .id();
-    staffing.saveShift(
-        owner, new ShiftInput(null, job, date + "T09:00:00Z", date + "T10:00:00Z", 1));
-    staffing.saveShift(
-        owner, new ShiftInput(null, job, date + "T09:30:00Z", date + "T10:30:00Z", 1));
+            new EventInput(null, org, title, "Private details", "Community hall", date, "UTC", "PRIVATE", false, null));
+    UUID job = staffing.saveJob(owner, new JobInput(null, created.id(), "Welcome team", "", "Training needed")).id();
+    staffing.saveShift(owner, new ShiftInput(null, job, date + "T09:00:00Z", date + "T10:00:00Z", 1));
+    staffing.saveShift(owner, new ShiftInput(null, job, date + "T09:30:00Z", date + "T10:30:00Z", 1));
     staffing.saveEvent(
         owner,
         new EventInput(
@@ -156,8 +139,7 @@ class GuestTest extends PostgresIntegrationTest {
     return new Browser(client, csrf(client));
   }
 
-  private JsonNode gql(Browser browser, String query, Map<String, Object> variables)
-      throws Exception {
+  private JsonNode gql(Browser browser, String query, Map<String, Object> variables) throws Exception {
     var response =
         browser
             .client()
@@ -167,8 +149,7 @@ class GuestTest extends PostgresIntegrationTest {
                     .header("X-CSRF-TOKEN", browser.csrf())
                     .POST(
                         HttpRequest.BodyPublishers.ofString(
-                            json.writeValueAsString(
-                                Map.of("query", query, "variables", variables))))
+                            json.writeValueAsString(Map.of("query", query, "variables", variables))))
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(200);
@@ -183,15 +164,11 @@ class GuestTest extends PostgresIntegrationTest {
 
   private UUID guestId(String key) {
     return db.queryForObject(
-        "SELECT user_id FROM guest_access WHERE token_hash=?",
-        UUID.class,
-        SecurityConfig.digest(key));
+        "SELECT user_id FROM guest_access WHERE token_hash=?", UUID.class, SecurityConfig.digest(key));
   }
 
   private List<UUID> shifts() {
-    return staffing.event(owner, event).jobs().getFirst().shifts().stream()
-        .map(s -> s.id())
-        .toList();
+    return staffing.event(owner, event).jobs().getFirst().shifts().stream().map(s -> s.id()).toList();
   }
 
   private boolean attempt(Runnable action) {
@@ -226,21 +203,28 @@ class GuestTest extends PostgresIntegrationTest {
     var request = supplies.save(owner, new SupplyInput(event, null, null, "Chairs", "", true, 2));
     var source = staffing.event(owner, event);
     var browser = browser();
-    String mutation = "mutation($key:String!, $dates:[SupplySelection!]!, $q:Int!)"
-        + "{commitSupply(returnKey:$key,dates:$dates,quantity:$q)}";
+    String mutation =
+        "mutation($key:String!, $dates:[SupplySelection!]!, $q:Int!)"
+            + "{commitSupply(returnKey:$key,dates:$dates,quantity:$q)}";
     var dates = List.of(Map.of("id", request, "eventDate", source.eventDate(), "revision", 0, "previous", 0));
-    assertThat(gql(browser, mutation, Map.of("key", key, "dates", dates, "q", 2))
-        .at("/data/commitSupply").asBoolean()).isTrue();
-    staffing.saveEvent(owner, new EventInput(event, org, source.title(), "", "",
-        source.eventDate(), "UTC", "HIDDEN", false, source.revision()));
-    var mine = gql(browser, "query($key:String!){mySupplies(returnKey:$key){id eventId title quantity}}",
-        Map.of("key", key)).at("/data/mySupplies/0");
+    assertThat(gql(browser, mutation, Map.of("key", key, "dates", dates, "q", 2)).at("/data/commitSupply").asBoolean())
+        .isTrue();
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            event, org, source.title(), "", "", source.eventDate(), "UTC", "HIDDEN", false, source.revision()));
+    var mine =
+        gql(browser, "query($key:String!){mySupplies(returnKey:$key){id eventId title quantity}}", Map.of("key", key))
+            .at("/data/mySupplies/0");
     assertThat(mine.get("title").isNull()).isTrue();
     assertThat(mine.get("eventId").isNull()).isTrue();
     assertThat(mine.get("quantity").asInt()).isEqualTo(2);
     var withdrawal = List.of(Map.of("id", request, "eventDate", source.eventDate(), "revision", 0, "previous", 2));
-    assertThat(gql(browser, mutation, Map.of("key", key, "dates", withdrawal, "q", 0))
-        .at("/data/commitSupply").asBoolean()).isTrue();
+    assertThat(
+            gql(browser, mutation, Map.of("key", key, "dates", withdrawal, "q", 0))
+                .at("/data/commitSupply")
+                .asBoolean())
+        .isTrue();
     assertThat(supplies.list(owner, event).getFirst().remaining()).isEqualTo(2);
   }
 
@@ -251,17 +235,33 @@ class GuestTest extends PostgresIntegrationTest {
     var id = supplies.save(owner, new SupplyInput(event, null, null, "Water", "", false, 3));
     var source = staffing.event(owner, event);
     var selection = List.of(new SupplySelection(id, 0, 0, source.eventDate()));
-    assertThat(race(() -> attempt(() -> supplies.commit(first, selection, 2)),
-        () -> attempt(() -> supplies.commit(second, selection, 2)))).containsExactlyInAnyOrder(true, false);
+    assertThat(
+            race(
+                () -> attempt(() -> supplies.commit(first, selection, 2)),
+                () -> attempt(() -> supplies.commit(second, selection, 2))))
+        .containsExactlyInAnyOrder(true, false);
     assertThat(supplies.list(owner, event).getFirst().remaining()).isEqualTo(1);
     assertThat(supplies.list(owner, event).getFirst().contributors()).hasSize(1);
     assertThat(supplies.list(first, event).getFirst().contributors()).isEmpty();
     assertThatThrownBy(() -> supplies.save(first, new SupplyInput(event, null, null, "Extra", "", false, 1)))
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> supplies.list(outsider(), event)).isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> staffing.saveEvent(owner, new EventInput(event, org, "Moved", "", "",
-        LocalDate.now().plusDays(20).toString(), "UTC", "PRIVATE", true, source.revision())))
-        .isInstanceOf(DomainException.class).hasMessageContaining("supply commitments");
+    assertThatThrownBy(() ->
+            staffing.saveEvent(
+                owner,
+                new EventInput(
+                    event,
+                    org,
+                    "Moved",
+                    "",
+                    "",
+                    LocalDate.now().plusDays(20).toString(),
+                    "UTC",
+                    "PRIVATE",
+                    true,
+                    source.revision())))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("supply commitments");
   }
 
   @Test
@@ -269,15 +269,20 @@ class GuestTest extends PostgresIntegrationTest {
     var source = staffing.event(owner, event);
     var chairs = supplies.save(owner, new SupplyInput(event, null, null, "Chairs", "", true, 4));
     var water = supplies.save(owner, new SupplyInput(event, null, null, "Water", "", false, 10));
-    var copy = staffing.addEventDates(owner, event, source.revision(),
-        List.of(LocalDate.now().plusDays(12).toString())).getFirst();
+    var copy =
+        staffing
+            .addEventDates(owner, event, source.revision(), List.of(LocalDate.now().plusDays(12).toString()))
+            .getFirst();
     var copied = supplies.list(owner, copy.id());
     var second = copied.getFirst().id();
-    var selection = List.of(new SupplySelection(chairs, 0, 0, source.eventDate()),
-        new SupplySelection(second, 0, 0, copy.eventDate()));
+    var selection =
+        List.of(
+            new SupplySelection(chairs, 0, 0, source.eventDate()), new SupplySelection(second, 0, 0, copy.eventDate()));
     assertThatThrownBy(() -> supplies.commit(owner, selection, 2)).isInstanceOf(DomainException.class);
-    staffing.saveEvent(owner, new EventInput(copy.id(), org, copy.title(), "", "", copy.eventDate(),
-        "UTC", "PRIVATE", true, copy.revision()));
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            copy.id(), org, copy.title(), "", "", copy.eventDate(), "UTC", "PRIVATE", true, copy.revision()));
     supplies.save(owner, new SupplyInput(copy.id(), second, 0, "Chairs", "", true, 2));
     var both = List.of(selection.getFirst(), new SupplySelection(second, 1, 0, copy.eventDate()));
     assertThatThrownBy(() -> supplies.commit(owner, both, 3)).isInstanceOf(DomainException.class);
@@ -288,9 +293,13 @@ class GuestTest extends PostgresIntegrationTest {
     supplies.commit(owner, List.of(new SupplySelection(second, 1, 2, copy.eventDate())), 0);
     assertThat(supplies.list(owner, copy.id()).getFirst().remaining()).isEqualTo(2);
     assertThat(supplies.list(owner, event).getFirst().mine()).isEqualTo(2);
-    assertThatThrownBy(() -> supplies.commit(owner, List.of(
-        new SupplySelection(water, 0, 0, source.eventDate()),
-        new SupplySelection(copied.getLast().id(), 0, 0, copy.eventDate())), 1))
+    assertThatThrownBy(() ->
+            supplies.commit(
+                owner,
+                List.of(
+                    new SupplySelection(water, 0, 0, source.eventDate()),
+                    new SupplySelection(copied.getLast().id(), 0, 0, copy.eventDate())),
+                1))
         .isInstanceOf(DomainException.class);
   }
 
@@ -299,12 +308,10 @@ class GuestTest extends PostgresIntegrationTest {
     var account = invitations.create(owner, event);
     var enabled = invitations.create(owner, event, true);
     var browser = browser();
-    String query =
-        "query($token:String!){guestInvitation(token:$token){title allowGuests organizationName}}";
+    String query = "query($token:String!){guestInvitation(token:$token){title allowGuests organizationName}}";
     var rejected = gql(browser, query, Map.of("token", account.token()));
     assertThat(rejected.at("/errors/0/extensions/code").asText()).isEqualTo("NOT_FOUND");
-    assertThat(rejected.toString())
-        .doesNotContain("Private guest event", "Guest test organization");
+    assertThat(rejected.toString()).doesNotContain("Private guest event", "Guest test organization");
     var result = gql(browser, query, Map.of("token", enabled.token()));
     assertThat(result.has("errors")).isFalse();
     assertThat(result.at("/data/guestInvitation/allowGuests").asBoolean()).isTrue();
@@ -326,38 +333,24 @@ class GuestTest extends PostgresIntegrationTest {
     var result =
         gql(
             browser,
-            "mutation($token:String!,$name:String!,$key:String!){beginGuestParticipation(token:$token,displayName:$name,returnKey:$key)}",
+            "mutation($token:String!,$name:String!,$key:String!){"
+                + "beginGuestParticipation(token:$token,displayName:$name,returnKey:$key)}",
             Map.of("token", invitation.token(), "name", "Guest person", "key", key));
     assertThat(result.has("errors")).isFalse();
     assertThat(result.at("/data/beginGuestParticipation").asBoolean()).isTrue();
     UUID id = guestId(key);
-    assertThat(
-            db.queryForObject(
-                "SELECT token_hash FROM guest_access WHERE user_id=?", String.class, id))
+    assertThat(db.queryForObject("SELECT token_hash FROM guest_access WHERE user_id=?", String.class, id))
         .isEqualTo(SecurityConfig.digest(key));
     for (String table :
-        List.of(
-            "local_credential",
-            "external_identity",
-            "membership",
-            "event_manager",
-            "agent_token")) {
-      assertThat(
-              db.queryForObject(
-                  "SELECT count(*) FROM " + table + " WHERE user_id=?", Integer.class, id))
-          .isZero();
+        List.of("local_credential", "external_identity", "membership", "event_manager", "agent_token")) {
+      assertThat(db.queryForObject("SELECT count(*) FROM " + table + " WHERE user_id=?", Integer.class, id)).isZero();
     }
     assertThat(gql(browser, "{viewer{id}}", Map.of()).at("/errors/0/extensions/code").asText())
         .isEqualTo("UNAUTHENTICATED");
-    var fake =
-        new UsernamePasswordAuthenticationToken(
-            new AccountUser(id, 0, "guest", "unused"), "", List.of());
+    var fake = new UsernamePasswordAuthenticationToken(new AccountUser(id, 0, "guest", "unused"), "", List.of());
     assertThatThrownBy(() -> access.actor(fake)).isInstanceOf(DomainException.class);
     assertThat(
-            gql(
-                    browser,
-                    "query($key:String!){guestPortal(returnKey:$key){event{canManage}}}",
-                    Map.of("key", key))
+            gql(browser, "query($key:String!){guestPortal(returnKey:$key){event{canManage}}}", Map.of("key", key))
                 .has("errors"))
         .isTrue();
     var bearer =
@@ -375,10 +368,9 @@ class GuestTest extends PostgresIntegrationTest {
   @Test
   void guestSignup_OptionalQuestions_OnlySameGuestCanReuseAnswers() {
     var job = staffing.event(owner, event).jobs().getFirst();
-    var question = new Question(null, "Preferred roles", QuestionKind.MULTIPLE_CHOICE,
-        List.of("Welcome", "Cleanup"));
-    var updated = staffing.saveJob(owner, new JobInput(job.id(), event, job.name(), "", "",
-        job.revision(), List.of(question)));
+    var question = new Question(null, "Preferred roles", QuestionKind.MULTIPLE_CHOICE, List.of("Welcome", "Cleanup"));
+    var updated =
+        staffing.saveJob(owner, new JobInput(job.id(), event, job.name(), "", "", job.revision(), List.of(question)));
     var answer = new AnswerInput(updated.questions().getFirst().id(), List.of("Welcome", "Cleanup"));
     var key = guest("Same name");
     var other = guest("Same name");
@@ -423,12 +415,8 @@ class GuestTest extends PostgresIntegrationTest {
     assertThat(guestId(one)).isNotEqualTo(guestId(two));
     var first = guests.signup(one, shifts().getFirst(), UUID.randomUUID());
     var second = guests.signup(two, shifts().getLast(), UUID.randomUUID());
-    assertThat(guests.portal(one, 25, 0).registrations())
-        .extracting(r -> r.id())
-        .containsExactly(first.id());
-    assertThat(guests.portal(two, 25, 0).registrations())
-        .extracting(r -> r.id())
-        .containsExactly(second.id());
+    assertThat(guests.portal(one, 25, 0).registrations()).extracting(r -> r.id()).containsExactly(first.id());
+    assertThat(guests.portal(two, 25, 0).registrations()).extracting(r -> r.id()).containsExactly(second.id());
     assertThat(guests.calendar(one, first.id())).contains("BEGIN:VEVENT").doesNotContain(one);
     assertThatThrownBy(() -> guests.calendar(one, second.id())).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.cancel(one, second.id()))
@@ -455,9 +443,7 @@ class GuestTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> guests.signup(key, shifts().getLast(), UUID.randomUUID()))
         .isInstanceOf(DomainException.class);
     assertThat(guests.begin(invitation.token(), "Changed name", key, "tests")).isTrue();
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM event_attendee WHERE user_id=?", Integer.class, guestId(key)))
+    assertThat(db.queryForObject("SELECT count(*) FROM event_attendee WHERE user_id=?", Integer.class, guestId(key)))
         .isZero();
     assertThat(guests.portal(key, 25, 0).displayName()).isEqualTo("Guest");
     assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
@@ -477,8 +463,7 @@ class GuestTest extends PostgresIntegrationTest {
   void guestInvitation_HiddenExpiredRevokedOrClosed_UsesCurrentStateWithoutReservingCapacity() {
     var hidden = invitations.create(owner, event, true);
     db.update("UPDATE event SET visibility='HIDDEN',signup_open=false WHERE id=?", event);
-    assertThatThrownBy(() -> invitations.guestPreview(hidden.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.guestPreview(hidden.token())).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.begin(hidden.token(), "Guest", Accounts.secret(), "tests"))
         .isInstanceOf(DomainException.class);
     db.update("UPDATE event SET visibility='PRIVATE' WHERE id=?", event);
@@ -489,15 +474,12 @@ class GuestTest extends PostgresIntegrationTest {
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("closed");
     var expired = invitations.create(owner, event, true);
-    db.update(
-        "UPDATE event_invitation SET expires_at=now()-interval '1 second' WHERE id=?",
-        expired.invitation().id());
+    db.update("UPDATE event_invitation SET expires_at=now()-interval '1 second' WHERE id=?", expired.invitation().id());
     assertThatThrownBy(() -> guests.begin(expired.token(), "Guest", Accounts.secret(), "tests"))
         .isInstanceOf(DomainException.class);
     var revoked = invitations.create(owner, event, true);
     invitations.revoke(owner, event, revoked.invitation().id());
-    assertThatThrownBy(() -> invitations.guestPreview(revoked.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.guestPreview(revoked.token())).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.begin(revoked.token(), "Guest", Accounts.secret(), "tests"))
         .isInstanceOf(DomainException.class);
   }
@@ -511,21 +493,16 @@ class GuestTest extends PostgresIntegrationTest {
     assertThat(guests.begin(invitation.token(), "Guest", key, "tests")).isTrue();
     assertThat(guestId(key)).isEqualTo(id);
     var next = invitations.create(owner, event, true);
-    assertThatThrownBy(() -> guests.begin(next.token(), "Guest", key, "tests"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.begin(next.token(), "Guest", key, "tests")).isInstanceOf(DomainException.class);
     assertThat(
             db.queryForObject(
-                "SELECT accepted_by FROM event_invitation WHERE id=?",
-                UUID.class,
-                next.invitation().id()))
+                "SELECT accepted_by FROM event_invitation WHERE id=?", UUID.class, next.invitation().id()))
         .isNull();
-    assertThatThrownBy(() -> invitations.guestPreview(invitation.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.guestPreview(invitation.token())).isInstanceOf(DomainException.class);
   }
 
   @Test
-  void beginGuestParticipation_ConcurrentGuests_OnlyOneIdentityConsumesInvitation()
-      throws Exception {
+  void beginGuestParticipation_ConcurrentGuests_OnlyOneIdentityConsumesInvitation() throws Exception {
     var invitation = invitations.create(owner, event, true);
     String one = Accounts.secret(), two = Accounts.secret();
     assertThat(
@@ -533,35 +510,25 @@ class GuestTest extends PostgresIntegrationTest {
                 () -> attempt(() -> guests.begin(invitation.token(), "First", one, "tests")),
                 () -> attempt(() -> guests.begin(invitation.token(), "Second", two, "tests"))))
         .containsExactlyInAnyOrder(true, false);
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
+    assertThat(db.queryForObject("SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
         .isEqualTo(1);
   }
 
   @Test
-  void beginGuestParticipation_ConcurrentAccountAcceptance_OnlyOneModeConsumesInvitation()
-      throws Exception {
+  void beginGuestParticipation_ConcurrentAccountAcceptance_OnlyOneModeConsumesInvitation() throws Exception {
     var invitation = invitations.create(owner, event, true);
     String key = Accounts.secret();
     UUID account =
         accounts
             .register(
-                "user_" + UUID.randomUUID().toString().replace("-", ""),
-                "Account volunteer",
-                PASSWORD,
-                "test-accounts")
+                "user_" + UUID.randomUUID().toString().replace("-", ""), "Account volunteer", PASSWORD, "test-accounts")
             .id();
     var result =
         race(
             () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests")),
-            () ->
-                attempt(() ->
-                    invitations.accept(new Actor(account, null, false, true), invitation.token())));
+            () -> attempt(() -> invitations.accept(new Actor(account, null, false, true), invitation.token())));
     assertThat(result).containsExactlyInAnyOrder(true, false);
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
+    assertThat(db.queryForObject("SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
         .isEqualTo(result.getFirst() ? 1 : 0);
   }
 
@@ -569,11 +536,7 @@ class GuestTest extends PostgresIntegrationTest {
   void guestInvitation_IssuerAuthorityRemoved_CannotBeRevivedByRegrant() {
     UUID manager =
         accounts
-            .register(
-                "manager_" + UUID.randomUUID().toString().replace("-", ""),
-                "Manager",
-                PASSWORD,
-                "test-accounts")
+            .register("manager_" + UUID.randomUUID().toString().replace("-", ""), "Manager", PASSWORD, "test-accounts")
             .id();
     var actor = new Actor(manager, null, false, true);
     organizations.accept(actor, organizations.invite(owner, org, false, true, null).token());
@@ -591,10 +554,8 @@ class GuestTest extends PostgresIntegrationTest {
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.begin(invitation.token(), " ", Accounts.secret(), "tests"))
         .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> guests.portal(Accounts.secret(), 0, 0))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> guests.portal(Accounts.secret(), 25, 10001))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.portal(Accounts.secret(), 0, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.portal(Accounts.secret(), 25, 10001)).isInstanceOf(DomainException.class);
     var limited = new Guests(data, invitations, staffing, Optional.empty(), false, 1);
     assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))
         .isInstanceOf(DomainException.class);
@@ -609,9 +570,7 @@ class GuestTest extends PostgresIntegrationTest {
                 HttpRequest.newBuilder(URI.create(url("/auth/login")))
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .header("X-CSRF-TOKEN", browser.csrf())
-                    .POST(
-                        HttpRequest.BodyPublishers.ofString(
-                            "username=" + username + "&password=" + PASSWORD))
+                    .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=" + PASSWORD))
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(login.statusCode()).isEqualTo(204);
@@ -619,14 +578,14 @@ class GuestTest extends PostgresIntegrationTest {
     var result =
         gql(
             browser,
-            "mutation($token:String!,$key:String!){beginGuestParticipation(token:$token,displayName:\"Guest\",returnKey:$key)}",
+            "mutation($token:String!,$key:String!){"
+                + "beginGuestParticipation(token:$token,displayName:\"Guest\",returnKey:$key)}",
             Map.of("token", invitation.token(), "key", Accounts.secret()));
     assertThat(result.at("/errors/0/extensions/code").asText()).isEqualTo("FORBIDDEN");
   }
 
   @Test
-  void guestAccess_OrganizationAgentCredentials_CannotWidenScopeOrBypassReadOnlyMode()
-      throws Exception {
+  void guestAccess_OrganizationAgentCredentials_CannotWidenScopeOrBypassReadOnlyMode() throws Exception {
     String key = guest("Guest");
     var browser = browser();
     String token = tokens.create(owner, org, "Read-only test agent", false).token();
@@ -647,20 +606,17 @@ class GuestTest extends PostgresIntegrationTest {
                       .header("Authorization", "Bearer " + token)
                       .POST(
                           HttpRequest.BodyPublishers.ofString(
-                              json.writeValueAsString(
-                                  Map.of("query", query, "variables", Map.of("key", key)))))
+                              json.writeValueAsString(Map.of("query", query, "variables", Map.of("key", key)))))
                       .build(),
                   HttpResponse.BodyHandlers.ofString());
       assertThat(response.statusCode()).isEqualTo(200);
-      assertThat(json.readTree(response.body()).at("/errors/0/extensions/code").asText())
-          .isEqualTo("FORBIDDEN");
+      assertThat(json.readTree(response.body()).at("/errors/0/extensions/code").asText()).isEqualTo("FORBIDDEN");
     }
     assertThat(guests.portal(key, 25, 0).registrations()).isEmpty();
   }
 
   @Test
-  void beginGuestParticipation_ConcurrentSameKeyRetry_DoesNotCreateDuplicateIdentity()
-      throws Exception {
+  void beginGuestParticipation_ConcurrentSameKeyRetry_DoesNotCreateDuplicateIdentity() throws Exception {
     var invitation = invitations.create(owner, event, true);
     String key = Accounts.secret();
     assertThat(
@@ -668,16 +624,13 @@ class GuestTest extends PostgresIntegrationTest {
                 () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests")),
                 () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests"))))
         .containsExactly(true, true);
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
+    assertThat(db.queryForObject("SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
         .isEqualTo(1);
   }
 
   private Actor outsider() {
     var name = "user_" + UUID.randomUUID().toString().replace("-", "");
-    return new Actor(
-        accounts.register(name, "Visitor", PASSWORD, "test-accounts").id(), null, false, true);
+    return new Actor(accounts.register(name, "Visitor", PASSWORD, "test-accounts").id(), null, false, true);
   }
 
   @Test
@@ -687,8 +640,7 @@ class GuestTest extends PostgresIntegrationTest {
     var link = invitations.share(owner, event, false, null, null);
     assertThat(link.invitation().expiresAt()).isNull();
     assertThat(invitations.list(owner, event, 25, 0)).isEmpty();
-    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.guestPreview(link.token())).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.begin(link.token(), "Visitor", Accounts.secret(), "tests"))
         .isInstanceOf(DomainException.class);
     invitations.accept(first, link.token());
@@ -697,16 +649,14 @@ class GuestTest extends PostgresIntegrationTest {
     assertThat(invitations.attendees(owner, event, 25, 0)).hasSize(2);
     assertThat(access.member(first, org)).isFalse();
     invitations.remove(owner, event, first.id());
-    assertThatThrownBy(() -> invitations.accept(first, link.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.accept(first, link.token())).isInstanceOf(DomainException.class);
     invitations.revoke(owner, event, link.invitation().id());
     assertThat(invitations.shareLink(owner, event)).isNull();
     assertThat(staffing.event(second, event).canParticipate()).isTrue();
   }
 
   @Test
-  void begin_ConcurrentSharedGuests_RetriesOnceAndPreservesBookingsAfterRevocation()
-      throws Exception {
+  void begin_ConcurrentSharedGuests_RetriesOnceAndPreservesBookingsAfterRevocation() throws Exception {
     var link = invitations.share(owner, event, true, 7, null);
     var a = Accounts.secret();
     var b = Accounts.secret();
@@ -719,8 +669,7 @@ class GuestTest extends PostgresIntegrationTest {
     assertThat(invitations.attendees(owner, event, 25, 0)).hasSize(2);
     var booked = guests.signup(a, shifts().getFirst(), UUID.randomUUID());
     invitations.revoke(owner, event, link.invitation().id());
-    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.guestPreview(link.token())).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.begin(link.token(), "New", Accounts.secret(), "tests"))
         .isInstanceOf(DomainException.class);
     assertThat(guests.portal(b, 25, 0).event().canParticipate()).isTrue();
@@ -728,8 +677,7 @@ class GuestTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void share_CompetingReplacements_OnlyOneWinsAndIndividualInvitationRemainsValid()
-      throws Exception {
+  void share_CompetingReplacements_OnlyOneWinsAndIndividualInvitationRemainsValid() throws Exception {
     var individual = invitations.create(owner, event, true);
     var link = invitations.share(owner, event, true, null, null);
     var id = link.invitation().id();
@@ -739,31 +687,22 @@ class GuestTest extends PostgresIntegrationTest {
                 () -> attempt(() -> invitations.share(owner, event, true, 30, id))))
         .containsExactlyInAnyOrder(true, false);
     assertThat(invitations.shareLink(owner, event).id()).isNotEqualTo(id);
-    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.guestPreview(link.token())).isInstanceOf(DomainException.class);
     assertThat(invitations.guestPreview(individual.token()).reusable()).isFalse();
-    assertThatThrownBy(() -> invitations.share(owner, event, true, null, null))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.share(owner, event, true, null, null)).isInstanceOf(DomainException.class);
   }
 
   @Test
   void share_InvalidLifetimeUnauthorizedOrExpired_DeniesAccess() {
     var visitor = outsider();
-    assertThatThrownBy(() -> invitations.share(visitor, event, true, 7, null))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> invitations.share(owner, event, true, 0, null))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.share(visitor, event, true, 7, null)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.share(owner, event, true, 0, null)).isInstanceOf(DomainException.class);
     var link = invitations.share(owner, event, true, 1, null);
-    assertThatThrownBy(() -> invitations.shareLink(visitor, event))
-        .isInstanceOf(DomainException.class);
-    db.update(
-        "UPDATE event_invitation SET expires_at=now()-interval '1 day' WHERE id=?",
-        link.invitation().id());
+    assertThatThrownBy(() -> invitations.shareLink(visitor, event)).isInstanceOf(DomainException.class);
+    db.update("UPDATE event_invitation SET expires_at=now()-interval '1 day' WHERE id=?", link.invitation().id());
     assertThat(invitations.shareLink(owner, event).status()).isEqualTo("EXPIRED");
-    assertThatThrownBy(() -> invitations.guestPreview(link.token()))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> invitations.accept(visitor, link.token()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.guestPreview(link.token())).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> invitations.accept(visitor, link.token())).isInstanceOf(DomainException.class);
   }
 
   @Test
@@ -773,8 +712,7 @@ class GuestTest extends PostgresIntegrationTest {
     var second = guests.portal(two, 25, 0);
     assertThat(first.reference()).isNotEqualTo(second.reference());
     var booked = guests.signup(one, shifts().getFirst(), UUID.randomUUID());
-    assertThat(staffing.coverage(owner, event, 25, 0).getFirst().reference())
-        .isEqualTo(first.reference());
+    assertThat(staffing.coverage(owner, event, 25, 0).getFirst().reference()).isEqualTo(first.reference());
     invitations.remove(owner, event, guestId(one));
     invitations.remove(owner, event, guestId(two));
     for (String visibility : List.of("PUBLIC", "PRIVATE", "HIDDEN")) {
@@ -784,78 +722,86 @@ class GuestTest extends PostgresIntegrationTest {
     }
     guests.cancel(one, booked.id());
     db.update("UPDATE job SET name='Changed' WHERE event_id=?", event);
-    assertThat(guests.portal(one, 25, 0).registrations().getFirst().booked().jobName())
-        .isEqualTo("Welcome team");
+    assertThat(guests.portal(one, 25, 0).registrations().getFirst().booked().jobName()).isEqualTo("Welcome team");
   }
 
   @Test
   void guestPortal_SeriesGrant_OpensVisibleDatesAndPreservesCancellation() {
     var original = staffing.event(owner, event);
     String key = guest("Series guest");
-    var copy = staffing.addEventDates(owner, event, original.revision(),
-        List.of(LocalDate.now().plusDays(14).toString())).getFirst();
+    var copy =
+        staffing
+            .addEventDates(owner, event, original.revision(), List.of(LocalDate.now().plusDays(14).toString()))
+            .getFirst();
     assertThat(guests.portal(key, 10, 0).dates()).hasSize(1);
-    assertThatThrownBy(() -> guests.portal(key, copy.id(), 10, 0))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.portal(key, copy.id(), 10, 0)).isInstanceOf(DomainException.class);
     assertThat(copy.title()).endsWith(copy.eventDate());
-    staffing.saveEvent(owner, new EventInput(copy.id(), org, copy.title(), "", "", copy.eventDate(),
-        "UTC", "PRIVATE", true, copy.revision()));
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            copy.id(), org, copy.title(), "", "", copy.eventDate(), "UTC", "PRIVATE", true, copy.revision()));
     var portal = guests.portal(key, copy.id(), 10, 0);
     assertThat(portal.dates()).hasSize(2);
     assertThat(guests.portal(guest("New guest"), 10, 0).dates()).hasSize(2);
     UUID shift = portal.event().jobs().getFirst().shifts().getFirst().id();
     var booked = guests.signup(key, shift, UUID.randomUUID());
     assertThat(guests.calendar(key, null)).contains(booked.id().toString());
-    assertThat(guests.eventCalendar(key, copy.id())).contains(shift.toString())
-        .doesNotContain("Series guest", key);
+    assertThat(guests.eventCalendar(key, copy.id())).contains(shift.toString()).doesNotContain("Series guest", key);
     invitations.remove(owner, copy.id(), guestId(key));
     assertThat(guests.portal(key, copy.id(), 10, 0).event().canParticipate()).isFalse();
     assertThatThrownBy(() -> guests.eventCalendar(key, copy.id())).isInstanceOf(DomainException.class);
     assertThat(guests.cancel(key, booked.id()).status()).isEqualTo("CANCELLED");
-    assertThatThrownBy(() -> guests.signup(key, shift, UUID.randomUUID()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.signup(key, shift, UUID.randomUUID())).isInstanceOf(DomainException.class);
   }
 
   @Test
   void saveEvent_PastLocalDate_RejectsCreationCopyAndSignup() {
     String past = LocalDate.now().minusDays(2).toString();
-    assertThatThrownBy(() -> staffing.saveEvent(owner,
-        new EventInput(null, org, "Past", "", "", past, "UTC", "PRIVATE", false, null)))
+    assertThatThrownBy(() ->
+            staffing.saveEvent(owner, new EventInput(null, org, "Past", "", "", past, "UTC", "PRIVATE", false, null)))
         .isInstanceOf(DomainException.class);
     var original = staffing.event(owner, event);
     assertThatThrownBy(() -> staffing.addEventDates(owner, event, original.revision(), List.of(past)))
         .isInstanceOf(DomainException.class);
-    db.update("update event set starts_at = cast(? as date), ends_at = cast(? as date) + 1 where id = ?", past, past, event);
-    assertThatThrownBy(() -> staffing.signup(owner, shifts().getFirst(), owner.id(),
-        UUID.randomUUID(), false)).isInstanceOf(DomainException.class).hasMessageContaining("passed");
+    db.update(
+        "update event set starts_at = cast(? as date), ends_at = cast(? as date) + 1 where id = ?", past, past, event);
+    assertThatThrownBy(() -> staffing.signup(owner, shifts().getFirst(), owner.id(), UUID.randomUUID(), false))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("passed");
   }
 
   @Test
   void eventManager_OrganizationOwner_RejectsBothGrantAndRemoval() {
-    for (boolean enabled : List.of(true, false))
+    for (boolean enabled : List.of(true, false)) {
       assertThatThrownBy(() -> organizations.eventManager(owner, event, owner.id(), enabled))
-          .isInstanceOf(DomainException.class).hasMessageContaining("every event");
+          .isInstanceOf(DomainException.class)
+          .hasMessageContaining("every event");
+    }
   }
 
   @Test
   void beginGuestParticipation_SingleEventIssuer_DoesNotGrantOtherDates() {
-    var user = accounts.register("manager_" + UUID.randomUUID().toString().substring(0, 12),
-        "Event manager", PASSWORD, "test-accounts");
+    var user =
+        accounts.register(
+            "manager_" + UUID.randomUUID().toString().substring(0, 12), "Event manager", PASSWORD, "test-accounts");
     var manager = new Actor(user.id(), null, false, true);
     organizations.accept(manager, organizations.invite(owner, org, false, false, event).token());
     var original = staffing.event(owner, event);
-    var copy = staffing.addEventDates(owner, event, original.revision(),
-        List.of(LocalDate.now().plusDays(13).toString())).getFirst();
-    staffing.saveEvent(owner, new EventInput(copy.id(), org, copy.title(), "", "", copy.eventDate(),
-        "UTC", "PRIVATE", true, copy.revision()));
+    var copy =
+        staffing
+            .addEventDates(owner, event, original.revision(), List.of(LocalDate.now().plusDays(13).toString()))
+            .getFirst();
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            copy.id(), org, copy.title(), "", "", copy.eventDate(), "UTC", "PRIVATE", true, copy.revision()));
     String key = Accounts.secret();
     guests.begin(invitations.create(manager, event, true).token(), "Visitor", key, "tests");
     assertThat(guests.portal(key, 10, 0).dates()).hasSize(1);
     assertThatThrownBy(() -> guests.portal(key, copy.id(), 10, 0)).isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> guests.signup(key, copy.jobs().getFirst().shifts().getFirst().id(),
-        UUID.randomUUID())).isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> organizations.overview(manager, org, 25, 0))
+    assertThatThrownBy(() -> guests.signup(key, copy.jobs().getFirst().shifts().getFirst().id(), UUID.randomUUID()))
         .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> organizations.overview(manager, org, 25, 0)).isInstanceOf(DomainException.class);
     var overview = organizations.overview(owner, org, 25, 0);
     assertThat(overview.allEvents()).containsExactly("Synthetic owner");
     assertThat(overview.items().getFirst().managers()).containsExactly("Event manager");

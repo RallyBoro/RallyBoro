@@ -47,13 +47,12 @@ public class CalendarController {
   public ResponseEntity<byte[]> feed(@PathVariable String token) {
     return calendars
         .feed(token)
-        .map(
-            body ->
-                ResponseEntity.ok()
-                    .cacheControl(CacheControl.noStore())
-                    .header("X-Robots-Tag", "noindex, nofollow")
-                    .header("Content-Type", "text/calendar; charset=UTF-8")
-                    .body(body.getBytes(StandardCharsets.UTF_8)))
+        .map(body ->
+            ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("X-Robots-Tag", "noindex, nofollow")
+                .header("Content-Type", "text/calendar; charset=UTF-8")
+                .body(body.getBytes(StandardCharsets.UTF_8)))
         .orElseGet(() -> ResponseEntity.notFound().cacheControl(CacheControl.noStore()).build());
   }
 }

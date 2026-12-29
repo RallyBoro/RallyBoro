@@ -1,6 +1,8 @@
 package org.rallyboro;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import jakarta.persistence.EntityManagerFactory;
 import java.net.CookieManager;
@@ -28,21 +30,21 @@ import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SystemAdministration;
 import org.rallyboro.security.SystemAdministrators;
 import org.rallyboro.staffing.DomainException;
+import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.PublicSearchInput;
-import org.rallyboro.staffing.Models.ShiftInput;
-import org.rallyboro.staffing.Models.ShiftRevision;
-import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.Question;
 import org.rallyboro.staffing.Models.QuestionKind;
+import org.rallyboro.staffing.Models.ShiftInput;
+import org.rallyboro.staffing.Models.ShiftRevision;
+import org.rallyboro.staffing.PublicDiscovery;
+import org.rallyboro.staffing.StaffingService;
 import org.rallyboro.staffing.Supplies;
 import org.rallyboro.staffing.Supplies.SupplyInput;
 import org.rallyboro.staffing.Supplies.SupplySelection;
 import org.rallyboro.staffing.Templates;
 import org.rallyboro.staffing.Templates.TemplateInput;
-import org.rallyboro.staffing.PublicDiscovery;
-import org.rallyboro.staffing.StaffingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
@@ -55,7 +57,8 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "rallyboro.public-discovery=true", "rallyboro.templates-enabled=true",
+      "rallyboro.public-discovery=true",
+      "rallyboro.templates-enabled=true",
       "rallyboro.system-administrators=42df8198-ab97-4552-9ee3-a77f07da41ab"
     })
 class StaffingTest extends PostgresIntegrationTest {
@@ -97,9 +100,7 @@ class StaffingTest extends PostgresIntegrationTest {
     db.update("DELETE FROM event");
     db.update("DELETE FROM event_series");
     db.update("DELETE FROM agent_token");
-    db.update(
-        "INSERT INTO organization(id,name) VALUES (?,'Second organization') ON CONFLICT DO NOTHING",
-        ORG2);
+    db.update("INSERT INTO organization(id,name) VALUES (?,'Second organization') ON CONFLICT DO NOTHING", ORG2);
   }
 
   private String url(String path) {
@@ -124,9 +125,7 @@ class StaffingTest extends PostgresIntegrationTest {
             HttpRequest.newBuilder(URI.create(url("/auth/login")))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("X-CSRF-TOKEN", token)
-                .POST(
-                    HttpRequest.BodyPublishers.ofString(
-                        "username=" + username + "&password=" + PASSWORD))
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=" + PASSWORD))
                 .build(),
             HttpResponse.BodyHandlers.ofString());
     assertThat(result.statusCode()).isEqualTo(204);
@@ -142,8 +141,7 @@ class StaffingTest extends PostgresIntegrationTest {
     return new Browser(client, next);
   }
 
-  private JsonNode gql(Browser browser, String query, Map<String, Object> variables)
-      throws Exception {
+  private JsonNode gql(Browser browser, String query, Map<String, Object> variables) throws Exception {
     var response =
         browser
             .client()
@@ -153,8 +151,7 @@ class StaffingTest extends PostgresIntegrationTest {
                     .header("X-CSRF-TOKEN", browser.csrf())
                     .POST(
                         HttpRequest.BodyPublishers.ofString(
-                            json.writeValueAsString(
-                                Map.of("query", query, "variables", variables))))
+                            json.writeValueAsString(Map.of("query", query, "variables", variables))))
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(200);
@@ -215,9 +212,7 @@ class StaffingTest extends PostgresIntegrationTest {
 
   private UUID eventForShift(UUID shift) {
     return db.queryForObject(
-        "SELECT j.event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
-        UUID.class,
-        shift);
+        "SELECT j.event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?", UUID.class, shift);
   }
 
   private String guidance(UUID event) {
@@ -233,7 +228,8 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(admins.allows(actor(VOL))).isFalse();
     for (String invalid : List.of("admin", "1-2-3-4-5", OWNER + ",", "," + OTHER)) {
       assertThatThrownBy(() -> new SystemAdministrators(invalid))
-          .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("RALLYBORO_SYSTEM_ADMINISTRATORS");
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("RALLYBORO_SYSTEM_ADMINISTRATORS");
     }
   }
 
@@ -248,40 +244,58 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(results.at("/data/systemOrganizations/0/id").asText()).isEqualTo(ORG2.toString());
     assertThat(administration.search(actor(OTHER), ORG2.toString(), 0)).hasSize(1);
     assertThat(administration.search(actor(OTHER), "%", 0)).isEmpty();
-    var review = gql(admin, """
-        mutation($id:ID!){reviewSystemOrganization(organizationId:$id){
-          organization{id name} activity{actorId action createdAt}
-        }}
-        """, Map.of("id", ORG2));
+    var review =
+        gql(
+            admin,
+            """
+            mutation($id:ID!){reviewSystemOrganization(organizationId:$id){
+              organization{id name} activity{actorId action createdAt}
+            }}
+            """,
+            Map.of("id", ORG2));
     var action = review.at("/data/reviewSystemOrganization/activity/0");
     assertThat(action.path("actorId").asText()).isEqualTo(OTHER.toString());
     assertThat(action.path("action").asText()).isEqualTo("ORGANIZATION_REVIEWED");
     assertThat(administration.review(actor(OTHER), ORG).activity()).hasSize(1);
     assertThat(administration.review(actor(OTHER), ORG2).activity()).hasSize(2);
     assertThat(service.viewer(actor(OTHER)).memberships()).hasSize(1);
-    var hidden = service.saveEvent(actor(OWNER), new EventInput(null, ORG, "Private draft", "", "",
-        LocalDate.now().plusDays(5).toString(), "UTC", "HIDDEN", false, null));
+    var hidden =
+        service.saveEvent(
+            actor(OWNER),
+            new EventInput(
+                null,
+                ORG,
+                "Private draft",
+                "",
+                "",
+                LocalDate.now().plusDays(5).toString(),
+                "UTC",
+                "HIDDEN",
+                false,
+                null));
     assertThatThrownBy(() -> service.event(actor(OTHER), hidden.id())).isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> service.coverage(actor(OTHER), hidden.id(), 10, 0))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> service.coverage(actor(OTHER), hidden.id(), 10, 0)).isInstanceOf(DomainException.class);
   }
 
   @Test
   void review_OwnerGuestOrApiKey_DeniesAccessWithoutWritingAudit() throws Exception {
     var owner = login("organizer");
-    assertThat(gql(owner, "{viewer{systemAdministrator}}", Map.of())
-        .at("/data/viewer/systemAdministrator").asText()).isEqualTo("false");
-    for (String query : List.of("{systemOrganizations(query:\"Second\"){id}}",
-        "mutation{reviewSystemOrganization(organizationId:\"" + ORG + "\"){activity{id}}}")) {
-      assertThat(gql(owner, query, Map.of()).at("/errors/0/extensions/code").asText())
-          .isEqualTo("FORBIDDEN");
+    assertThat(gql(owner, "{viewer{systemAdministrator}}", Map.of()).at("/data/viewer/systemAdministrator").asText())
+        .isEqualTo("false");
+    for (String query :
+        List.of(
+            "{systemOrganizations(query:\"Second\"){id}}",
+            "mutation{reviewSystemOrganization(organizationId:\"" + ORG + "\"){activity{id}}}")) {
+      assertThat(gql(owner, query, Map.of()).at("/errors/0/extensions/code").asText()).isEqualTo("FORBIDDEN");
     }
-    for (var denied : List.of(actor(VOL), new Actor(OTHER, null, true, true),
-        new Actor(OTHER, ORG, true, true), new Actor(OTHER, ORG, false, true))) {
-      assertThatThrownBy(() -> administration.search(denied, "Second", 0))
-          .isInstanceOf(DomainException.class);
-      assertThatThrownBy(() -> administration.review(denied, ORG2))
-          .isInstanceOf(DomainException.class);
+    for (var denied :
+        List.of(
+            actor(VOL),
+            new Actor(OTHER, null, true, true),
+            new Actor(OTHER, ORG, true, true),
+            new Actor(OTHER, ORG, false, true))) {
+      assertThatThrownBy(() -> administration.search(denied, "Second", 0)).isInstanceOf(DomainException.class);
+      assertThatThrownBy(() -> administration.review(denied, ORG2)).isInstanceOf(DomainException.class);
     }
     assertThatThrownBy(() -> administration.review(actor(OTHER), UUID.randomUUID()))
         .isInstanceOf(DomainException.class);
@@ -297,14 +311,14 @@ class StaffingTest extends PostgresIntegrationTest {
     var item = supplies.save(owner, new SupplyInput(event.id(), null, null, "Table", "", true, 4));
     supplies.commit(actor(VOL), List.of(new SupplySelection(item, 0, 0, event.eventDate())), 2);
     service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
-    service.addEventDates(owner, event.id(), event.revision(),
-        List.of(date.plusDays(2).toString(), date.plusDays(9).toString()));
-    var template = templates.save(owner, new TemplateInput(ORG, null, null, "Festival", "",
-        event.id(), true));
+    service.addEventDates(
+        owner, event.id(), event.revision(), List.of(date.plusDays(2).toString(), date.plusDays(9).toString()));
+    var template = templates.save(owner, new TemplateInput(ORG, null, null, "Festival", "", event.id(), true));
     assertThat(template.dates()).extracting(Templates.Occurrence::offset).containsExactly(0, 2, 9);
     assertThatThrownBy(() -> templates.list(actor(VOL), ORG)).isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> templates.apply(owner, ORG, template.id(), template.revision(),
-        "2034-02-01", List.of(0, 5))).isInstanceOf(DomainException.class);
+    assertThatThrownBy(
+            () -> templates.apply(owner, ORG, template.id(), template.revision(), "2034-02-01", List.of(0, 5)))
+        .isInstanceOf(DomainException.class);
     var ids = templates.apply(owner, ORG, template.id(), template.revision(), "2034-02-01", List.of(2, 9));
     assertThat(ids).hasSize(2);
     var copy = service.event(owner, ids.getFirst());
@@ -320,8 +334,8 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(request.id()).isNotEqualTo(item);
     assertThat(request.remaining()).isEqualTo(4);
     assertThat(request.contributors()).isEmpty();
-    var edited = templates.save(owner, new TemplateInput(ORG, template.id(), template.revision(),
-        "New", "", event.id(), false));
+    var edited =
+        templates.save(owner, new TemplateInput(ORG, template.id(), template.revision(), "New", "", event.id(), false));
     assertThat(edited.dates()).hasSize(1);
     assertThatThrownBy(() -> templates.delete(owner, ORG, template.id(), template.revision()))
         .isInstanceOf(DomainException.class);
@@ -332,16 +346,17 @@ class StaffingTest extends PostgresIntegrationTest {
   @Test
   void applyTemplate_ClockChangeOnSecondDate_RollsBackEntireSeries() {
     var owner = actor(OWNER);
-    var event = service.saveEvent(owner, new EventInput(null, ORG, "Early setup", "", "",
-        "2031-02-10", "America/Chicago", "HIDDEN", false, null));
+    var event =
+        service.saveEvent(
+            owner,
+            new EventInput(null, ORG, "Early setup", "", "", "2031-02-10", "America/Chicago", "HIDDEN", false, null));
     var job = service.saveJob(owner, new JobInput(null, event.id(), "Setup", "", ""));
-    service.saveShift(owner, new ShiftInput(null, job.id(), "2031-02-10T08:15:00Z",
-        "2031-02-10T09:15:00Z", 1));
+    service.saveShift(owner, new ShiftInput(null, job.id(), "2031-02-10T08:15:00Z", "2031-02-10T09:15:00Z", 1));
     service.addEventDates(owner, event.id(), event.revision(), List.of("2031-02-11"));
     var t = templates.save(owner, new TemplateInput(ORG, null, null, "Setup", "", event.id(), true));
     long before = events.count();
-    assertThatThrownBy(() -> templates.apply(owner, ORG, t.id(), t.revision(),
-        "2031-03-08", List.of(0, 1))).hasMessageContaining("clock change");
+    assertThatThrownBy(() -> templates.apply(owner, ORG, t.id(), t.revision(), "2031-03-08", List.of(0, 1)))
+        .hasMessageContaining("clock change");
     assertThat(events.count()).isEqualTo(before);
   }
 
@@ -351,24 +366,49 @@ class StaffingTest extends PostgresIntegrationTest {
     var shift = fixture(2, 9);
     var event = service.event(owner, eventForShift(shift));
     var job = event.jobs().getFirst();
-    var saved = service.saveJob(owner, new JobInput(job.id(), event.id(), job.name(), "", "",
-        job.revision(), List.of(new Question(null, "Can you drive?", QuestionKind.YES_NO, List.of()))));
+    var saved =
+        service.saveJob(
+            owner,
+            new JobInput(
+                job.id(),
+                event.id(),
+                job.name(),
+                "",
+                "",
+                job.revision(),
+                List.of(new Question(null, "Can you drive?", QuestionKind.YES_NO, List.of()))));
     var id = saved.questions().getFirst().id();
-    var registration = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false,
-        List.of(new AnswerInput(id, List.of("Yes"))));
-    var next = service.addEventDates(owner, event.id(), event.revision(),
-        List.of(LocalDate.parse(event.eventDate()).plusDays(7).toString())).getFirst();
-    service.saveEvent(owner, new EventInput(next.id(), ORG, next.title(), "", "", next.eventDate(),
-        next.timezone(), "PRIVATE", true, next.revision()));
+    var registration =
+        service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false, List.of(new AnswerInput(id, List.of("Yes"))));
+    var next =
+        service
+            .addEventDates(
+                owner, event.id(), event.revision(), List.of(LocalDate.parse(event.eventDate()).plusDays(7).toString()))
+            .getFirst();
+    service.saveEvent(
+        owner,
+        new EventInput(
+            next.id(), ORG, next.title(), "", "", next.eventDate(), next.timezone(), "PRIVATE", true, next.revision()));
     var copied = next.jobs().getFirst();
     var nextShift = copied.shifts().getFirst().id();
     assertThat(service.previousAnswers(actor(VOL), nextShift)).isEqualTo(registration.answers());
-    var edited = service.saveJob(owner, new JobInput(copied.id(), next.id(), copied.name(), "", "",
-        copied.revision(), List.of(new Question(id, "Can you cook?", QuestionKind.YES_NO, List.of()))));
+    var edited =
+        service.saveJob(
+            owner,
+            new JobInput(
+                copied.id(),
+                next.id(),
+                copied.name(),
+                "",
+                "",
+                copied.revision(),
+                List.of(new Question(id, "Can you cook?", QuestionKind.YES_NO, List.of()))));
     assertThat(edited.questions().getFirst().id()).isNotEqualTo(id);
     assertThat(service.previousAnswers(actor(VOL), nextShift)).isEmpty();
-    assertThatThrownBy(() -> service.signup(actor(VOL), nextShift, VOL, UUID.randomUUID(), false,
-        List.of(new AnswerInput(id, List.of("Yes"))))).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() ->
+            service.signup(
+                actor(VOL), nextShift, VOL, UUID.randomUUID(), false, List.of(new AnswerInput(id, List.of("Yes")))))
+        .isInstanceOf(DomainException.class);
   }
 
   @Test
@@ -377,14 +417,26 @@ class StaffingTest extends PostgresIntegrationTest {
     var shift = fixture(2, 9);
     var event = service.event(owner, eventForShift(shift));
     var job = event.jobs().getFirst();
-    var saved = service.saveJob(owner, new JobInput(job.id(), event.id(), job.name(), "", "",
-        job.revision(), List.of(new Question(null, "Trained?", QuestionKind.YES_NO, List.of()))));
+    var saved =
+        service.saveJob(
+            owner,
+            new JobInput(
+                job.id(),
+                event.id(),
+                job.name(),
+                "",
+                "",
+                job.revision(),
+                List.of(new Question(null, "Trained?", QuestionKind.YES_NO, List.of()))));
     var q = saved.questions().getFirst().id();
-    var second = service.saveShift(owner, new ShiftInput(null, job.id(), event.eventDate() + "T11:00:00Z",
-        event.eventDate() + "T12:00:00Z", 3));
+    var second =
+        service.saveShift(
+            owner,
+            new ShiftInput(null, job.id(), event.eventDate() + "T11:00:00Z", event.eventDate() + "T12:00:00Z", 3));
     var request = UUID.randomUUID();
-    assertThatThrownBy(() -> service.signup(actor(VOL), shift, VOL, request, false,
-        List.of(new AnswerInput(q, List.of("Maybe"))))).isInstanceOf(DomainException.class);
+    assertThatThrownBy(
+            () -> service.signup(actor(VOL), shift, VOL, request, false, List.of(new AnswerInput(q, List.of("Maybe")))))
+        .isInstanceOf(DomainException.class);
     var input = List.of(new AnswerInput(q, List.of("No")));
     var row = service.signup(actor(VOL), shift, VOL, request, false, input);
     assertThat(row.status()).isEqualTo("CONFIRMED");
@@ -404,46 +456,90 @@ class StaffingTest extends PostgresIntegrationTest {
   @Test
   void addEventDates_MultipleBatchesAndEarlierStart_ChecksEntireYearAtomically() {
     var owner = actor(OWNER);
-    var source = service.saveEvent(owner, new EventInput(null, ORG, "Season", "", "",
-        "2031-09-01", "UTC", "PRIVATE", false, null));
-    var copy = service.addEventDates(owner, source.id(), source.revision(),
-        List.of("2032-08-31")).getFirst();
+    var source =
+        service.saveEvent(
+            owner, new EventInput(null, ORG, "Season", "", "", "2031-09-01", "UTC", "PRIVATE", false, null));
+    var copy = service.addEventDates(owner, source.id(), source.revision(), List.of("2032-08-31")).getFirst();
     assertThat(copy.published()).isFalse();
     assertThat(copy.firstPublishedAt()).isNull();
     for (String day : List.of("2031-08-31", "2032-09-01")) {
-      assertThatThrownBy(() -> service.addEventDates(owner, copy.id(), copy.revision(),
-          List.of("2032-03-01", day))).isInstanceOf(DomainException.class).hasMessageContaining("12 months");
+      assertThatThrownBy(() -> service.addEventDates(owner, copy.id(), copy.revision(), List.of("2032-03-01", day)))
+          .isInstanceOf(DomainException.class)
+          .hasMessageContaining("12 months");
       assertThat(service.seriesDates(owner, source.id())).hasSize(2);
     }
-    assertThatThrownBy(() -> service.saveEvent(owner, new EventInput(copy.id(), ORG,
-        copy.title(), "", "", "2032-09-01", "UTC", "HIDDEN", false, copy.revision())))
-        .isInstanceOf(DomainException.class).hasMessageContaining("12 months");
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                owner,
+                new EventInput(
+                    copy.id(), ORG, copy.title(), "", "", "2032-09-01", "UTC", "HIDDEN", false, copy.revision())))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("12 months");
   }
 
   @Test
   void saveEvent_OvernightWindow_ConstrainsShiftsAndPreservesPublication() {
     var owner = actor(OWNER);
-    var event = service.saveEvent(owner, new EventInput(null, ORG, "Night", "", "",
-        "2031-06-01", "UTC", "PRIVATE", false, null, null, null, false,
-        "2031-06-01T19:00:00Z", "2031-06-02T19:00:00Z"));
+    var event =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                null,
+                ORG,
+                "Night",
+                "",
+                "",
+                "2031-06-01",
+                "UTC",
+                "PRIVATE",
+                false,
+                null,
+                null,
+                null,
+                false,
+                "2031-06-01T19:00:00Z",
+                "2031-06-02T19:00:00Z"));
     var job = service.saveJob(owner, new JobInput(null, event.id(), "Crew", "", ""));
-    service.saveShift(owner, new ShiftInput(null, job.id(), "2031-06-02T01:00:00Z",
-        "2031-06-02T03:00:00Z", 1));
-    assertThatThrownBy(() -> service.saveShift(owner, new ShiftInput(null, job.id(),
-        "2031-06-02T18:00:00Z", "2031-06-02T19:01:00Z", 1))).isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> service.saveEvent(owner, new EventInput(null, ORG, "Long", "", "",
-        "2031-06-01", "UTC", "PRIVATE", false, null, null, null, false,
-        "2031-06-01T19:00:00Z", "2031-06-02T19:00:01Z"))).isInstanceOf(DomainException.class);
-    var hidden = service.saveEvent(owner, new EventInput(event.id(), ORG, "Night", "", "",
-        event.eventDate(), "UTC", "HIDDEN", false, event.revision()));
+    service.saveShift(owner, new ShiftInput(null, job.id(), "2031-06-02T01:00:00Z", "2031-06-02T03:00:00Z", 1));
+    assertThatThrownBy(() ->
+            service.saveShift(owner, new ShiftInput(null, job.id(), "2031-06-02T18:00:00Z", "2031-06-02T19:01:00Z", 1)))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                owner,
+                new EventInput(
+                    null,
+                    ORG,
+                    "Long",
+                    "",
+                    "",
+                    "2031-06-01",
+                    "UTC",
+                    "PRIVATE",
+                    false,
+                    null,
+                    null,
+                    null,
+                    false,
+                    "2031-06-01T19:00:00Z",
+                    "2031-06-02T19:00:01Z")))
+        .isInstanceOf(DomainException.class);
+    var hidden =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                event.id(), ORG, "Night", "", "", event.eventDate(), "UTC", "HIDDEN", false, event.revision()));
     assertThat(hidden.published()).isFalse();
     assertThat(hidden.publishedAt()).isNull();
-    var published = service.saveEvent(owner, new EventInput(event.id(), ORG, "Night", "", "",
-        event.eventDate(), "UTC", "PRIVATE", true, hidden.revision()));
+    var published =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                event.id(), ORG, "Night", "", "", event.eventDate(), "UTC", "PRIVATE", true, hidden.revision()));
     assertThat(published.firstPublishedAt()).isNotNull().isEqualTo(event.firstPublishedAt());
     assertThat(published.startsAt()).isEqualTo(event.startsAt());
-    assertThat(db.queryForObject("SELECT count(*) FROM access_audit WHERE target_id = ?",
-        Integer.class, event.id())).isEqualTo(3);
+    assertThat(db.queryForObject("SELECT count(*) FROM access_audit WHERE target_id = ?", Integer.class, event.id()))
+        .isEqualTo(3);
   }
 
   @Test
@@ -451,13 +547,29 @@ class StaffingTest extends PostgresIntegrationTest {
     var owner = actor(OWNER);
     var event = service.event(owner, eventForShift(fixture(2, 9)));
     var next = LocalDate.parse(event.eventDate()).plusDays(2).toString();
-    var moved = service.saveEvent(owner, new EventInput(event.id(), ORG, event.title(), "", "",
-        next, "UTC", "PRIVATE", true, event.revision()));
+    var moved =
+        service.saveEvent(
+            owner,
+            new EventInput(event.id(), ORG, event.title(), "", "", next, "UTC", "PRIVATE", true, event.revision()));
     assertThat(moved.jobs().getFirst().shifts().getFirst().startsAt()).isEqualTo(next + "T09:00:00Z");
-    db.update("UPDATE event SET starts_at=now()-interval '1 hour', ends_at=now()+interval '1 hour' WHERE id=?", event.id());
-    assertThatThrownBy(() -> service.saveEvent(owner, new EventInput(event.id(), ORG, event.title(),
-        "", "", event.eventDate(), "UTC", "PRIVATE", true, moved.revision())))
-        .isInstanceOf(DomainException.class).hasMessageContaining("locked");
+    db.update(
+        "UPDATE event SET starts_at=now()-interval '1 hour', ends_at=now()+interval '1 hour' WHERE id=?", event.id());
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                owner,
+                new EventInput(
+                    event.id(),
+                    ORG,
+                    event.title(),
+                    "",
+                    "",
+                    event.eventDate(),
+                    "UTC",
+                    "PRIVATE",
+                    true,
+                    moved.revision())))
+        .isInstanceOf(DomainException.class)
+        .hasMessageContaining("locked");
   }
 
   @Test
@@ -467,17 +579,26 @@ class StaffingTest extends PostgresIntegrationTest {
       var event =
           service.saveEvent(
               owner,
-              new EventInput(null, ORG, zone, "", "", "2030-01-01", zone, "PRIVATE", false, null,
-                  null, null, false, zone.equals("UTC") ? "2030-01-01T10:00:00Z" : null,
+              new EventInput(
+                  null,
+                  ORG,
+                  zone,
+                  "",
+                  "",
+                  "2030-01-01",
+                  zone,
+                  "PRIVATE",
+                  false,
+                  null,
+                  null,
+                  null,
+                  false,
+                  zone.equals("UTC") ? "2030-01-01T10:00:00Z" : null,
                   zone.equals("UTC") ? "2030-01-02T03:00:00Z" : null));
       if (zone.equals("UTC")) {
         var job = service.saveJob(owner, new JobInput(null, event.id(), "Usher", "", ""));
-        service.saveShift(
-            owner,
-            new ShiftInput(null, job.id(), "2030-01-01T10:00:00Z", "2030-01-01T12:00:00Z", 1));
-        service.saveShift(
-            owner,
-            new ShiftInput(null, job.id(), "2030-01-01T23:00:00Z", "2030-01-02T03:00:00Z", 1));
+        service.saveShift(owner, new ShiftInput(null, job.id(), "2030-01-01T10:00:00Z", "2030-01-01T12:00:00Z", 1));
+        service.saveShift(owner, new ShiftInput(null, job.id(), "2030-01-01T23:00:00Z", "2030-01-02T03:00:00Z", 1));
       }
     }
     var beforeEnd = Instant.parse("2030-01-02T02:30:00Z");
@@ -527,13 +648,11 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(result.at("/data/invited/total").asInt()).isOne();
     assertThat(result.at("/data/invited/items/0/id").asText()).isEqualTo(upcoming.toString());
     assertThat(result.at("/data/invitedPast/total").asInt()).isEqualTo(12);
-    assertThat(service.invitedEvents(new Actor(VOL, ORG2, true, false), 25, 0, false).total())
-        .isZero();
+    assertThat(service.invitedEvents(new Actor(VOL, ORG2, true, false), 25, 0, false).total()).isZero();
   }
 
   @Test
-  void myRegistrations_MixedBookings_PagesActiveChronologicallyAndKeepsHistorySeparate()
-      throws Exception {
+  void myRegistrations_MixedBookings_PagesActiveChronologicallyAndKeepsHistorySeparate() throws Exception {
     var volunteer = actor(VOL);
     var early = service.signup(volunteer, fixture(2, 9), VOL, UUID.randomUUID(), false);
     var late = service.signup(volunteer, fixture(2, 11), VOL, UUID.randomUUID(), false);
@@ -570,8 +689,7 @@ class StaffingTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void signupGuidance_confirmedBookings_returnsOnlyCallerConflictsAndAllowsBackToBack()
-      throws Exception {
+  void signupGuidance_confirmedBookings_returnsOnlyCallerConflictsAndAllowsBackToBack() throws Exception {
     UUID booked = fixture(2, 10), overlapping = fixture(2, 10), adjacent = fixture(2, 11);
     Browser volunteer = login("volunteer"), other = login("other");
     var result = gql(volunteer, signup(booked, UUID.randomUUID()), Map.of());
@@ -614,20 +732,13 @@ class StaffingTest extends PostgresIntegrationTest {
     UUID event = eventForShift(fixture(2, 10));
     Browser volunteer = login("volunteer");
     db.update("UPDATE event SET visibility='HIDDEN' WHERE id=?", event);
-    assertThat(gql(volunteer, guidance(event), Map.of()).toString())
-        .contains("FORBIDDEN")
-        .doesNotContain("shiftId");
-    assertThat(gql(volunteer, guidance(UUID.randomUUID()), Map.of()).toString())
-        .contains("NOT_FOUND");
+    assertThat(gql(volunteer, guidance(event), Map.of()).toString()).contains("FORBIDDEN").doesNotContain("shiftId");
+    assertThat(gql(volunteer, guidance(UUID.randomUUID()), Map.of()).toString()).contains("NOT_FOUND");
     assertThatThrownBy(() -> service.signupGuidance(new Actor(OWNER, ORG2, true, false), event))
         .isInstanceOf(DomainException.class);
     UUID series = UUID.randomUUID();
     db.update("INSERT INTO event_series(id,organization_id) VALUES (?,?)", series, ORG2);
-    db.update(
-        "UPDATE event SET visibility='PRIVATE',organization_id=?,series_id=? WHERE id=?",
-        ORG2,
-        series,
-        event);
+    db.update("UPDATE event SET visibility='PRIVATE',organization_id=?,series_id=? WHERE id=?", ORG2, series, event);
     assertThat(gql(volunteer, guidance(event), Map.of()).toString()).contains("FORBIDDEN");
   }
 
@@ -647,29 +758,23 @@ class StaffingTest extends PostgresIntegrationTest {
             barrier.await();
             return gql(b, signup(shift, UUID.randomUUID()), Map.of());
           });
-      List<JsonNode> results =
-          List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+      List<JsonNode> results = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
       assertThat(results.stream().filter(r -> !r.has("errors")).count()).isEqualTo(1);
-      assertThat(results.stream().filter(r -> r.has("errors")).findFirst().orElseThrow().toString())
-          .contains("FULL");
+      assertThat(results.stream().filter(r -> r.has("errors")).findFirst().orElseThrow().toString()).contains("FULL");
     }
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM registration WHERE status='CONFIRMED'", Integer.class))
+    assertThat(db.queryForObject("SELECT count(*) FROM registration WHERE status='CONFIRMED'", Integer.class))
         .isEqualTo(1);
   }
 
   @Test
-  void signup_retriedRequest_returnsSameAssignmentAndDoesNotResurrectCancellation()
-      throws Exception {
+  void signup_retriedRequest_returnsSameAssignmentAndDoesNotResurrectCancellation() throws Exception {
     UUID shift = fixture(2, 10), request = UUID.randomUUID();
     Browser browser = login("volunteer");
     var first = gql(browser, signup(shift, request), Map.of());
     var second = gql(browser, signup(shift, request), Map.of());
     assertThat(second).isEqualTo(first);
     String id = first.at("/data/signup/id").asText();
-    var cancelled =
-        gql(browser, "mutation {cancelRegistration(id:\"" + id + "\"){status}}", Map.of());
+    var cancelled = gql(browser, "mutation {cancelRegistration(id:\"" + id + "\"){status}}", Map.of());
     assertThat(cancelled.toString()).contains("CANCELLED");
     assertThat(gql(browser, signup(shift, request), Map.of()).at("/data/signup/status").asText())
         .isEqualTo("CANCELLED");
@@ -698,24 +803,13 @@ class StaffingTest extends PostgresIntegrationTest {
             .map(r -> r.event().id())
             .orElseGet(() ->
                 db.queryForObject(
-                    "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
-                    UUID.class,
-                    shift));
+                    "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?", UUID.class, shift));
     assertThat(
-            gql(
-                    volunteer,
-                    "{coverage(eventId:\"" + event + "\"){participantName event{title}}}",
-                    Map.of())
-                .toString())
+            gql(volunteer, "{coverage(eventId:\"" + event + "\"){participantName event{title}}}", Map.of()).toString())
         .contains("FORBIDDEN")
         .doesNotContain("Organizer Test");
     assertThat(
-            gql(
-                    volunteer,
-                    "{events(organizationId:\""
-                        + ORG2
-                        + "\"){items{title jobs{shifts{capacity}}}}}",
-                    Map.of())
+            gql(volunteer, "{events(organizationId:\"" + ORG2 + "\"){items{title jobs{shifts{capacity}}}}}", Map.of())
                 .toString())
         .contains("FORBIDDEN");
     var result = gql(volunteer, "{viewer { id email }}", Map.of());
@@ -727,31 +821,20 @@ class StaffingTest extends PostgresIntegrationTest {
     UUID shift = fixture(2, 10);
     service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
     UUID event =
-        db.queryForObject(
-            "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
-            UUID.class,
-            shift);
+        db.queryForObject("SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?", UUID.class, shift);
     var e = service.event(actor(OWNER), event);
-    assertThatThrownBy(
-            () ->
-                service.saveEvent(
-                    actor(OWNER),
-                    new EventInput(
-                        e.id(), ORG, e.title(), "", "", e.eventDate(), "UTC", "PRIVATE", true, -1)))
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER),
+                new EventInput(e.id(), ORG, e.title(), "", "", e.eventDate(), "UTC", "PRIVATE", true, -1)))
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("Reload");
     var job = e.jobs().getFirst();
     assertThatThrownBy(
-            () ->
-                service.saveJob(
-                    actor(OWNER), new JobInput(job.id(), event, "Renamed", "", "", job.revision())))
+            () -> service.saveJob(actor(OWNER), new JobInput(job.id(), event, "Renamed", "", "", job.revision())))
         .hasMessageContaining("Remove confirmed");
     assertThatThrownBy(
-            () ->
-                service.cancel(
-                    actor(OTHER),
-                    service.myRegistrations(actor(VOL), 10, 0).getFirst().id(),
-                    false))
+            () -> service.cancel(actor(OTHER), service.myRegistrations(actor(VOL), 10, 0).getFirst().id(), false))
         .isInstanceOf(DomainException.class);
   }
 
@@ -765,45 +848,30 @@ class StaffingTest extends PostgresIntegrationTest {
     var job = event.jobs().getFirst();
     var slot = row.shift();
     var date = event.eventDate();
-    var extra =
-        service.saveShift(
-            owner, new ShiftInput(null, job.id(), date + "T13:00:00Z", date + "T14:00:00Z", 3));
+    var extra = service.saveShift(owner, new ShiftInput(null, job.id(), date + "T13:00:00Z", date + "T14:00:00Z", 3));
     var another = service.saveJob(owner, new JobInput(null, event.id(), "Cleanup", "", ""));
     assertThat(another.name()).isEqualTo("Cleanup");
-    assertThatThrownBy(
-            () ->
-                service.saveShift(
-                    owner,
-                    new ShiftInput(
-                        shift, job.id(), slot.startsAt(), slot.endsAt(), 1, slot.revision())))
+    assertThatThrownBy(() ->
+            service.saveShift(
+                owner, new ShiftInput(shift, job.id(), slot.startsAt(), slot.endsAt(), 1, slot.revision())))
         .hasMessageContaining("Capacity");
-    assertThatThrownBy(
-            () ->
-                service.saveShift(
-                    owner,
-                    new ShiftInput(
-                        shift, job.id(), date + "T09:00:00Z", slot.endsAt(), 3, slot.revision())))
+    assertThatThrownBy(() ->
+            service.saveShift(
+                owner, new ShiftInput(shift, job.id(), date + "T09:00:00Z", slot.endsAt(), 3, slot.revision())))
         .hasMessageContaining("moving");
     var resized =
-        service.saveShift(
-            owner,
-            new ShiftInput(shift, job.id(), slot.startsAt(), slot.endsAt(), 3, slot.revision()));
+        service.saveShift(owner, new ShiftInput(shift, job.id(), slot.startsAt(), slot.endsAt(), 3, slot.revision()));
     assertThat(resized.remaining()).isOne();
-    assertThatThrownBy(() -> service.deleteShift(owner, shift, resized.revision()))
-        .hasMessageContaining("confirmed");
-    assertThatThrownBy(
-            () ->
-                service.deleteJob(
-                    owner,
-                    job.id(),
-                    job.revision(),
-                    List.of(
-                        new ShiftRevision(shift, resized.revision()),
-                        new ShiftRevision(extra.id(), extra.revision()))))
+    assertThatThrownBy(() -> service.deleteShift(owner, shift, resized.revision())).hasMessageContaining("confirmed");
+    assertThatThrownBy(() ->
+            service.deleteJob(
+                owner,
+                job.id(),
+                job.revision(),
+                List.of(new ShiftRevision(shift, resized.revision()), new ShiftRevision(extra.id(), extra.revision()))))
         .hasMessageContaining("confirmed");
     assertThat(service.deleteShift(owner, extra.id(), extra.revision())).isTrue();
-    assertThat(service.myRegistrations(actor(VOL), 10, 0).getFirst().booked())
-        .isEqualTo(row.booked());
+    assertThat(service.myRegistrations(actor(VOL), 10, 0).getFirst().booked()).isEqualTo(row.booked());
     assertThat(service.signupGuidance(actor(VOL), event.id())).hasSize(1);
   }
 
@@ -827,24 +895,16 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(service.event(owner, event.id()).jobs()).isEmpty();
     assertThatThrownBy(() -> service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false))
         .isInstanceOf(DomainException.class);
-    assertThatThrownBy(
-            () ->
-                service.saveShift(
-                    owner,
-                    new ShiftInput(
-                        null, job.id(), row.shift().startsAt(), row.shift().endsAt(), 2)))
+    assertThatThrownBy(() ->
+            service.saveShift(owner, new ShiftInput(null, job.id(), row.shift().startsAt(), row.shift().endsAt(), 2)))
         .isInstanceOf(DomainException.class);
-    assertThat(service.signup(actor(VOL), shift, VOL, request, false).status())
-        .isEqualTo("CANCELLED");
+    assertThat(service.signup(actor(VOL), shift, VOL, request, false).status()).isEqualTo("CANCELLED");
     var previous = service.myRegistrations(actor(VOL), 10, 0).getFirst();
     assertThat(previous.shift().id()).isEqualTo(shift);
     assertThat(previous.booked()).isEqualTo(row.booked());
     var copy =
         service.addEventDates(
-            owner,
-            event.id(),
-            event.revision(),
-            List.of(LocalDate.parse(event.eventDate()).plusDays(1).toString()));
+            owner, event.id(), event.revision(), List.of(LocalDate.parse(event.eventDate()).plusDays(1).toString()));
     assertThat(copy.getFirst().jobs()).isEmpty();
   }
 
@@ -864,9 +924,7 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(gql(browser, "{ definitelyNotAField }", Map.of()).toString())
         .contains("errors")
         .doesNotContain("jdbc:", "password-hash");
-    assertThat(
-            gql(browser, "{events(organizationId:\"" + ORG + "\",first:1000){total}}", Map.of())
-                .toString())
+    assertThat(gql(browser, "{events(organizationId:\"" + ORG + "\",first:1000){total}}", Map.of()).toString())
         .contains("INVALID_INPUT");
   }
 
@@ -887,26 +945,31 @@ class StaffingTest extends PostgresIntegrationTest {
             Map.of());
     String id = result.at("/data/assignVolunteer/id").asText();
     assertThat(result.toString()).doesNotContain("errors");
-    assertThat(
-            gql(organizer, "mutation{removeAssignment(id:\"" + id + "\"){status}}", Map.of())
-                .toString())
+    assertThat(gql(organizer, "mutation{removeAssignment(id:\"" + id + "\"){status}}", Map.of()).toString())
         .contains("CANCELLED");
     db.update("UPDATE event SET signup_open=false");
-    assertThat(gql(login("other"), signup(shift, UUID.randomUUID()), Map.of()).toString())
-        .contains("CLOSED");
+    assertThat(gql(login("other"), signup(shift, UUID.randomUUID()), Map.of()).toString()).contains("CLOSED");
   }
 
   @Test
   void createPersonalToken_NeverDisabled_RejectsExplicitNullAndDefaultsToFinite() throws Exception {
     fixture(2, 10);
     var browser = login("volunteer");
-    var result = gql(browser, """
-        mutation { createPersonalToken(name:"Default") { details { expiresAt } } }
-        """, Map.of());
+    var result =
+        gql(
+            browser,
+            """
+            mutation { createPersonalToken(name:"Default") { details { expiresAt } } }
+            """,
+            Map.of());
     assertThat(result.at("/data/createPersonalToken/details/expiresAt").isString()).isTrue();
-    var denied = gql(browser, """
-        mutation { createPersonalToken(name:"Never", expiresInDays:null) { details { id } } }
-        """, Map.of());
+    var denied =
+        gql(
+            browser,
+            """
+            mutation { createPersonalToken(name:"Never", expiresInDays:null) { details { id } } }
+            """,
+            Map.of());
     assertThat(denied.toString()).contains("INVALID_INPUT");
   }
 
@@ -947,9 +1010,7 @@ class StaffingTest extends PostgresIntegrationTest {
                 .build(),
             HttpResponse.BodyHandlers.ofString());
     assertThat(revoked.statusCode()).isEqualTo(401);
-    assertThat(
-            db.queryForObject(
-                "SELECT token_hash FROM agent_token WHERE id=?", String.class, UUID.fromString(id)))
+    assertThat(db.queryForObject("SELECT token_hash FROM agent_token WHERE id=?", String.class, UUID.fromString(id)))
         .isNotEqualTo(token);
   }
 
@@ -968,12 +1029,10 @@ class StaffingTest extends PostgresIntegrationTest {
     UUID first = fixture(1, 10), second = fixture(1, 11);
     Browser volunteer = login("volunteer"), other = login("other");
     var a = gql(volunteer, signup(first, UUID.randomUUID()), Map.of());
-    assertThat(gql(volunteer, signup(second, UUID.randomUUID()), Map.of()).toString())
-        .doesNotContain("errors");
+    assertThat(gql(volunteer, signup(second, UUID.randomUUID()), Map.of()).toString()).doesNotContain("errors");
     String id = a.at("/data/signup/id").asText();
     gql(volunteer, "mutation{cancelRegistration(id:\"" + id + "\"){status}}", Map.of());
-    assertThat(gql(other, signup(first, UUID.randomUUID()), Map.of()).toString())
-        .doesNotContain("errors");
+    assertThat(gql(other, signup(first, UUID.randomUUID()), Map.of()).toString()).doesNotContain("errors");
   }
 
   @Test
@@ -981,9 +1040,7 @@ class StaffingTest extends PostgresIntegrationTest {
     Browser browser = login("volunteer");
     String aliases =
         "{ "
-            + IntStream.range(0, 1100)
-                .mapToObj(i -> "a" + i + ":appInfo{name}")
-                .collect(Collectors.joining(" "))
+            + IntStream.range(0, 1100).mapToObj(i -> "a" + i + ":appInfo{name}").collect(Collectors.joining(" "))
             + " }";
     assertThat(gql(browser, aliases, Map.of()).toString()).contains("errors");
     HttpClient anonymousClient = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
@@ -996,9 +1053,7 @@ class StaffingTest extends PostgresIntegrationTest {
                     .body())
             .path("token")
             .asText();
-    assertThat(
-            gql(new Browser(anonymousClient, token), "{viewer{id displayName}}", Map.of())
-                .toString())
+    assertThat(gql(new Browser(anonymousClient, token), "{viewer{id displayName}}", Map.of()).toString())
         .contains("UNAUTHENTICATED")
         .doesNotContain("Synthetic organizer");
     var batch =
@@ -1026,11 +1081,7 @@ class StaffingTest extends PostgresIntegrationTest {
     String current = next.at("/data/signup/id").asText();
     assertThat(current).isNotEqualTo(old);
     gql(browser, cancel, Map.of());
-    assertThat(
-            db.queryForObject(
-                "SELECT status FROM registration WHERE id=?",
-                String.class,
-                UUID.fromString(current)))
+    assertThat(db.queryForObject("SELECT status FROM registration WHERE id=?", String.class, UUID.fromString(current)))
         .isEqualTo("CONFIRMED");
   }
 
@@ -1039,10 +1090,7 @@ class StaffingTest extends PostgresIntegrationTest {
     UUID shift = fixture(2, 10);
     service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
     UUID id =
-        db.queryForObject(
-            "SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?",
-            UUID.class,
-            shift);
+        db.queryForObject("SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?", UUID.class, shift);
     var e = service.event(actor(OWNER), id);
     assertThatThrownBy(() ->
             service.saveEvent(
@@ -1091,16 +1139,11 @@ class StaffingTest extends PostgresIntegrationTest {
 
   private PublicSearchInput search(Double latitude, Double longitude, Double radius) {
     return new PublicSearchInput(
-        LocalDate.now().toString(),
-        LocalDate.now().plusDays(90).toString(),
-        latitude,
-        longitude,
-        radius);
+        LocalDate.now().toString(), LocalDate.now().plusDays(90).toString(), latitude, longitude, radius);
   }
 
   @Test
-  void publicEvents_AnonymousBrowsing_ExcludesPrivateHiddenUnlistedAndOutOfWindow()
-      throws Exception {
+  void publicEvents_AnonymousBrowsing_ExcludesPrivateHiddenUnlistedAndOutOfWindow() throws Exception {
     UUID privateEvent = eventForShift(fixture(2, 9));
     UUID hidden = eventForShift(fixture(2, 9));
     db.update("UPDATE event SET visibility='HIDDEN',signup_open=false WHERE id=?", hidden);
@@ -1116,30 +1159,20 @@ class StaffingTest extends PostgresIntegrationTest {
         "query($input:PublicSearchInput!,$offset:Int!){publicEvents(input:$input,first:1,offset:$offset){total"
             + " items{id title distanceKm}}}";
     Map<String, Object> input =
-        Map.of(
-            "fromDate",
-            LocalDate.now().toString(),
-            "throughDate",
-            LocalDate.now().plusDays(90).toString());
+        Map.of("fromDate", LocalDate.now().toString(), "throughDate", LocalDate.now().plusDays(90).toString());
     var result = gql(browser, query, Map.of("input", input, "offset", 0));
     assertThat(result.has("errors")).isFalse();
     assertThat(result.at("/data/publicEvents/total").asInt()).isEqualTo(3);
     assertThat(result.at("/data/publicEvents/items/0/id").asText()).isEqualTo(first.toString());
     assertThat(result.at("/data/publicEvents/items/0/distanceKm").isNull()).isTrue();
-    assertThat(
-            gql(browser, query, Map.of("input", input, "offset", 2))
-                .at("/data/publicEvents/items/0/id")
-                .asText())
+    assertThat(gql(browser, query, Map.of("input", input, "offset", 2)).at("/data/publicEvents/items/0/id").asText())
         .isEqualTo(noCoordinates.toString());
-    String detail =
-        "query($id:ID!){publicEvent(id:$id){id title jobs{name shifts{capacity filled"
-            + " remaining}}}}";
+    String detail = "query($id:ID!){publicEvent(id:$id){id title jobs{name shifts{capacity filled" + " remaining}}}}";
     assertThat(gql(browser, detail, Map.of("id", unlisted.toString())).has("errors")).isFalse();
     for (UUID id : List.of(privateEvent, hidden, UUID.randomUUID())) {
       var unavailable = gql(browser, detail, Map.of("id", id.toString()));
       assertThat(unavailable.at("/errors/0/extensions/code").asText()).isEqualTo("NOT_FOUND");
-      assertThat(unavailable.at("/errors/0/message").asText())
-          .isEqualTo("This event is unavailable.");
+      assertThat(unavailable.at("/errors/0/message").asText()).isEqualTo("This event is unavailable.");
       assertThat(unavailable.get("data").isNull()).isTrue();
     }
     assertThat(gql(browser, "{viewer{id}}", Map.of()).has("errors")).isTrue();
@@ -1169,12 +1202,8 @@ class StaffingTest extends PostgresIntegrationTest {
     UUID pole = listed("North pole", 90, 180, 90);
     listed("Day before", 0, 179.9, -1);
     listed("Day after", 0, 179.9, 91);
-    assertThat(discovery.search(search(0d, 179.9, 23d), 12, 0).items())
-        .extracting(e -> e.id())
-        .containsExactly(across);
-    assertThat(discovery.search(search(90d, 0d, 0.1), 12, 0).items())
-        .extracting(e -> e.id())
-        .containsExactly(pole);
+    assertThat(discovery.search(search(0d, 179.9, 23d), 12, 0).items()).extracting(e -> e.id()).containsExactly(across);
+    assertThat(discovery.search(search(90d, 0d, 0.1), 12, 0).items()).extracting(e -> e.id()).containsExactly(pole);
   }
 
   @Test
@@ -1194,10 +1223,8 @@ class StaffingTest extends PostgresIntegrationTest {
       assertThatThrownBy(() -> discovery.search(input, 12, 0))
           .isInstanceOfAny(DomainException.class, IllegalArgumentException.class);
     }
-    assertThatThrownBy(() -> discovery.search(search(null, null, null), 51, 0))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> discovery.search(search(null, null, null), 12, 10001))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> discovery.search(search(null, null, null), 51, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> discovery.search(search(null, null, null), 12, 10001)).isInstanceOf(DomainException.class);
   }
 
   @Test
@@ -1289,25 +1316,16 @@ class StaffingTest extends PostgresIntegrationTest {
   void publicEvent_Browsing_DoesNotAuthorizeAnonymousSignupOrParticipantQueries() throws Exception {
     UUID event = listed("Public listing", 33, -96, 10);
     UUID shift =
-        db.queryForObject(
-            "SELECT s.id FROM shift s JOIN job j ON j.id=s.job_id WHERE j.event_id=?",
-            UUID.class,
-            event);
+        db.queryForObject("SELECT s.id FROM shift s JOIN job j ON j.id=s.job_id WHERE j.event_id=?", UUID.class, event);
     var browser = anonymous();
-    assertThat(
-            gql(browser, signup(shift, UUID.randomUUID()), Map.of())
-                .at("/errors/0/extensions/code")
-                .asText())
+    assertThat(gql(browser, signup(shift, UUID.randomUUID()), Map.of()).at("/errors/0/extensions/code").asText())
         .isEqualTo("UNAUTHENTICATED");
     assertThat(
             gql(browser, "{coverage(eventId:\"" + event + "\"){participantName}}", Map.of())
                 .at("/errors/0/extensions/code")
                 .asText())
         .isEqualTo("UNAUTHENTICATED");
-    assertThat(
-            gql(browser, "{publicEvent(id:\"" + event + "\"){participantName}}", Map.of())
-                .has("errors"))
-        .isTrue();
+    assertThat(gql(browser, "{publicEvent(id:\"" + event + "\"){participantName}}", Map.of()).has("errors")).isTrue();
   }
 
   @Autowired EntityManagerFactory entityManagerFactory;
@@ -1339,11 +1357,8 @@ class StaffingTest extends PostgresIntegrationTest {
       for (int size : List.of(1, 10, 50)) {
         stats.clear();
         var rows = service.coverage(actor(OWNER), event, size, 0);
-        assertThat(rows)
-            .hasSize(size)
-            .allSatisfy(row -> assertThat(row.shift().filled()).isEqualTo(50));
-        System.out.printf(
-            "Coverage page %d: %d statements%n", size, stats.getPrepareStatementCount());
+        assertThat(rows).hasSize(size).allSatisfy(row -> assertThat(row.shift().filled()).isEqualTo(50));
+        System.out.printf("Coverage page %d: %d statements%n", size, stats.getPrepareStatementCount());
         assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(20);
       }
     } finally {
@@ -1361,15 +1376,11 @@ class StaffingTest extends PostgresIntegrationTest {
     var job = row.event().jobs().getFirst();
     var changedJob = new JobInput(job.id(), event, "Updated team", "", "", job.revision());
     assertThat(service.saveJob(owner, changedJob).revision()).isOne();
-    assertThatThrownBy(() -> service.saveJob(owner, changedJob))
-        .hasMessageContaining("Job changed");
+    assertThatThrownBy(() -> service.saveJob(owner, changedJob)).hasMessageContaining("Job changed");
     String date = row.event().eventDate();
-    var changed =
-        new ShiftInput(
-            shift, job.id(), date + "T17:00:00Z", date + "T18:00:00Z", 3, row.shift().revision());
+    var changed = new ShiftInput(shift, job.id(), date + "T17:00:00Z", date + "T18:00:00Z", 3, row.shift().revision());
     assertThat(service.saveShift(owner, changed).revision()).isOne();
-    assertThatThrownBy(() -> service.saveShift(owner, changed))
-        .hasMessageContaining("Shift changed");
+    assertThatThrownBy(() -> service.saveShift(owner, changed)).hasMessageContaining("Shift changed");
     var next = service.signup(volunteer, shift, VOL, UUID.randomUUID(), false);
     assertThat(next.booked().jobName()).isEqualTo("Updated team");
     assertThat(next.booked().startsAt()).isEqualTo(date + "T17:00:00Z");
@@ -1390,16 +1401,7 @@ class StaffingTest extends PostgresIntegrationTest {
             service.saveEvent(
                 actor(OWNER),
                 new EventInput(
-                    null,
-                    ORG,
-                    "Test",
-                    "",
-                    "",
-                    LocalDate.now().toString(),
-                    "UTC+05:30",
-                    "PRIVATE",
-                    false,
-                    null)))
+                    null, ORG, "Test", "", "", LocalDate.now().toString(), "UTC+05:30", "PRIVATE", false, null)))
         .hasMessageContaining("IANA");
   }
 }

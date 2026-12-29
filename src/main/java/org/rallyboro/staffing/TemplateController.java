@@ -32,14 +32,18 @@ public class TemplateController {
   }
 
   @MutationMapping
-  public boolean deleteTemplate(Principal principal, @Argument UUID organizationId,
-      @Argument UUID id, @Argument int revision) {
+  public boolean deleteTemplate(
+      Principal principal, @Argument UUID organizationId, @Argument UUID id, @Argument int revision) {
     return templates.delete(access.actor(principal), organizationId, id, revision);
   }
 
   @MutationMapping
-  public List<UUID> applyTemplate(Principal principal, @Argument UUID organizationId,
-      @Argument UUID id, @Argument int revision, @Argument String startDate,
+  public List<UUID> applyTemplate(
+      Principal principal,
+      @Argument UUID organizationId,
+      @Argument UUID id,
+      @Argument int revision,
+      @Argument String startDate,
       @Argument List<Integer> offsets) {
     return templates.apply(access.actor(principal), organizationId, id, revision, startDate, offsets);
   }

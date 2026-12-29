@@ -32,12 +32,29 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class BillingService {
   public record Balance(int credits, String passExpiresAt) {}
-  public record GrantInput(UUID organizationId, Product product, int quantity, String reason,
-      UUID requestId) {}
-  public record Sale(UUID id, Product product, int quantity, int amountCents, String currency,
-      Integer taxCents, String status, String createdAt, String completedAt) {}
+
+  public record GrantInput(UUID organizationId, Product product, int quantity, String reason, UUID requestId) {}
+
+  public record Sale(
+      UUID id,
+      Product product,
+      int quantity,
+      int amountCents,
+      String currency,
+      Integer taxCents,
+      String status,
+      String createdAt,
+      String completedAt) {}
+
   public record Account(Balance balance, List<Offer> catalog, List<Sale> purchases) {}
-  public enum Funding { FREE, REDEEMED, PASS, CREDIT_REQUIRED, UNCOVERED }
+
+  public enum Funding {
+    FREE,
+    REDEEMED,
+    PASS,
+    CREDIT_REQUIRED,
+    UNCOVERED
+  }
 
   private final BillingPolicy policy;
   private final SystemAdministrators admins;
@@ -47,8 +64,13 @@ public class BillingService {
   private final BillingJournal journal;
   private final SystemAdminAuditRepository audit;
 
-  public BillingService(BillingPolicy policy, SystemAdministrators admins, Access access,
-      PersistenceRepositories data, PurchaseRepository purchases, BillingJournal journal,
+  public BillingService(
+      BillingPolicy policy,
+      SystemAdministrators admins,
+      Access access,
+      PersistenceRepositories data,
+      PurchaseRepository purchases,
+      BillingJournal journal,
       SystemAdminAuditRepository audit) {
     this.policy = policy;
     this.admins = admins;
@@ -78,15 +100,29 @@ public class BillingService {
   public Account account(Actor actor, UUID organizationId, int offset) {
     policy.requireEnabled();
     Access.requireSession(actor);
-    if (!admins.allows(actor)) access.requireOrganizer(actor, organizationId);
-    if (offset < 0 || offset > 10000)
+    if (!admins.allows(actor)) {
+      access.requireOrganizer(actor, organizationId);
+    }
+    if (offset < 0 || offset > 10000) {
       throw new DomainException("INVALID_INPUT", "Invalid purchase history offset.");
+    }
     var org = data.organizations().findById(organizationId).orElseThrow(BillingService::missing);
-    var history = purchases.findByOrganizationIdOrderByCreatedAtDescIdDesc(
-        organizationId, new OffsetPage(21, offset, Sort.unsorted())).stream()
-        .map(p -> new Sale(p.getId(), Product.valueOf(p.getProductType()), p.getQuantity(),
-            p.getAmountCents(), p.getCurrency(), p.getTaxCents(), p.getStatus(),
-            timestamp(p.getCreatedAt()), timestamp(p.getCompletedAt()))).toList();
+    var history =
+        purchases
+            .findByOrganizationIdOrderByCreatedAtDescIdDesc(organizationId, new OffsetPage(21, offset, Sort.unsorted()))
+            .stream()
+            .map(p ->
+                new Sale(
+                    p.getId(),
+                    Product.valueOf(p.getProductType()),
+                    p.getQuantity(),
+                    p.getAmountCents(),
+                    p.getCurrency(),
+                    p.getTaxCents(),
+                    p.getStatus(),
+                    timestamp(p.getCreatedAt()),
+                    timestamp(p.getCompletedAt())))
+            .toList();
     return new Account(balance(org), policy.catalog(), history);
   }
 
@@ -96,21 +132,22 @@ public class BillingService {
     admins.require(actor);
     access.write(actor);
     String reason = input.reason().strip();
-    if (input.quantity() < 1 || reason.isEmpty() || reason.length() > 500)
+    if (input.quantity() < 1 || reason.isEmpty() || reason.length() > 500) {
       throw new DomainException("INVALID_INPUT", "Enter a positive quantity and a reason up to 500 characters.");
+    }
     var org = data.organizations().lockById(input.organizationId()).orElseThrow(BillingService::missing);
     var receiptId = new ReceiptId(actor.id(), input.requestId());
-    var fingerprint = SecurityConfig.digest("grant:" + org.getId() + ":" + input.product()
-        + ":" + input.quantity() + ":" + reason);
+    var fingerprint =
+        SecurityConfig.digest("grant:" + org.getId() + ":" + input.product() + ":" + input.quantity() + ":" + reason);
     var previous = data.receipts().findById(receiptId);
     if (previous.isPresent()) {
-      if (!previous.get().getFingerprint().equals(fingerprint))
+      if (!previous.get().getFingerprint().equals(fingerprint)) {
         throw new DomainException("CONFLICT", "Request ID already used for another action.");
+      }
       return balance(org);
     }
     String action = input.product() == Product.PASS ? "PASS_EXTENDED" : "CREDITS_GRANTED";
-    var entry = audit.save(new SystemAdminAuditEntity(org.getId(), actor.id(), action,
-        input.quantity(), reason));
+    var entry = audit.save(new SystemAdminAuditEntity(org.getId(), actor.id(), action, input.quantity(), reason));
     apply(org, actor.id(), input.product(), input.quantity(), null, entry.getId(), now());
     var receipt = new MutationReceiptEntity(receiptId);
     receipt.setFingerprint(fingerprint);
@@ -123,63 +160,85 @@ public class BillingService {
   @Transactional(propagation = Propagation.MANDATORY)
   void fulfill(OrganizationEntity org, PurchaseEntity purchase, Instant time) {
     policy.requireEnabled();
-    if (!org.getId().equals(purchase.getOrganizationId()) || !"PENDING".equals(purchase.getStatus()))
+    if (!org.getId().equals(purchase.getOrganizationId()) || !"PENDING".equals(purchase.getStatus())) {
       throw new DomainException("CONFLICT", "Purchase unavailable for fulfillment.");
-    apply(org, purchase.getPurchaserId(), Product.valueOf(purchase.getProductType()),
-        purchase.getQuantity(), purchase.getId(), null, time);
+    }
+    apply(
+        org,
+        purchase.getPurchaserId(),
+        Product.valueOf(purchase.getProductType()),
+        purchase.getQuantity(),
+        purchase.getId(),
+        null,
+        time);
     purchase.complete(time);
   }
 
-  private void apply(OrganizationEntity org, UUID actor, Product product, int quantity,
-      UUID purchaseId, UUID grantId, Instant time) {
+  private void apply(
+      OrganizationEntity org, UUID actor, Product product, int quantity, UUID purchaseId, UUID grantId, Instant time) {
     if (product == Product.EVENT_CREDITS) {
-      if (quantity > Integer.MAX_VALUE - org.getEventCredits())
+      if (quantity > Integer.MAX_VALUE - org.getEventCredits()) {
         throw new DomainException("INVALID_INPUT", "Credit balance exceeds the supported range.");
+      }
       org.setEventCredits(org.getEventCredits() + quantity);
       journal.append(new CreditLedgerEntity(org.getId(), actor, time, quantity, purchaseId, grantId, null));
     } else {
       var before = org.getPassExpiresAt();
       var after = extend(before, time, quantity);
       org.setPassExpiresAt(after);
-      journal.append(new PassLedgerEntity(org.getId(), actor, time, quantity, before, after,
-          purchaseId, grantId));
+      journal.append(new PassLedgerEntity(org.getId(), actor, time, quantity, before, after, purchaseId, grantId));
     }
   }
 
   static Instant extend(Instant expiration, Instant time, int days) {
     var base = expiration != null && expiration.isAfter(time) ? expiration : time;
     var result = base.plus(days, ChronoUnit.DAYS);
-    if (result.isAfter(BillingPolicy.MAX_EXPIRATION))
+    if (result.isAfter(BillingPolicy.MAX_EXPIRATION)) {
       throw new DomainException("INVALID_INPUT", "Pass expiration exceeds the supported range.");
+    }
     return result;
   }
 
   // Check a proposed interval using only the already loaded operational state.
   public Funding funding(OrganizationEntity org, boolean redeemed, Instant start, Instant end) {
-    if (!policy.enabled()) return Funding.FREE;
-    if (!end.isAfter(start) || end.isAfter(start.plus(1, ChronoUnit.DAYS)))
+    if (!policy.enabled()) {
+      return Funding.FREE;
+    }
+    if (!end.isAfter(start) || end.isAfter(start.plus(1, ChronoUnit.DAYS))) {
       throw new DomainException("INVALID_INPUT", "Invalid event interval.");
-    if (redeemed) return Funding.REDEEMED;
+    }
+    if (redeemed) {
+      return Funding.REDEEMED;
+    }
     var expiration = org.getPassExpiresAt();
-    if (expiration != null && expiration.isAfter(now()) && !end.isAfter(expiration)) return Funding.PASS;
+    if (expiration != null && expiration.isAfter(now()) && !end.isAfter(expiration)) {
+      return Funding.PASS;
+    }
     return org.getEventCredits() > 0 ? Funding.CREDIT_REQUIRED : Funding.UNCOVERED;
   }
 
   // The publication transaction must call this before changing the event. Never a standalone API.
   @Transactional(propagation = Propagation.MANDATORY)
-  public Funding fundOccurrence(Actor actor, UUID orgId, UUID eventId, Instant start, Instant end,
-      boolean confirmCredit) {
-    if (!policy.enabled()) return Funding.FREE;
+  public Funding fundOccurrence(
+      Actor actor, UUID orgId, UUID eventId, Instant start, Instant end, boolean confirmCredit) {
+    if (!policy.enabled()) {
+      return Funding.FREE;
+    }
     access.write(actor);
     access.requireEvent(actor, eventId, orgId);
     var org = data.organizations().lockById(orgId).orElseThrow(BillingService::missing);
     var event = data.events().lockById(eventId).orElseThrow(BillingService::missing);
-    if (!event.getOrganizationId().equals(orgId)) throw missing();
+    if (!event.getOrganizationId().equals(orgId)) {
+      throw missing();
+    }
     access.requireEvent(actor, eventId, orgId);
     var result = funding(org, event.isCreditRedeemed(), start, end);
-    if (result == Funding.UNCOVERED || (result == Funding.CREDIT_REQUIRED && !confirmCredit))
+    if (result == Funding.UNCOVERED || (result == Funding.CREDIT_REQUIRED && !confirmCredit)) {
       throw new DomainException("COVERAGE_REQUIRED", "Pass coverage or a confirmed credit is required.");
-    if (result != Funding.CREDIT_REQUIRED) return result;
+    }
+    if (result != Funding.CREDIT_REQUIRED) {
+      return result;
+    }
     org.setEventCredits(org.getEventCredits() - 1);
     event.markCreditRedeemed();
     journal.append(new CreditLedgerEntity(orgId, actor.id(), now(), -1, null, null, eventId));

@@ -1,6 +1,7 @@
 package org.rallyboro;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.CookieManager;
 import java.net.HttpCookie;
@@ -111,9 +112,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
             HttpRequest.newBuilder(URI.create(url("/auth/login")))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("X-CSRF-TOKEN", browser.csrf())
-                .POST(
-                    HttpRequest.BodyPublishers.ofString(
-                        "username=" + username + "&password=" + password))
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=" + password))
                 .build(),
             HttpResponse.BodyHandlers.ofString())
         .statusCode();
@@ -125,8 +124,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     return new Browser(browser.client(), csrf(browser.client()));
   }
 
-  private JsonNode gql(Browser browser, String query, Map<String, Object> variables)
-      throws Exception {
+  private JsonNode gql(Browser browser, String query, Map<String, Object> variables) throws Exception {
     var response =
         browser
             .client()
@@ -136,8 +134,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
                     .header("X-CSRF-TOKEN", browser.csrf())
                     .POST(
                         HttpRequest.BodyPublishers.ofString(
-                            json.writeValueAsString(
-                                Map.of("query", query, "variables", variables))))
+                            json.writeValueAsString(Map.of("query", query, "variables", variables))))
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(200);
@@ -146,8 +143,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   private Person person() throws Exception {
     var person = registeredPerson();
-    return new Person(
-        person.username(), person.id(), person.recoveryKey(), login(person.username(), PASSWORD));
+    return new Person(person.username(), person.id(), person.recoveryKey(), login(person.username(), PASSWORD));
   }
 
   private Person registeredPerson() {
@@ -165,30 +161,19 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         .saveEvent(
             owner.actor(),
             new EventInput(
-                null,
-                org,
-                title,
-                "",
-                "",
-                LocalDate.now().plusDays(10).toString(),
-                "UTC",
-                "HIDDEN",
-                false,
-                null))
+                null, org, title, "", "", LocalDate.now().plusDays(10).toString(), "UTC", "HIDDEN", false, null))
         .id();
   }
 
   private JsonNode accept(Browser browser, String token) throws Exception {
-    return gql(
-        browser,
-        "mutation($token:String!){acceptInvitation(token:$token){id}}",
-        Map.of("token", token));
+    return gql(browser, "mutation($token:String!){acceptInvitation(token:$token){id}}", Map.of("token", token));
   }
 
   private JsonNode recover(Browser browser, Person person, String key) throws Exception {
     return gql(
         browser,
-        "mutation($username:String!,$key:String!,$password:String!){recoverAccount(username:$username,recoveryKey:$key,newPassword:$password)}",
+        "mutation($username:String!,$key:String!,$password:String!){"
+            + "recoverAccount(username:$username,recoveryKey:$key,newPassword:$password)}",
         Map.of("username", person.username(), "key", key, "password", NEW_PASSWORD));
   }
 
@@ -210,21 +195,17 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(viewer.at("/data/viewer/id").asText()).isEqualTo(id.toString());
     assertThat(viewer.at("/data/viewer/memberships").size()).isZero();
     var credential = db.queryForMap("SELECT * FROM local_credential WHERE user_id=?", id);
-    assertThat(credential.get("password_hash").toString())
-        .startsWith("$2")
-        .doesNotContain(PASSWORD);
-    assertThat(credential.get("recovery_hash"))
-        .isNotEqualTo(result.at("/data/registerAccount/recoveryKey").asText());
+    assertThat(credential.get("password_hash").toString()).startsWith("$2").doesNotContain(PASSWORD);
+    assertThat(credential.get("recovery_hash")).isNotEqualTo(result.at("/data/registerAccount/recoveryKey").asText());
     assertThat(
             gql(
                     browser(),
-                    "mutation($u:String!,$p:String!){registerAccount(username:$u,displayName:\"Other\",password:$p){id}}",
+                    "mutation($u:String!,$p:String!){"
+                        + "registerAccount(username:$u,displayName:\"Other\",password:$p){id}}",
                     Map.of("u", name.toUpperCase(), "p", PASSWORD))
                 .toString())
         .contains("CONFLICT");
-    assertThat(
-            gql(loggedIn, "mutation{createOrganization(name:\"My organization\"){id}}", Map.of())
-                .has("errors"))
+    assertThat(gql(loggedIn, "mutation{createOrganization(name:\"My organization\"){id}}", Map.of()).has("errors"))
         .isFalse();
     assertThat(
             gql(loggedIn, "{viewer{memberships{canManage canOrganize}}}", Map.of())
@@ -234,28 +215,23 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void registerAccount_invalidCredentialsAndMissingCsrf_rejectsWithoutPartialUser()
-      throws Exception {
+  void registerAccount_invalidCredentialsAndMissingCsrf_rejectsWithoutPartialUser() throws Exception {
     int before = db.queryForObject("SELECT count(*) FROM app_user", Integer.class);
     var result =
         gql(
             browser(),
-            "mutation{registerAccount(username:\"bad"
-                + " name\",displayName:\"Name\",password:\"short\"){id}}",
+            "mutation{registerAccount(username:\"bad" + " name\",displayName:\"Name\",password:\"short\"){id}}",
             Map.of());
     assertThat(result.toString()).contains("INVALID_INPUT");
     assertThat(db.queryForObject("SELECT count(*) FROM app_user", Integer.class)).isEqualTo(before);
-    String query =
-        "mutation{registerAccount(username:\"valid_name\",displayName:\"Name\",password:\"short\"){id}}";
+    String query = "mutation{registerAccount(username:\"valid_name\",displayName:\"Name\",password:\"short\"){id}}";
     assertThat(gql(browser(), query, Map.of()).toString()).contains("INVALID_INPUT");
     var response =
         HttpClient.newHttpClient()
             .send(
                 HttpRequest.newBuilder(URI.create(url("/graphql")))
                     .header("Content-Type", "application/json")
-                    .POST(
-                        HttpRequest.BodyPublishers.ofString(
-                            json.writeValueAsString(Map.of("query", query))))
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("query", query))))
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(response.statusCode()).isEqualTo(403);
@@ -266,34 +242,45 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var person = person();
     var client = person.browser().client();
     var store = ((CookieManager) client.cookieHandler().orElseThrow()).getCookieStore();
-    var cookie = store.getCookies().stream().filter(c -> c.getName().equals("RB_SIGN_IN"))
-        .findFirst().orElseThrow();
+    var cookie = store.getCookies().stream().filter(c -> c.getName().equals("RB_SIGN_IN")).findFirst().orElseThrow();
     assertThat(cookie.isHttpOnly()).isTrue();
     assertThat(cookie.getMaxAge()).isPositive();
     var copy = (HttpCookie) cookie.clone();
-    db.update("update browser_sign_in set signed_in_at = now() - interval '2 days', "
-        + "renewed_at = now() - interval '2 days' where user_id = ?", person.id());
+    db.update(
+        "update browser_sign_in set signed_in_at = now() - interval '2 days', "
+            + "renewed_at = now() - interval '2 days' where user_id = ?",
+        person.id());
     store.removeAll();
     store.add(URI.create(url("/")), cookie);
     var restored = new Browser(client, csrf(client));
     assertThat(gql(restored, "{viewer{id}}", Map.of()).at("/data/viewer/id").asText())
         .isEqualTo(person.id().toString());
-    assertThat(db.queryForObject("select renewed_at > signed_in_at + interval '1 day' "
-        + "from browser_sign_in where user_id = ?", Boolean.class, person.id())).isTrue();
-    var disconnect = client.send(HttpRequest.newBuilder(URI.create(url("/auth/social/disconnect")))
-        .header("X-CSRF-TOKEN", restored.csrf())
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .POST(HttpRequest.BodyPublishers.ofString("id=" + UUID.randomUUID())).build(),
-        HttpResponse.BodyHandlers.discarding());
+    assertThat(
+            db.queryForObject(
+                "select renewed_at > signed_in_at + interval '1 day' " + "from browser_sign_in where user_id = ?",
+                Boolean.class,
+                person.id()))
+        .isTrue();
+    var disconnect =
+        client.send(
+            HttpRequest.newBuilder(URI.create(url("/auth/social/disconnect")))
+                .header("X-CSRF-TOKEN", restored.csrf())
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("id=" + UUID.randomUUID()))
+                .build(),
+            HttpResponse.BodyHandlers.discarding());
     assertThat(disconnect.statusCode()).isEqualTo(401);
-    var logout = client.send(HttpRequest.newBuilder(URI.create(url("/auth/logout")))
-        .header("X-CSRF-TOKEN", restored.csrf()).POST(HttpRequest.BodyPublishers.noBody()).build(),
-        HttpResponse.BodyHandlers.discarding());
+    var logout =
+        client.send(
+            HttpRequest.newBuilder(URI.create(url("/auth/logout")))
+                .header("X-CSRF-TOKEN", restored.csrf())
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(),
+            HttpResponse.BodyHandlers.discarding());
     assertThat(logout.statusCode()).isEqualTo(204);
     assertThat(store.getCookies()).noneMatch(c -> c.getName().equals("RB_SIGN_IN"));
     store.add(URI.create(url("/")), copy);
-    assertThat(gql(new Browser(client, csrf(client)), "{viewer{id}}", Map.of()).toString())
-        .contains("UNAUTHENTICATED");
+    assertThat(gql(new Browser(client, csrf(client)), "{viewer{id}}", Map.of()).toString()).contains("UNAUTHENTICATED");
   }
 
   @Test
@@ -305,19 +292,13 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(reset.has("errors")).isFalse();
     String replacement = reset.at("/data/recoverAccount").asText();
     assertThat(replacement).hasSize(43).isNotEqualTo(person.recoveryKey());
-    assertThat(gql(person.browser(), "{viewer{id}}", Map.of()).toString())
-        .contains("UNAUTHENTICATED");
+    assertThat(gql(person.browser(), "{viewer{id}}", Map.of()).toString()).contains("UNAUTHENTICATED");
     assertThat(
             db.queryForObject(
-                "SELECT count(*) FROM agent_token WHERE user_id=? AND NOT revoked",
-                Integer.class,
-                person.id()))
+                "SELECT count(*) FROM agent_token WHERE user_id=? AND NOT revoked", Integer.class, person.id()))
         .isZero();
     assertThat(loginStatus(browser(), person.username(), PASSWORD)).isEqualTo(401);
-    assertThat(
-            gql(login(person.username(), NEW_PASSWORD), "{viewer{id}}", Map.of())
-                .at("/data/viewer/id")
-                .asText())
+    assertThat(gql(login(person.username(), NEW_PASSWORD), "{viewer{id}}", Map.of()).at("/data/viewer/id").asText())
         .isEqualTo(person.id().toString());
     assertThat(recover(browser(), person, person.recoveryKey()).toString()).contains("FORBIDDEN");
   }
@@ -345,21 +326,13 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void changePassword_wrongThenCorrectPassword_requiresProofAndInvalidatesOldSession()
-      throws Exception {
+  void changePassword_wrongThenCorrectPassword_requiresProofAndInvalidatesOldSession() throws Exception {
     Person person = person();
-    String query =
-        "mutation($old:String!,$next:String!){changePassword(currentPassword:$old,newPassword:$next)}";
-    assertThat(
-            gql(person.browser(), query, Map.of("old", "incorrect", "next", NEW_PASSWORD))
-                .toString())
+    String query = "mutation($old:String!,$next:String!){changePassword(currentPassword:$old,newPassword:$next)}";
+    assertThat(gql(person.browser(), query, Map.of("old", "incorrect", "next", NEW_PASSWORD)).toString())
         .contains("FORBIDDEN");
-    assertThat(
-            gql(person.browser(), query, Map.of("old", PASSWORD, "next", NEW_PASSWORD))
-                .has("errors"))
-        .isFalse();
-    assertThat(gql(person.browser(), "{viewer{id}}", Map.of()).toString())
-        .contains("UNAUTHENTICATED");
+    assertThat(gql(person.browser(), query, Map.of("old", PASSWORD, "next", NEW_PASSWORD)).has("errors")).isFalse();
+    assertThat(gql(person.browser(), "{viewer{id}}", Map.of()).toString()).contains("UNAUTHENTICATED");
     assertThat(loginStatus(browser(), person.username(), NEW_PASSWORD)).isEqualTo(204);
   }
 
@@ -367,10 +340,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   void rotateRecoveryKey_currentPassword_replacesKeyAndPreservesAccount() throws Exception {
     Person person = person();
     var rotated =
-        gql(
-            person.browser(),
-            "mutation($p:String!){rotateRecoveryKey(currentPassword:$p)}",
-            Map.of("p", PASSWORD));
+        gql(person.browser(), "mutation($p:String!){rotateRecoveryKey(currentPassword:$p)}", Map.of("p", PASSWORD));
     assertThat(rotated.has("errors")).isFalse();
     String key = rotated.at("/data/rotateRecoveryKey").asText();
     assertThat(key).hasSize(43).isNotEqualTo(person.recoveryKey());
@@ -392,16 +362,12 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         .hasMessageContaining("disabled");
     assertThatThrownBy(() ->
             accounts.register(
-                "utf8_" + UUID.randomUUID().toString().replace("-", ""),
-                "Name",
-                "😀".repeat(19),
-                "boundary"))
+                "utf8_" + UUID.randomUUID().toString().replace("-", ""), "Name", "😀".repeat(19), "boundary"))
         .hasMessageContaining("too long");
   }
 
   @Test
-  void acceptInvitation_concurrentDifferentAccounts_consumesOnceWithoutAutomaticMembership()
-      throws Exception {
+  void acceptInvitation_concurrentDifferentAccounts_consumesOnceWithoutAutomaticMembership() throws Exception {
     Person owner = person(), a = person(), b = person();
     UUID org = organization(owner);
     assertThat(access.member(a.actor(), org)).isFalse();
@@ -413,10 +379,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
                 invitation.invitation().id()))
         .isNotEqualTo(invitation.token());
     assertThat(
-            gql(
-                    browser(),
-                    "query($t:String!){invitation(token:$t){organizationName}}",
-                    Map.of("t", invitation.token()))
+            gql(browser(), "query($t:String!){invitation(token:$t){organizationName}}", Map.of("t", invitation.token()))
                 .toString())
         .doesNotContain("Synthetic organization");
     var barrier = new CyclicBarrier(2);
@@ -440,8 +403,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void acceptInvitation_revokedExpiredOrFormerManager_rejectsWithoutGrantingAccess()
-      throws Exception {
+  void acceptInvitation_revokedExpiredOrFormerManager_rejectsWithoutGrantingAccess() throws Exception {
     Person owner = person(), guest = person(), manager = person();
     UUID org = organization(owner);
     var revoked = organizations.invite(owner.actor(), org, false, true, null);
@@ -452,8 +414,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         "UPDATE organization_invitation SET expires_at=now()-interval '1 second' WHERE id=?",
         expired.invitation().id());
     assertThat(accept(guest.browser(), expired.token()).toString()).contains("NOT_FOUND");
-    organizations.accept(
-        manager.actor(), organizations.invite(owner.actor(), org, true, true, null).token());
+    organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, true, true, null).token());
     var inactive = organizations.invite(manager.actor(), org, true, true, null);
     organizations.membership(owner.actor(), org, manager.id(), false, false, false);
     assertThat(accept(guest.browser(), inactive.token()).toString()).contains("NOT_FOUND");
@@ -469,7 +430,8 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     organizations.accept(b.actor(), organizations.invite(a.actor(), org, true, true, null).token());
     var barrier = new CyclicBarrier(2);
     String query =
-        "mutation($org:ID!,$user:ID!){setMembershipPermissions(organizationId:$org,userId:$user,canManage:false,canOrganize:false)}";
+        "mutation($org:ID!,$user:ID!){"
+            + "setMembershipPermissions(organizationId:$org,userId:$user,canManage:false,canOrganize:false)}";
     try (var executor = Executors.newFixedThreadPool(2)) {
       var first =
           executor.submit(() -> {
@@ -487,9 +449,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     }
     assertThat(
             db.queryForObject(
-                "SELECT count(*) FROM membership WHERE organization_id=? AND can_manage",
-                Integer.class,
-                org))
+                "SELECT count(*) FROM membership WHERE organization_id=? AND can_manage", Integer.class, org))
         .isEqualTo(1);
   }
 
@@ -499,43 +459,28 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     UUID org = organization(owner),
         selected = event(owner, org, "Assigned event"),
         other = event(owner, org, "Other event");
-    organizations.accept(
-        guest.actor(), organizations.invite(owner.actor(), org, false, false, selected).token());
+    organizations.accept(guest.actor(), organizations.invite(owner.actor(), org, false, false, selected).token());
     assertThat(staffing.event(guest.actor(), selected).canManage()).isTrue();
-    assertThat(staffing.events(guest.actor(), org, 25, 0).items())
-        .extracting(e -> e.id())
-        .containsExactly(selected);
+    assertThat(staffing.events(guest.actor(), org, 25, 0).items()).extracting(e -> e.id()).containsExactly(selected);
     assertThatThrownBy(() -> staffing.event(guest.actor(), other)).hasMessageContaining("access");
     assertThatThrownBy(() -> event(guest, org, "Not authorized")).hasMessageContaining("access");
-    assertThatThrownBy(() -> organizations.invite(guest.actor(), org, true, true, null))
-        .hasMessageContaining("access");
+    assertThatThrownBy(() -> organizations.invite(guest.actor(), org, true, true, null)).hasMessageContaining("access");
     var e = staffing.event(guest.actor(), selected);
     assertThat(
             staffing
                 .saveEvent(
                     guest.actor(),
                     new EventInput(
-                        e.id(),
-                        org,
-                        "Renamed",
-                        "",
-                        "",
-                        e.eventDate(),
-                        "UTC",
-                        "PRIVATE",
-                        false,
-                        e.revision()))
+                        e.id(), org, "Renamed", "", "", e.eventDate(), "UTC", "PRIVATE", false, e.revision()))
                 .title())
         .isEqualTo("Renamed");
     organizations.eventManager(owner.actor(), selected, guest.id(), false);
     assertThat(staffing.event(guest.actor(), selected).canManage()).isFalse();
-    assertThatThrownBy(() -> staffing.coverage(guest.actor(), selected, 25, 0))
-        .hasMessageContaining("access");
+    assertThatThrownBy(() -> staffing.coverage(guest.actor(), selected, 25, 0)).hasMessageContaining("access");
   }
 
   @Test
-  void removeMember_existingRegistration_revokesAccessButPreservesSelfCancellation()
-      throws Exception {
+  void removeMember_existingRegistration_revokesAccessButPreservesSelfCancellation() throws Exception {
     Person owner = person(), guest = person();
     UUID org = organization(owner);
     var membershipInvitation = organizations.invite(owner.actor(), org, false, false, null);
@@ -547,30 +492,23 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         staffing
             .saveShift(
                 owner.actor(),
-                new ShiftInput(
-                    null, job.id(), e.eventDate() + "T10:00:00Z", e.eventDate() + "T11:00:00Z", 2))
+                new ShiftInput(null, job.id(), e.eventDate() + "T10:00:00Z", e.eventDate() + "T11:00:00Z", 2))
             .id();
     staffing.saveEvent(
         owner.actor(),
-        new EventInput(
-            e.id(), org, e.title(), "", "", e.eventDate(), "UTC", "PRIVATE", true, e.revision()));
+        new EventInput(e.id(), org, e.title(), "", "", e.eventDate(), "UTC", "PRIVATE", true, e.revision()));
     var registration = staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false);
     tokens.create(guest.actor(), org, "Synthetic scoped token", true);
     organizations.membership(owner.actor(), org, guest.id(), false, false, true);
     assertThat(access.member(guest.actor(), org)).isFalse();
-    assertThat(accept(guest.browser(), membershipInvitation.token()).toString())
-        .contains("NOT_FOUND");
+    assertThat(accept(guest.browser(), membershipInvitation.token()).toString()).contains("NOT_FOUND");
     assertThat(
             db.queryForObject(
-                "SELECT count(*) FROM agent_token WHERE user_id=? AND NOT revoked",
-                Integer.class,
-                guest.id()))
+                "SELECT count(*) FROM agent_token WHERE user_id=? AND NOT revoked", Integer.class, guest.id()))
         .isZero();
     assertThat(staffing.myRegistrations(guest.actor(), 25, 0)).hasSize(1);
-    assertThat(staffing.cancel(guest.actor(), registration.id(), false).status())
-        .isEqualTo("CANCELLED");
-    assertThatThrownBy(
-            () -> staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false))
+    assertThat(staffing.cancel(guest.actor(), registration.id(), false).status()).isEqualTo("CANCELLED");
+    assertThatThrownBy(() -> staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false))
         .hasMessageContaining("access");
   }
 
@@ -578,23 +516,17 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   void organizationPermissions_unrelatedUserAndAgent_cannotEscalateOrCrossScope() throws Exception {
     Person owner = person(), other = person();
     UUID org = organization(owner), otherOrg = organization(other);
-    assertThatThrownBy(() -> organizations.invite(other.actor(), org, true, true, null))
+    assertThatThrownBy(() -> organizations.invite(other.actor(), org, true, true, null)).hasMessageContaining("access");
+    assertThatThrownBy(() -> organizations.audit(other.actor(), org, 25, 0)).hasMessageContaining("access");
+    assertThatThrownBy(() -> organizations.create(new Actor(owner.id(), org, true, true), "Agent organization"))
         .hasMessageContaining("access");
-    assertThatThrownBy(() -> organizations.audit(other.actor(), org, 25, 0))
-        .hasMessageContaining("access");
-    assertThatThrownBy(() ->
-            organizations.create(new Actor(owner.id(), org, true, true), "Agent organization"))
-        .hasMessageContaining("access");
-    assertThatThrownBy(() ->
-            organizations.invite(new Actor(owner.id(), org, true, true), org, true, true, null))
+    assertThatThrownBy(() -> organizations.invite(new Actor(owner.id(), org, true, true), org, true, true, null))
         .hasMessageContaining("access");
     assertThat(access.organizer(new Actor(owner.id(), otherOrg, true, true), org)).isFalse();
-    assertThatThrownBy(
-            () -> organizations.membership(owner.actor(), org, owner.id(), false, false, true))
+    assertThatThrownBy(() -> organizations.membership(owner.actor(), org, owner.id(), false, false, true))
         .hasMessageContaining("at least one");
     assertThat(organizations.audit(owner.actor(), org, 25, 0)).isNotEmpty();
-    assertThatThrownBy(() -> organizations.invitations(owner.actor(), org, 1000, 0))
-        .hasMessageContaining("page size");
+    assertThatThrownBy(() -> organizations.invitations(owner.actor(), org, 1000, 0)).hasMessageContaining("page size");
   }
 
   private UUID privateEvent(Person owner, UUID org, String title, int capacity) {
@@ -613,21 +545,12 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
             "PRIVATE",
             false,
             original.revision()));
-    UUID job =
-        staffing
-            .saveJob(owner.actor(), new JobInput(null, id, "Welcome team", "", "Training required"))
-            .id();
+    UUID job = staffing.saveJob(owner.actor(), new JobInput(null, id, "Welcome team", "", "Training required")).id();
     for (String[] times :
-        List.of(
-            new String[] {"T09:00:00Z", "T10:00:00Z"}, new String[] {"T09:30:00Z", "T10:30:00Z"})) {
+        List.of(new String[] {"T09:00:00Z", "T10:00:00Z"}, new String[] {"T09:30:00Z", "T10:30:00Z"})) {
       staffing.saveShift(
           owner.actor(),
-          new ShiftInput(
-              null,
-              job,
-              original.eventDate() + times[0],
-              original.eventDate() + times[1],
-              capacity));
+          new ShiftInput(null, job, original.eventDate() + times[0], original.eventDate() + times[1], capacity));
     }
     var updated = staffing.event(owner.actor(), id);
     staffing.saveEvent(
@@ -653,8 +576,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   private JsonNode acceptEvent(Browser browser, String token) throws Exception {
     return gql(
         browser,
-        "mutation($token:String!){acceptEventInvitation(token:$token){id canManage"
-            + " canParticipate}}",
+        "mutation($token:String!){acceptEventInvitation(token:$token){id canManage" + " canParticipate}}",
         Map.of("token", token));
   }
 
@@ -685,8 +607,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void eventInvitation_ExternalAccount_GrantsOnlyOneEventWithoutOrganizationMembership()
-      throws Exception {
+  void eventInvitation_ExternalAccount_GrantsOnlyOneEventWithoutOrganizationMembership() throws Exception {
     var owner = person();
     var guest = person();
     var other = person();
@@ -697,9 +618,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(invitation.token()).hasSize(43);
     assertThat(
             db.queryForObject(
-                "SELECT token_hash FROM event_invitation WHERE id=?",
-                String.class,
-                invitation.invitation().id()))
+                "SELECT token_hash FROM event_invitation WHERE id=?", String.class, invitation.invitation().id()))
         .isEqualTo(SecurityConfig.digest(invitation.token()));
     var anon =
         gql(
@@ -708,33 +627,23 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
             Map.of("token", invitation.token()));
     assertThat(anon.at("/errors/0/extensions/code").asText()).isEqualTo("UNAUTHENTICATED");
     assertThat(anon.toString()).doesNotContain("Invited private event", "Private hall");
-    assertThat(eventInvitations.preview(guest.actor(), invitation.token()).title())
-        .isEqualTo("Invited private event");
+    assertThat(eventInvitations.preview(guest.actor(), invitation.token()).title()).isEqualTo("Invited private event");
     var accepted = acceptEvent(guest.browser(), invitation.token());
     assertThat(accepted.has("errors")).isFalse();
     assertThat(accepted.at("/data/acceptEventInvitation/canParticipate").asBoolean()).isTrue();
     assertThat(accepted.at("/data/acceptEventInvitation/canManage").asBoolean()).isFalse();
     assertThat(staffing.viewer(guest.actor()).memberships()).isEmpty();
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM event_manager WHERE user_id=?", Integer.class, guest.id()))
+    assertThat(db.queryForObject("SELECT count(*) FROM event_manager WHERE user_id=?", Integer.class, guest.id()))
         .isZero();
     assertThat(eventInvitations.accept(guest.actor(), invitation.token()).id()).isEqualTo(event);
     assertThatThrownBy(() -> eventInvitations.accept(other.actor(), invitation.token()))
         .isInstanceOf(DomainException.class);
-    assertThat(staffing.invitedEvents(guest.actor(), 12, 0).items())
-        .extracting(e -> e.id())
-        .containsExactly(event);
-    assertThatThrownBy(() -> staffing.event(guest.actor(), unrelated))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> staffing.events(guest.actor(), org, 12, 0))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> staffing.coverage(guest.actor(), event, 25, 0))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> staffing.members(guest.actor(), org, 25, 0))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> eventInvitations.create(guest.actor(), event))
-        .isInstanceOf(DomainException.class);
+    assertThat(staffing.invitedEvents(guest.actor(), 12, 0).items()).extracting(e -> e.id()).containsExactly(event);
+    assertThatThrownBy(() -> staffing.event(guest.actor(), unrelated)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.events(guest.actor(), org, 12, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.coverage(guest.actor(), event, 25, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.members(guest.actor(), org, 25, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.create(guest.actor(), event)).isInstanceOf(DomainException.class);
     assertThat(staffing.assignmentCandidates(owner.actor(), event, 100, 0))
         .extracting(p -> p.id())
         .contains(guest.id(), owner.id());
@@ -749,49 +658,41 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var first = person();
     var second = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Capacity test", 1);
-    for (var user : List.of(first, second))
+    for (var user : List.of(first, second)) {
       eventInvitations.accept(user.actor(), eventInvitations.create(owner.actor(), event).token());
+    }
     var shifts = staffing.event(owner.actor(), event).jobs().getFirst().shifts();
     UUID request = UUID.randomUUID();
     var booked = staffing.signup(first.actor(), shifts.getFirst().id(), first.id(), request, false);
-    assertThat(
-            staffing.signup(first.actor(), shifts.getFirst().id(), first.id(), request, false).id())
+    assertThat(staffing.signup(first.actor(), shifts.getFirst().id(), first.id(), request, false).id())
         .isEqualTo(booked.id());
-    assertThatThrownBy(() ->
-            staffing.signup(
-                second.actor(), shifts.getFirst().id(), second.id(), UUID.randomUUID(), false))
+    assertThatThrownBy(
+            () -> staffing.signup(second.actor(), shifts.getFirst().id(), second.id(), UUID.randomUUID(), false))
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("full");
-    assertThatThrownBy(() ->
-            staffing.signup(
-                first.actor(), shifts.getLast().id(), first.id(), UUID.randomUUID(), false))
+    assertThatThrownBy(
+            () -> staffing.signup(first.actor(), shifts.getLast().id(), first.id(), UUID.randomUUID(), false))
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("already have a shift");
-    var assigned =
-        staffing.signup(owner.actor(), shifts.getLast().id(), second.id(), UUID.randomUUID(), true);
+    var assigned = staffing.signup(owner.actor(), shifts.getLast().id(), second.id(), UUID.randomUUID(), true);
     assertThat(assigned.status()).isEqualTo("CONFIRMED");
   }
 
   @Test
-  void removeEventAttendee_ExistingBooking_BlocksNewSignupWithoutDeletingHistory()
-      throws Exception {
+  void removeEventAttendee_ExistingBooking_BlocksNewSignupWithoutDeletingHistory() throws Exception {
     var owner = person();
     var guest = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Revocable attendee", 2);
     var invitation = eventInvitations.create(owner.actor(), event);
     eventInvitations.accept(guest.actor(), invitation.token());
-    var booked =
-        staffing.signup(
-            guest.actor(), firstShift(owner, event), guest.id(), UUID.randomUUID(), false);
+    var booked = staffing.signup(guest.actor(), firstShift(owner, event), guest.id(), UUID.randomUUID(), false);
     eventInvitations.remove(owner.actor(), event, guest.id());
     assertThat(staffing.event(guest.actor(), event).canParticipate()).isFalse();
     assertThat(staffing.invitedEvents(guest.actor(), 12, 0).total()).isZero();
     assertThat(staffing.coverage(owner.actor(), event, 25, 0)).hasSize(1);
     assertThatThrownBy(() -> eventInvitations.accept(guest.actor(), invitation.token()))
         .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() ->
-            staffing.signup(
-                guest.actor(), booked.shift().id(), guest.id(), UUID.randomUUID(), false))
+    assertThatThrownBy(() -> staffing.signup(guest.actor(), booked.shift().id(), guest.id(), UUID.randomUUID(), false))
         .isInstanceOf(DomainException.class);
     assertThat(staffing.cancel(guest.actor(), booked.id(), false).status()).isEqualTo("CANCELLED");
     assertThat(staffing.myRegistrations(guest.actor(), 25, 0)).hasSize(1);
@@ -799,8 +700,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void eventInvitation_ExpiredRevokedHiddenOrClosed_RespectsVisibilityAndSignupState()
-      throws Exception {
+  void eventInvitation_ExpiredRevokedHiddenOrClosed_RespectsVisibilityAndSignupState() throws Exception {
     var owner = person();
     var guest = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Invitation state", 2);
@@ -809,17 +709,14 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> eventInvitations.accept(guest.actor(), revoked.token()))
         .isInstanceOf(DomainException.class);
     var expired = eventInvitations.create(owner.actor(), event);
-    db.update(
-        "UPDATE event_invitation SET expires_at=now()-interval '1 second' WHERE id=?",
-        expired.invitation().id());
+    db.update("UPDATE event_invitation SET expires_at=now()-interval '1 second' WHERE id=?", expired.invitation().id());
     assertThatThrownBy(() -> eventInvitations.preview(guest.actor(), expired.token()))
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> eventInvitations.accept(guest.actor(), expired.token()))
         .isInstanceOf(DomainException.class);
     var hidden = eventInvitations.create(owner.actor(), event);
     db.update("UPDATE event SET visibility='HIDDEN',signup_open=false WHERE id=?", event);
-    assertThatThrownBy(() -> eventInvitations.create(owner.actor(), event))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.create(owner.actor(), event)).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> eventInvitations.preview(guest.actor(), hidden.token()))
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> eventInvitations.accept(guest.actor(), hidden.token()))
@@ -827,26 +724,22 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     db.update("UPDATE event SET visibility='PRIVATE' WHERE id=?", event);
     eventInvitations.accept(guest.actor(), hidden.token());
     assertThat(staffing.event(guest.actor(), event).signupOpen()).isFalse();
-    assertThatThrownBy(() ->
-            staffing.signup(
-                guest.actor(), firstShift(owner, event), guest.id(), UUID.randomUUID(), false))
+    assertThatThrownBy(
+            () -> staffing.signup(guest.actor(), firstShift(owner, event), guest.id(), UUID.randomUUID(), false))
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("closed");
     db.update("UPDATE event SET visibility='HIDDEN' WHERE id=?", event);
     assertThat(staffing.invitedEvents(guest.actor(), 12, 0).total()).isZero();
-    assertThatThrownBy(() -> staffing.event(guest.actor(), event))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.event(guest.actor(), event)).isInstanceOf(DomainException.class);
   }
 
   @Test
-  void eventInvitation_IssuerAuthorityRemovedThenRestored_DoesNotRevivePendingLinks()
-      throws Exception {
+  void eventInvitation_IssuerAuthorityRemovedThenRestored_DoesNotRevivePendingLinks() throws Exception {
     var owner = person();
     var manager = person();
     var guest = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Scoped manager", 2);
-    organizations.accept(
-        manager.actor(), organizations.invite(owner.actor(), org, false, false, event).token());
+    organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, false, false, event).token());
     var invitation = eventInvitations.create(manager.actor(), event);
     organizations.eventManager(owner.actor(), event, manager.id(), false);
     organizations.eventManager(owner.actor(), event, manager.id(), true);
@@ -854,9 +747,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         .isInstanceOf(DomainException.class);
     assertThat(
             db.queryForObject(
-                "SELECT revoked FROM event_invitation WHERE id=?",
-                Boolean.class,
-                invitation.invitation().id()))
+                "SELECT revoked FROM event_invitation WHERE id=?", Boolean.class, invitation.invitation().id()))
         .isTrue();
     var accepted = eventInvitations.create(manager.actor(), event);
     eventInvitations.accept(guest.actor(), accepted.token());
@@ -868,14 +759,12 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void eventInvitation_OrganizationOrganizerDemoted_RegrantDoesNotResurrectInvitation()
-      throws Exception {
+  void eventInvitation_OrganizationOrganizerDemoted_RegrantDoesNotResurrectInvitation() throws Exception {
     var owner = person();
     var manager = person();
     var guest = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Organizer permissions", 2);
-    organizations.accept(
-        manager.actor(), organizations.invite(owner.actor(), org, false, true, null).token());
+    organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, false, true, null).token());
     var invitation = eventInvitations.create(manager.actor(), event);
     organizations.membership(owner.actor(), org, manager.id(), false, false, false);
     organizations.membership(owner.actor(), org, manager.id(), false, true, false);
@@ -888,16 +777,14 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var owner = person();
     var member = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Existing membership", 2);
-    organizations.accept(
-        member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
+    organizations.accept(member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
     var invitation = eventInvitations.create(owner.actor(), event);
     eventInvitations.accept(member.actor(), invitation.token());
     assertThat(eventInvitations.attendees(owner.actor(), event, 25, 0)).isEmpty();
     organizations.membership(owner.actor(), org, member.id(), false, false, true);
     assertThatThrownBy(() -> eventInvitations.accept(member.actor(), invitation.token()))
         .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> staffing.event(member.actor(), event))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.event(member.actor(), event)).isInstanceOf(DomainException.class);
   }
 
   @Test
@@ -912,38 +799,30 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
                 () -> attempt(() -> eventInvitations.accept(one.actor(), invitation.token())),
                 () -> attempt(() -> eventInvitations.accept(two.actor(), invitation.token()))))
         .containsExactlyInAnyOrder(true, false);
-    assertThat(
-            db.queryForObject(
-                "SELECT count(*) FROM event_attendee WHERE event_id=?", Integer.class, event))
+    assertThat(db.queryForObject("SELECT count(*) FROM event_attendee WHERE event_id=?", Integer.class, event))
         .isEqualTo(1);
   }
 
   @Test
-  void acceptEventInvitation_ConcurrentAuthorityLoss_SerializesGrantWithPermissionChange()
-      throws Exception {
+  void acceptEventInvitation_ConcurrentAuthorityLoss_SerializesGrantWithPermissionChange() throws Exception {
     var owner = person();
     var manager = person();
     var guest = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Permission race", 2);
-    organizations.accept(
-        manager.actor(), organizations.invite(owner.actor(), org, false, false, event).token());
+    organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, false, false, event).token());
     var invitation = eventInvitations.create(manager.actor(), event);
     var result =
         race(
             () -> attempt(() -> eventInvitations.accept(guest.actor(), invitation.token())),
-            () ->
-                attempt(
-                    () -> organizations.eventManager(owner.actor(), event, manager.id(), false)));
+            () -> attempt(() -> organizations.eventManager(owner.actor(), event, manager.id(), false)));
     assertThat(result.getLast()).isTrue();
-    assertThat(staffing.invitedEvents(guest.actor(), 12, 0).total())
-        .isEqualTo(result.getFirst() ? 1 : 0);
+    assertThat(staffing.invitedEvents(guest.actor(), 12, 0).total()).isEqualTo(result.getFirst() ? 1 : 0);
     assertThatThrownBy(() -> eventInvitations.accept(owner.actor(), invitation.token()))
         .isInstanceOf(DomainException.class);
   }
 
   @Test
-  void removeEventAttendee_ConcurrentSignup_SerializesAccessButPreservesCompletedBooking()
-      throws Exception {
+  void removeEventAttendee_ConcurrentSignup_SerializesAccessButPreservesCompletedBooking() throws Exception {
     var owner = person();
     var guest = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Signup removal race", 2);
@@ -951,51 +830,36 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     UUID shift = firstShift(owner, event);
     var result =
         race(
-            () ->
-                attempt(() ->
-                    staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false)),
+            () -> attempt(() -> staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false)),
             () -> attempt(() -> eventInvitations.remove(owner.actor(), event, guest.id())));
     assertThat(result.getLast()).isTrue();
     assertThat(staffing.myRegistrations(guest.actor(), 25, 0)).hasSize(result.getFirst() ? 1 : 0);
     assertThat(staffing.invitedEvents(guest.actor(), 12, 0).total()).isZero();
-    assertThatThrownBy(
-            () -> staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false))
+    assertThatThrownBy(() -> staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false))
         .isInstanceOf(DomainException.class);
   }
 
   @Test
-  void eventInvitation_AgentsAndInvalidPaging_CannotAdministerTransferableAccess()
-      throws Exception {
+  void eventInvitation_AgentsAndInvalidPaging_CannotAdministerTransferableAccess() throws Exception {
     var owner = person();
     var guest = person();
     UUID org = organization(owner), event = privateEvent(owner, org, "Agent boundaries", 2);
     var invitation = eventInvitations.create(owner.actor(), event);
     Actor agent = new Actor(owner.id(), org, true, true);
-    assertThatThrownBy(() -> eventInvitations.create(agent, event))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> eventInvitations.preview(agent, invitation.token()))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> eventInvitations.accept(agent, invitation.token()))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> eventInvitations.list(agent, event, 25, 0))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.create(agent, event)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.preview(agent, invitation.token())).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.accept(agent, invitation.token())).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.list(agent, event, 25, 0)).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> eventInvitations.revoke(agent, event, invitation.invitation().id()))
         .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> eventInvitations.remove(agent, event, guest.id()))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> eventInvitations.list(owner.actor(), event, 0, 0))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> staffing.invitedEvents(guest.actor(), 12, 10001))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.remove(agent, event, guest.id())).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> eventInvitations.list(owner.actor(), event, 0, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.invitedEvents(guest.actor(), 12, 10001)).isInstanceOf(DomainException.class);
     eventInvitations.accept(guest.actor(), invitation.token());
-    assertThatThrownBy(
-            () -> staffing.event(new Actor(guest.id(), UUID.randomUUID(), true, true), event))
+    assertThatThrownBy(() -> staffing.event(new Actor(guest.id(), UUID.randomUUID(), true, true), event))
         .isInstanceOf(DomainException.class);
     assertThat(
-            gql(
-                    owner.browser(),
-                    "query($id:ID!){eventInvitations(eventId:$id){token}}",
-                    Map.of("id", event.toString()))
+            gql(owner.browser(), "query($id:ID!){eventInvitations(eventId:$id){token}}", Map.of("id", event.toString()))
                 .has("errors"))
         .isTrue();
   }
@@ -1026,12 +890,10 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var token = tokens.create(prior, org, "Before recovery", true);
     accounts.recover(person.username(), person.recoveryKey(), NEW_PASSWORD, "test");
     assertThat(tokens.authenticate(token.token())).isNull();
-    assertThatThrownBy(() -> tokens.create(prior, org, "Late", true))
-        .hasMessageContaining("sign in again");
+    assertThatThrownBy(() -> tokens.create(prior, org, "Late", true)).hasMessageContaining("sign in again");
     var current = new Actor(person.id(), null, false, true, 1);
     accounts.changePassword(current, NEW_PASSWORD, PASSWORD, "test");
-    assertThatThrownBy(() -> tokens.create(current, org, "Late", true))
-        .hasMessageContaining("sign in again");
+    assertThatThrownBy(() -> tokens.create(current, org, "Late", true)).hasMessageContaining("sign in again");
   }
 
   @Test
@@ -1039,7 +901,9 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var person = registeredPerson();
     var org = organization(person);
     var other = organization(person);
-    for (int i = 0; i < 9; i++) tokens.create(person.actor(), org, "Test", false);
+    for (int i = 0; i < 9; i++) {
+      tokens.create(person.actor(), org, "Test", false);
+    }
     assertThat(
             race(
                 () -> attempt(() -> tokens.create(person.actor(), org, "Final", false)),
@@ -1074,15 +938,13 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var owner = registeredPerson();
     var member = registeredPerson();
     var org = organization(owner);
-    organizations.accept(
-        member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
+    organizations.accept(member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
     var outcome =
         race(
             () -> attempt(() -> tokens.create(member.actor(), org, "Concurrent token", true)),
             () -> organizations.membership(owner.actor(), org, member.id(), false, false, true));
     assertThat(outcome.getLast()).isTrue();
-    organizations.accept(
-        member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
+    organizations.accept(member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
     assertThat(tokens.list(member.actor(), 0, 0)).isEmpty();
   }
 
@@ -1092,8 +954,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var member = registeredPerson();
     var org = organization(owner);
     var id = event(owner, org, "Example");
-    organizations.accept(
-        member.actor(), organizations.invite(owner.actor(), org, true, false, null).token());
+    organizations.accept(member.actor(), organizations.invite(owner.actor(), org, true, false, null).token());
     organizations.eventManager(owner.actor(), id, member.id(), true);
     var person =
         staffing.members(owner.actor(), org, 25, 0).stream()
@@ -1103,8 +964,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(person.canOrganize()).isTrue();
     assertThat(person.directOrganizer()).isFalse();
     assertThat(person.eventGrantCount()).isOne();
-    assertThat(person.reference())
-        .isEqualTo(staffing.viewer(member.actor()).memberships().getFirst().reference());
+    assertThat(person.reference()).isEqualTo(staffing.viewer(member.actor()).memberships().getFirst().reference());
     organizations.membership(owner.actor(), org, member.id(), false, false, false);
     assertThat(access.organizer(member.actor(), org)).isFalse();
     assertThat(access.manageEvent(member.actor(), id, org)).isTrue();
@@ -1127,13 +987,17 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   @Test
   void createPersonalToken_NeverDefault_ListsAuthenticatesAndRevokesKey() throws Exception {
     var owner = person();
-    var result = gql(owner.browser(), """
-        mutation {
-          createPersonalToken(name:"Default") { token details { id expiresAt expired } }
-          explicit: createPersonalToken(name:"Explicit", expiresInDays:null) { details { expiresAt } }
-          finite: createPersonalToken(name:"Finite", expiresInDays:30) { details { expiresAt } }
-        }
-        """, Map.of());
+    var result =
+        gql(
+            owner.browser(),
+            """
+            mutation {
+              createPersonalToken(name:"Default") { token details { id expiresAt expired } }
+              explicit: createPersonalToken(name:"Explicit", expiresInDays:null) { details { expiresAt } }
+              finite: createPersonalToken(name:"Finite", expiresInDays:30) { details { expiresAt } }
+            }
+            """,
+            Map.of());
     var grant = result.at("/data/createPersonalToken");
     assertThat(grant.at("/details/expiresAt").isNull()).isTrue();
     assertThat(grant.at("/details/expired").booleanValue()).isFalse();
@@ -1165,14 +1029,11 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         .isInstanceOf(DomainException.class);
     var write = tokens.create(owner.actor(), null, "Scheduling", true, 7);
     var actor = tokens.authenticate(write.token());
-    assertThatThrownBy(() -> staffing.members(actor, org, 10, 0))
-        .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> staffing.coverage(actor, event, 10, 0))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.members(actor, org, 10, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.coverage(actor, event, 10, 0)).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> staffing.signup(actor, shift, owner.id(), UUID.randomUUID(), true))
         .isInstanceOf(DomainException.class);
-    assertThatThrownBy(() -> tokens.create(actor, org, "Nested", true))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> tokens.create(actor, org, "Nested", true)).isInstanceOf(DomainException.class);
     var booking = staffing.signup(actor, shift, owner.id(), UUID.randomUUID(), false);
     staffing.cancel(actor, booking.id(), false);
     tokens.revoke(owner.actor(), write.details().id());
@@ -1189,8 +1050,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var date = LocalDate.parse(original.eventDate());
     var days = List.of(date.plusDays(7).toString(), date.plusDays(14).toString());
     var organizer = tokens.authenticate(tokens.create(owner.actor(), org, "Planner", true).token());
-    var personal =
-        tokens.authenticate(tokens.create(owner.actor(), null, "Volunteer", true).token());
+    var personal = tokens.authenticate(tokens.create(owner.actor(), null, "Volunteer", true).token());
     assertThatThrownBy(() -> staffing.addEventDates(personal, id, original.revision(), days))
         .isInstanceOf(DomainException.class);
     staffing.signup(owner.actor(), firstShift(owner, id), owner.id(), UUID.randomUUID(), false);
@@ -1198,41 +1058,27 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var copies = staffing.addEventDates(organizer, id, original.revision(), days);
     assertThat(copies)
         .hasSize(2)
-        .allSatisfy(
-            copy -> {
-              assertThat(copy.seriesId()).isEqualTo(original.seriesId());
-              assertThat(copy.visibility()).isEqualTo("HIDDEN");
-              assertThat(copy.signupOpen()).isFalse();
-              assertThat(copy.discoverable()).isFalse();
-              var shift = copy.jobs().getFirst().shifts().getFirst();
-              assertThat(shift.startsAt()).isEqualTo(copy.eventDate() + "T09:00:00Z");
-              assertThat(shift.capacity()).isEqualTo(4);
-              assertThat(shift.filled()).isZero();
-            });
+        .allSatisfy(copy -> {
+          assertThat(copy.seriesId()).isEqualTo(original.seriesId());
+          assertThat(copy.visibility()).isEqualTo("HIDDEN");
+          assertThat(copy.signupOpen()).isFalse();
+          assertThat(copy.discoverable()).isFalse();
+          var shift = copy.jobs().getFirst().shifts().getFirst();
+          assertThat(shift.startsAt()).isEqualTo(copy.eventDate() + "T09:00:00Z");
+          assertThat(shift.capacity()).isEqualTo(4);
+          assertThat(shift.filled()).isZero();
+        });
     event(owner, org, "Winter Concert");
     var groups = staffing.events(organizer, org, 1, 0, false, true, null);
     assertThat(groups.total()).isEqualTo(2);
     assertThat(groups.items()).hasSize(1);
-    assertThat(
-            staffing
-                .events(organizer, org, 12, 0, false, true, original.seriesId())
-                .series()
-                .getFirst()
-                .dates())
+    assertThat(staffing.events(organizer, org, 12, 0, false, true, original.seriesId()).series().getFirst().dates())
         .isEqualTo(3);
-    assertThat(staffing.events(personal, org, 12, 0, false, true, null).series().getFirst().dates())
-        .isOne();
-    assertThat(
-            staffing
-                .invitedEvents(invited.actor(), 12, 0, false, true, null)
-                .series()
-                .getFirst()
-                .dates())
-        .isOne();
+    assertThat(staffing.events(personal, org, 12, 0, false, true, null).series().getFirst().dates()).isOne();
+    assertThat(staffing.invitedEvents(invited.actor(), 12, 0, false, true, null).series().getFirst().dates()).isOne();
     assertThatThrownBy(() -> staffing.addEventDates(organizer, id, original.revision(), days))
         .isInstanceOf(DomainException.class);
-    assertThat(staffing.events(organizer, org, 12, 0, false, false, original.seriesId()).total())
-        .isEqualTo(3);
+    assertThat(staffing.events(organizer, org, 12, 0, false, false, original.seriesId()).total()).isEqualTo(3);
   }
 
   @Test
@@ -1242,36 +1088,16 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var event =
         staffing.saveEvent(
             owner.actor(),
-            new EventInput(
-                null,
-                org,
-                "Market",
-                "",
-                "",
-                "2030-03-03",
-                "America/Chicago",
-                "HIDDEN",
-                false,
-                null));
+            new EventInput(null, org, "Market", "", "", "2030-03-03", "America/Chicago", "HIDDEN", false, null));
     var job = staffing.saveJob(owner.actor(), new JobInput(null, event.id(), "Setup", "", ""));
     staffing.saveShift(
-        owner.actor(),
-        new ShiftInput(null, job.id(), "2030-03-03T08:30:00Z", "2030-03-03T09:30:00Z", 1));
-    assertThatThrownBy(
-            () ->
-                staffing.addEventDates(
-                    owner.actor(),
-                    event.id(),
-                    event.revision(),
-                    List.of("2030-03-04", "2030-03-10")))
+        owner.actor(), new ShiftInput(null, job.id(), "2030-03-03T08:30:00Z", "2030-03-03T09:30:00Z", 1));
+    assertThatThrownBy(() ->
+            staffing.addEventDates(owner.actor(), event.id(), event.revision(), List.of("2030-03-04", "2030-03-10")))
         .isInstanceOf(DomainException.class);
     assertThat(staffing.events(owner.actor(), org, 12, 0).total()).isOne();
-    var copy =
-        staffing
-            .addEventDates(owner.actor(), event.id(), event.revision(), List.of("2030-03-17"))
-            .getFirst();
-    assertThat(copy.jobs().getFirst().shifts().getFirst().startsAt())
-        .isEqualTo("2030-03-17T07:30:00Z");
+    var copy = staffing.addEventDates(owner.actor(), event.id(), event.revision(), List.of("2030-03-17")).getFirst();
+    assertThat(copy.jobs().getFirst().shifts().getFirst().startsAt()).isEqualTo("2030-03-17T07:30:00Z");
   }
 
   private HttpResponse<String> feed(String token) throws Exception {
@@ -1288,65 +1114,48 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     var org = organization(owner);
     String title = "Winter, Concert; " + "音楽".repeat(23);
     var event = privateEvent(owner, org, title, 2);
-    var booking =
-        staffing.signup(
-            owner.actor(), firstShift(owner, event), owner.id(), UUID.randomUUID(), false);
+    var booking = staffing.signup(owner.actor(), firstShift(owner, event), owner.id(), UUID.randomUUID(), false);
     var text = calendars.download(owner.actor(), booking.id());
     assertThat(text)
         .startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")
-        .contains(
-            "UID:" + booking.id() + "@rallyboro.org",
-            "LOCATION:Private hall",
-            "T090000Z\r\n",
-            "T100000Z\r\n")
+        .contains("UID:" + booking.id() + "@rallyboro.org", "LOCATION:Private hall", "T090000Z\r\n", "T100000Z\r\n")
         .endsWith("END:VCALENDAR\r\n")
         .doesNotContain("Synthetic member", "Private event details", owner.username());
-    assertThat(text.replace("\r\n ", ""))
-        .contains("SUMMARY:Welcome team — Winter\\, Concert\\; " + "音楽".repeat(23));
-    for (var line : text.split("\r\n"))
+    assertThat(text.replace("\r\n ", "")).contains("SUMMARY:Welcome team — Winter\\, Concert\\; " + "音楽".repeat(23));
+    for (var line : text.split("\r\n")) {
       assertThat(line.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);
+    }
     assertThat(calendars.download(owner.actor(), null)).isEqualTo(text);
-    assertThatThrownBy(() -> calendars.download(stranger.actor(), booking.id()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> calendars.download(stranger.actor(), booking.id())).isInstanceOf(DomainException.class);
     var key = tokens.authenticate(tokens.create(owner.actor(), org, "Planner", true).token());
     assertThatThrownBy(() -> calendars.download(key, null)).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> calendars.subscribe(key, null)).isInstanceOf(DomainException.class);
     staffing.cancel(owner.actor(), booking.id(), false);
     assertThat(calendars.download(owner.actor(), null)).doesNotContain("BEGIN:VEVENT");
-    assertThatThrownBy(() -> calendars.download(owner.actor(), booking.id()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> calendars.download(owner.actor(), booking.id())).isInstanceOf(DomainException.class);
   }
 
   @Test
   void subscribe_RotationCancellationAndRecovery_InvalidateOldLinksAndBookings() throws Exception {
     var owner = registeredPerson();
     var event = privateEvent(owner, organization(owner), "Winter Concert", 1);
-    var booking =
-        staffing.signup(
-            owner.actor(), firstShift(owner, event), owner.id(), UUID.randomUUID(), false);
+    var booking = staffing.signup(owner.actor(), firstShift(owner, event), owner.id(), UUID.randomUUID(), false);
     var token = calendars.subscribe(owner.actor(), null);
     var id = calendars.subscription(owner.actor());
     assertThat(id).isNotNull();
-    assertThat(
-            db.queryForObject(
-                "SELECT calendar_hash FROM app_user WHERE id=?", String.class, owner.id()))
+    assertThat(db.queryForObject("SELECT calendar_hash FROM app_user WHERE id=?", String.class, owner.id()))
         .isEqualTo(SecurityConfig.digest(token));
     var response = feed(token);
     assertThat(response.statusCode()).isEqualTo(200);
-    assertThat(response.headers().firstValue("Content-Type").orElseThrow())
-        .startsWith("text/calendar");
+    assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/calendar");
     assertThat(response.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
     assertThat(response.body()).contains("Winter Concert").doesNotContain(token);
-    assertThatThrownBy(() -> calendars.subscribe(owner.actor(), null))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> calendars.subscribe(owner.actor(), null)).isInstanceOf(DomainException.class);
     var replacement = calendars.subscribe(owner.actor(), id);
     assertThat(feed(token).statusCode()).isEqualTo(404);
-    assertThatThrownBy(() -> calendars.revoke(owner.actor(), id))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> calendars.revoke(owner.actor(), id)).isInstanceOf(DomainException.class);
     staffing.cancel(owner.actor(), booking.id(), false);
-    assertThat(feed(replacement).body())
-        .contains("BEGIN:VCALENDAR")
-        .doesNotContain("Winter Concert");
+    assertThat(feed(replacement).body()).contains("BEGIN:VCALENDAR").doesNotContain("Winter Concert");
     calendars.revoke(owner.actor(), calendars.subscription(owner.actor()));
     assertThat(feed(replacement).statusCode()).isEqualTo(404);
     var next = calendars.subscribe(owner.actor(), null);

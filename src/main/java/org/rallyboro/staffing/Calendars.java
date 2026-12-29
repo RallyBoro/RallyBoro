@@ -31,10 +31,12 @@ public class Calendars {
   private UserEntity lock(Actor actor, UUID expected) {
     Access.requireSession(actor);
     var owner = data.users().lockById(actor.id()).orElseThrow();
-    if (actor.localVersion() != null && actor.localVersion() != owner.getAuthVersion())
+    if (actor.localVersion() != null && actor.localVersion() != owner.getAuthVersion()) {
       Access.denied();
-    if (!Objects.equals(expected, owner.getCalendarId()))
+    }
+    if (!Objects.equals(expected, owner.getCalendarId())) {
       throw new DomainException("CONFLICT", "The calendar link changed. Refresh and try again.");
+    }
     return owner;
   }
 
@@ -53,10 +55,10 @@ public class Calendars {
   }
 
   public Optional<String> feed(String token) {
-    if (!token.matches("[A-Za-z0-9_-]{43}")) return Optional.empty();
-    return data.users()
-        .findByCalendarHash(SecurityConfig.digest(token))
-        .map(owner -> upcoming(owner.getId()));
+    if (!token.matches("[A-Za-z0-9_-]{43}")) {
+      return Optional.empty();
+    }
+    return data.users().findByCalendarHash(SecurityConfig.digest(token)).map(owner -> upcoming(owner.getId()));
   }
 
   public String download(Actor actor, UUID registrationId) {
@@ -75,11 +77,10 @@ public class Calendars {
     var booking =
         data.registrations()
             .findById(id)
-            .filter(
-                r ->
-                    owner.equals(r.getParticipant().getUserId())
-                        && "CONFIRMED".equals(r.getStatus())
-                        && r.getBookedEnd().isAfter(Instant.now()))
+            .filter(r ->
+                owner.equals(r.getParticipant().getUserId())
+                    && "CONFIRMED".equals(r.getStatus())
+                    && r.getBookedEnd().isAfter(Instant.now()))
             .orElseThrow(() -> new DomainException("NOT_FOUND", "This shift is unavailable."));
     return RallyCalendar.render(List.of(booking));
   }

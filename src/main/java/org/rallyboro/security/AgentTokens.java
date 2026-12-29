@@ -48,38 +48,41 @@ public class AgentTokens {
 
   public List<AgentToken> list(Actor actor, int historyOffset, int historySize) {
     access.session(actor);
-    if (historyOffset < 0 || historyOffset > 10000 || historySize < 0 || historySize > 100)
+    if (historyOffset < 0 || historyOffset > 10000 || historySize < 0 || historySize > 100) {
       throw new DomainException("INVALID_INPUT", "Invalid token history page.");
+    }
     var now = Instant.now();
     var order = Sort.by(Sort.Direction.DESC, "expiresAt", "id");
     var results = new ArrayList<AgentToken>();
     data.tokens()
         .findAll(AgentTokenRepository.activeFor(actor.id(), now), order)
         .forEach(token -> results.add(details(token, now)));
-    if (historySize > 0)
+    if (historySize > 0) {
       data.tokens()
           .findByUserIdAndRevokedTrueOrUserIdAndExpiresAtLessThanEqual(
               actor.id(), actor.id(), now, new OffsetPage(historySize, historyOffset, order))
           .forEach(token -> results.add(details(token, now)));
+    }
     return results;
   }
 
   @Transactional
   public Actor authenticate(String raw) {
-    var token =
-        data.tokens()
-            .findByTokenHashAndRevokedFalse(SecurityConfig.digest(raw))
-            .orElse(null);
-    if (token == null || token.expiredAt(Instant.now())) return null;
-    var actor =
-        new Actor(token.getUserId(), token.getOrganizationId(), true, token.isWriteEnabled());
-    if (!actor.personalKey() && !access.member(actor, token.getOrganizationId())) return null;
+    var token = data.tokens().findByTokenHashAndRevokedFalse(SecurityConfig.digest(raw)).orElse(null);
+    if (token == null || token.expiredAt(Instant.now())) {
+      return null;
+    }
+    var actor = new Actor(token.getUserId(), token.getOrganizationId(), true, token.isWriteEnabled());
+    if (!actor.personalKey() && !access.member(actor, token.getOrganizationId())) {
+      return null;
+    }
     // Coalesce activity writes and refresh under lock so a concurrent revocation always wins.
     var now = Instant.now();
     if (token.getLastUsedAt() == null || token.getLastUsedAt().isBefore(now.minusSeconds(60))) {
       var current = data.tokens().lockById(token.getId()).orElse(null);
-      if (current == null || current.isRevoked() || current.expiredAt(Instant.now()))
+      if (current == null || current.isRevoked() || current.expiredAt(Instant.now())) {
         return null;
+      }
       current.markUsed(now);
     }
     return actor;
@@ -93,22 +96,28 @@ public class AgentTokens {
   @Transactional
   public TokenGrant create(Actor actor, UUID org, String name, boolean write, Integer days) {
     access.session(actor);
-    if (!policy.allows(days))
+    if (!policy.allows(days)) {
       throw new DomainException("INVALID_INPUT", "Choose an allowed API key lifetime.");
+    }
     // Membership removal locks the organization. Password changes and recovery lock the user.
-    if (org != null)
+    if (org != null) {
       data.organizations()
           .lockById(org)
           .orElseThrow(() -> new DomainException("FORBIDDEN", "Organization unavailable."));
+    }
     var user = data.users().lockById(actor.id()).orElseThrow();
-    if (actor.localVersion() != null && actor.localVersion() != user.getAuthVersion())
+    if (actor.localVersion() != null && actor.localVersion() != user.getAuthVersion()) {
       throw new DomainException("UNAUTHENTICATED", "Please sign in again.");
-    if (org != null && !access.member(actor, org)) Access.denied();
-    if (name.isBlank() || name.length() > 80)
+    }
+    if (org != null && !access.member(actor, org)) {
+      Access.denied();
+    }
+    if (name.isBlank() || name.length() > 80) {
       throw new DomainException("INVALID_INPUT", "Token name must be 1–80 characters.");
-    if (data.tokens().count(AgentTokenRepository.activeFor(actor.id(), Instant.now())) >= 10)
-      throw new DomainException(
-          "LIMIT_EXCEEDED", "Revoke an existing token before creating another.");
+    }
+    if (data.tokens().count(AgentTokenRepository.activeFor(actor.id(), Instant.now())) >= 10) {
+      throw new DomainException("LIMIT_EXCEEDED", "Revoke an existing token before creating another.");
+    }
     String raw = "rb_" + Accounts.secret();
     var token = new AgentTokenEntity(UUID.randomUUID());
     token.setUserId(actor.id());
@@ -116,8 +125,9 @@ public class AgentTokens {
     token.setName(name.strip());
     token.setTokenHash(SecurityConfig.digest(raw));
     token.setWriteEnabled(write);
-    if (days != null)
+    if (days != null) {
       token.setExpiresAt(Instant.now().plus(days, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS));
+    }
     data.tokens().persist(token);
     return new TokenGrant(raw, details(token, Instant.now()));
   }
@@ -125,10 +135,7 @@ public class AgentTokens {
   @Transactional
   public boolean revoke(Actor actor, UUID id) {
     access.session(actor);
-    data.tokens()
-        .lockById(id)
-        .filter(t -> t.getUserId().equals(actor.id()))
-        .ifPresent(t -> t.setRevoked(true));
+    data.tokens().lockById(id).filter(t -> t.getUserId().equals(actor.id())).ifPresent(t -> t.setRevoked(true));
     return true;
   }
 }

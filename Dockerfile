@@ -12,6 +12,7 @@ RUN npm run build
 FROM maven:3.10.2-eclipse-temurin-25 AS build
 WORKDIR /build
 COPY pom.xml ./
+COPY config/checkstyle.xml config/checkstyle.xml
 COPY src src
 COPY --from=frontend /build/frontend/dist frontend/dist
 RUN --mount=type=cache,target=/root/.m2/repository \

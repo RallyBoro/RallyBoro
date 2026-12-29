@@ -1,7 +1,5 @@
 package org.rallyboro.staffing;
 
-import static org.rallyboro.staffing.Models.*;
-
 import java.security.Principal;
 import java.util.HashMap;
 import java.util.List;
@@ -10,11 +8,28 @@ import java.util.UUID;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.AgentTokens;
+import org.rallyboro.staffing.Models.AgentToken;
+import org.rallyboro.staffing.Models.Answer;
+import org.rallyboro.staffing.Models.AnswerInput;
+import org.rallyboro.staffing.Models.EventData;
+import org.rallyboro.staffing.Models.EventInput;
+import org.rallyboro.staffing.Models.EventPage;
+import org.rallyboro.staffing.Models.JobData;
+import org.rallyboro.staffing.Models.JobInput;
+import org.rallyboro.staffing.Models.Member;
+import org.rallyboro.staffing.Models.RegistrationData;
+import org.rallyboro.staffing.Models.SeriesDate;
+import org.rallyboro.staffing.Models.ShiftData;
+import org.rallyboro.staffing.Models.ShiftInput;
+import org.rallyboro.staffing.Models.ShiftRevision;
+import org.rallyboro.staffing.Models.SignupGuidance;
+import org.rallyboro.staffing.Models.TokenGrant;
+import org.rallyboro.staffing.Models.Viewer;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.stereotype.Controller;
 
 @Controller
@@ -43,8 +58,7 @@ public class StaffingController {
       @Argument Boolean past,
       @Argument boolean groupSeries,
       @Argument UUID seriesId) {
-    return service.events(
-        access.actor(principal), organizationId, first, offset, past, groupSeries, seriesId);
+    return service.events(access.actor(principal), organizationId, first, offset, past, groupSeries, seriesId);
   }
 
   @QueryMapping
@@ -56,7 +70,9 @@ public class StaffingController {
   public Map<RegistrationData, Boolean> guest(List<RegistrationData> rows) {
     var guests = service.guestParticipants(rows.stream().map(RegistrationData::participantUser).toList());
     var result = new HashMap<RegistrationData, Boolean>();
-    for (var row : rows) result.put(row, guests.contains(row.participantUser()));
+    for (var row : rows) {
+      result.put(row, guests.contains(row.participantUser()));
+    }
     return result;
   }
 
@@ -84,16 +100,12 @@ public class StaffingController {
 
   @QueryMapping
   public List<Member> members(
-      Principal principal,
-      @Argument UUID organizationId,
-      @Argument int first,
-      @Argument int offset) {
+      Principal principal, @Argument UUID organizationId, @Argument int first, @Argument int offset) {
     return service.members(access.actor(principal), organizationId, first, offset);
   }
 
   @QueryMapping
-  public List<AgentToken> agentTokens(
-      Principal principal, @Argument int historyOffset, @Argument int historySize) {
+  public List<AgentToken> agentTokens(Principal principal, @Argument int historyOffset, @Argument int historySize) {
     return tokens.list(access.actor(principal), historyOffset, historySize);
   }
 
@@ -104,10 +116,7 @@ public class StaffingController {
 
   @MutationMapping
   public List<EventData> addEventDates(
-      Principal principal,
-      @Argument UUID sourceId,
-      @Argument int revision,
-      @Argument List<String> dates) {
+      Principal principal, @Argument UUID sourceId, @Argument int revision, @Argument List<String> dates) {
     return service.addEventDates(access.actor(principal), sourceId, revision, dates);
   }
 
@@ -123,10 +132,7 @@ public class StaffingController {
 
   @MutationMapping
   public boolean deleteJob(
-      Principal principal,
-      @Argument UUID id,
-      @Argument int revision,
-      @Argument List<ShiftRevision> shifts) {
+      Principal principal, @Argument UUID id, @Argument int revision, @Argument List<ShiftRevision> shifts) {
     return service.deleteJob(access.actor(principal), id, revision, shifts);
   }
 
@@ -142,18 +148,14 @@ public class StaffingController {
 
   @MutationMapping
   public RegistrationData signup(
-      Principal principal, @Argument UUID shiftId, @Argument UUID requestId,
-      @Argument List<AnswerInput> answers) {
+      Principal principal, @Argument UUID shiftId, @Argument UUID requestId, @Argument List<AnswerInput> answers) {
     var actor = access.actor(principal);
     return service.signup(actor, shiftId, actor.id(), requestId, false, answers);
   }
 
   @MutationMapping
   public RegistrationData assignVolunteer(
-      Principal principal,
-      @Argument UUID shiftId,
-      @Argument UUID userId,
-      @Argument UUID requestId) {
+      Principal principal, @Argument UUID shiftId, @Argument UUID userId, @Argument UUID requestId) {
     return service.signup(access.actor(principal), shiftId, userId, requestId, true);
   }
 
@@ -174,8 +176,7 @@ public class StaffingController {
       @Argument String name,
       @Argument boolean writeEnabled,
       @Argument ArgumentValue<Integer> expiresInDays) {
-    return createToken(
-        access.actor(principal), organizationId, name, writeEnabled, expiresInDays);
+    return createToken(access.actor(principal), organizationId, name, writeEnabled, expiresInDays);
   }
 
   @MutationMapping
@@ -187,9 +188,7 @@ public class StaffingController {
     return createToken(access.actor(principal), null, name, writeEnabled, expiresInDays);
   }
 
-  private TokenGrant createToken(
-      Actor actor, UUID org, String name, boolean write,
-      ArgumentValue<Integer> days) {
+  private TokenGrant createToken(Actor actor, UUID org, String name, boolean write, ArgumentValue<Integer> days) {
     return days.isOmitted()
         ? tokens.create(actor, org, name, write)
         : tokens.create(actor, org, name, write, days.value());

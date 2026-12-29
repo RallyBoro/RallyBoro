@@ -23,8 +23,9 @@ public class LocalUserDetailsService implements UserDetailsService {
   @Override
   @Transactional(readOnly = true)
   public UserDetails loadUserByUsername(String username) {
-    if (!localEnabled || username == null || username.length() > 40)
+    if (!localEnabled || username == null || username.length() > 40) {
       throw new UsernameNotFoundException("Invalid credentials");
+    }
     var credential =
         data.credentials()
             .findByUsername(username.toLowerCase(Locale.ROOT))

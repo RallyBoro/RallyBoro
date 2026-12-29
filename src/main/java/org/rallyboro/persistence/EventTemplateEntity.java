@@ -12,9 +12,14 @@ public class EventTemplateEntity {
   @Id private UUID id;
   private UUID organizationId;
   private String name;
-  @Column(columnDefinition = "text") private String description;
+
+  @Column(columnDefinition = "text")
+  private String description;
+
   private int revision;
-  @Column(columnDefinition = "text") private String snapshot;
+
+  @Column(columnDefinition = "text")
+  private String snapshot;
 
   protected EventTemplateEntity() {}
 
@@ -30,10 +35,27 @@ public class EventTemplateEntity {
     revision++;
   }
 
-  public UUID getId() { return id; }
-  public UUID getOrganizationId() { return organizationId; }
-  public String getName() { return name; }
-  public String getDescription() { return description; }
-  public int getRevision() { return revision; }
-  public String getSnapshot() { return snapshot; }
+  public UUID getId() {
+    return id;
+  }
+
+  public UUID getOrganizationId() {
+    return organizationId;
+  }
+
+  public String getName() {
+    return name;
+  }
+
+  public String getDescription() {
+    return description;
+  }
+
+  public int getRevision() {
+    return revision;
+  }
+
+  public String getSnapshot() {
+    return snapshot;
+  }
 }

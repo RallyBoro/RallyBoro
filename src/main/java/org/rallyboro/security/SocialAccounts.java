@@ -27,14 +27,15 @@ public class SocialAccounts {
   }
 
   public record Method(UUID id, String provider, boolean current) {}
+
   public record Methods(boolean password, List<Method> linked) {}
 
   private final PersistenceRepositories data;
   private final Access access;
   private final boolean local;
 
-  public SocialAccounts(PersistenceRepositories data, Access access,
-      @Value("${rallyboro.local-accounts:true}") boolean local) {
+  public SocialAccounts(
+      PersistenceRepositories data, Access access, @Value("${rallyboro.local-accounts:true}") boolean local) {
     this.data = data;
     this.access = access;
     this.local = local;
@@ -42,15 +43,19 @@ public class SocialAccounts {
 
   @Transactional(readOnly = true)
   public Optional<Session> login(ExternalIdentityId id) {
-    return data.identities().findById(id)
+    return data.identities()
+        .findById(id)
         .filter(link -> !data.guests().existsById(link.getUserId()))
         .map(link -> new Session(link.getLinkId()));
   }
 
   public Session enroll(ExternalIdentityId id, String name) {
-    if (name == null || name.isBlank() || name.length() > 80)
+    if (name == null || name.isBlank() || name.length() > 80) {
       throw new DomainException("INVALID_INPUT", "Enter a display name of 1–80 characters.");
-    if (data.identities().existsById(id)) throw conflict();
+    }
+    if (data.identities().existsById(id)) {
+      throw conflict();
+    }
     var user = new UserEntity(UUID.randomUUID());
     user.setDisplayName(name.strip());
     data.users().persist(user);
@@ -83,32 +88,45 @@ public class SocialAccounts {
     UUID user = owner(auth);
     data.users().lockById(user).orElseThrow();
     // Recheck after waiting for concurrent disconnects or password resets.
-    if (!owner(auth).equals(user)) Access.denied();
+    if (!owner(auth).equals(user)) {
+      Access.denied();
+    }
     return user;
   }
 
   public void link(Authentication auth, ExternalIdentityId identity) {
     UUID user = lockOwner(auth);
-    if (data.identities().existsById(identity)) throw conflict();
+    if (data.identities().existsById(identity)) {
+      throw conflict();
+    }
     attach(identity, user);
   }
 
   @Transactional(readOnly = true)
   public Methods methods(Authentication auth) {
     UUID user = owner(auth);
-    var linked = data.identities().findByUserId(user).stream()
-        .map(link -> new Method(link.getLinkId(), SocialProviders.label(link.getId()),
-            new Session(link.getLinkId()).equals(auth.getPrincipal())))
-        .toList();
+    var linked =
+        data.identities().findByUserId(user).stream()
+            .map(link ->
+                new Method(
+                    link.getLinkId(),
+                    SocialProviders.label(link.getId()),
+                    new Session(link.getLinkId()).equals(auth.getPrincipal())))
+            .toList();
     return new Methods(local && data.credentials().existsById(user), linked);
   }
 
   public void disconnect(Authentication auth, UUID linkId) {
     UUID user = lockOwner(auth);
     // The current sign-in method always remains available, including for passwordless users.
-    if (new Session(linkId).equals(auth.getPrincipal())) Access.denied();
-    var link = data.identities().findByLinkId(linkId)
-        .filter(item -> user.equals(item.getUserId())).orElseThrow(SocialAccounts::conflict);
+    if (new Session(linkId).equals(auth.getPrincipal())) {
+      Access.denied();
+    }
+    var link =
+        data.identities()
+            .findByLinkId(linkId)
+            .filter(item -> user.equals(item.getUserId()))
+            .orElseThrow(SocialAccounts::conflict);
     data.identities().delete(link);
   }
 }

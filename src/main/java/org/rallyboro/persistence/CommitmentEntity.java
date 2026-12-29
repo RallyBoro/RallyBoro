@@ -22,8 +22,19 @@ public class CommitmentEntity {
     this.quantity = quantity;
   }
 
-  public UUID getRequestId() { return requestId; }
-  public UUID getUserId() { return userId; }
-  public int getQuantity() { return quantity; }
-  public void setQuantity(int value) { quantity = value; }
+  public UUID getRequestId() {
+    return requestId;
+  }
+
+  public UUID getUserId() {
+    return userId;
+  }
+
+  public int getQuantity() {
+    return quantity;
+  }
+
+  public void setQuantity(int value) {
+    quantity = value;
+  }
 }

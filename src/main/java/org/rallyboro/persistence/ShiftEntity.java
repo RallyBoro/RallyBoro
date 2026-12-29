@@ -39,8 +39,13 @@ public class ShiftEntity {
   @Column(columnDefinition = "text")
   private String questions = "[]";
 
-  public String getQuestions() { return questions; }
-  public void setQuestions(String value) { questions = value; }
+  public String getQuestions() {
+    return questions;
+  }
+
+  public void setQuestions(String value) {
+    questions = value;
+  }
 
   @Id
   @Column(name = "id")

@@ -27,9 +27,9 @@ public class GuestController {
   }
 
   private void separateAgentCredentials(Principal principal) {
-    if (principal instanceof Authentication auth
-        && auth.getPrincipal() instanceof Actor actor
-        && actor.agent()) Access.denied();
+    if (principal instanceof Authentication auth && auth.getPrincipal() instanceof Actor actor && actor.agent()) {
+      Access.denied();
+    }
   }
 
   @QueryMapping
@@ -47,11 +47,11 @@ public class GuestController {
       @Argument String verificationCode,
       @Argument String returnKey,
       @ContextValue("clientAddress") String address) {
-    if (principal != null && !(principal instanceof AnonymousAuthenticationToken))
+    if (principal != null && !(principal instanceof AnonymousAuthenticationToken)) {
       throw new DomainException(
           "FORBIDDEN",
-          "Use your signed-in account to accept this invitation, or sign out to continue as a"
-              + " guest.");
+          "Use your signed-in account to accept this invitation, or sign out to continue as a" + " guest.");
+    }
     return guests.begin(token, displayName, returnKey, email, verificationCode, address);
   }
 
@@ -86,30 +86,31 @@ public class GuestController {
   }
 
   @QueryMapping
-  public String guestCalendar(
-      Principal principal, @Argument String returnKey, @Argument UUID registrationId) {
+  public String guestCalendar(Principal principal, @Argument String returnKey, @Argument UUID registrationId) {
     separateAgentCredentials(principal);
     return guests.calendar(returnKey, registrationId);
   }
 
   @QueryMapping
-  public String guestEventCalendar(
-      Principal principal, @Argument String returnKey, @Argument UUID eventId) {
+  public String guestEventCalendar(Principal principal, @Argument String returnKey, @Argument UUID eventId) {
     separateAgentCredentials(principal);
     return guests.eventCalendar(returnKey, eventId);
   }
 
   @QueryMapping
   public Portal guestPortal(
-      Principal principal, @Argument String returnKey, @Argument UUID eventId,
-      @Argument int first, @Argument int offset) {
+      Principal principal,
+      @Argument String returnKey,
+      @Argument UUID eventId,
+      @Argument int first,
+      @Argument int offset) {
     separateAgentCredentials(principal);
     return guests.portal(returnKey, eventId, first, offset);
   }
 
   @QueryMapping
-  public List<Models.Answer> guestPreviousAnswers(Principal principal, @Argument String returnKey,
-      @Argument UUID shiftId) {
+  public List<Models.Answer> guestPreviousAnswers(
+      Principal principal, @Argument String returnKey, @Argument UUID shiftId) {
     separateAgentCredentials(principal);
     return guests.previousAnswers(returnKey, shiftId);
   }
@@ -119,14 +120,14 @@ public class GuestController {
       Principal principal,
       @Argument String returnKey,
       @Argument UUID shiftId,
-      @Argument UUID requestId, @Argument List<Models.AnswerInput> answers) {
+      @Argument UUID requestId,
+      @Argument List<Models.AnswerInput> answers) {
     separateAgentCredentials(principal);
     return guests.signup(returnKey, shiftId, requestId, answers);
   }
 
   @MutationMapping
-  public GuestRegistration guestCancel(
-      Principal principal, @Argument String returnKey, @Argument UUID id) {
+  public GuestRegistration guestCancel(Principal principal, @Argument String returnKey, @Argument UUID id) {
     separateAgentCredentials(principal);
     return guests.cancel(returnKey, id);
   }

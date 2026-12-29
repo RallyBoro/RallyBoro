@@ -1,3 +1,4 @@
+import { QueueFields, readRules } from "./ShiftQueue";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Link,
@@ -271,6 +272,7 @@ function JobFields({ job }: { job?: Job }) {
         Eligibility notes
         <textarea name="eligibility" maxLength={1000} defaultValue={job?.eligibility} />
       </label>
+      <QueueFields rules={job?.rules} />
       <QuestionEditor questions={job?.questions} />
     </>
   );
@@ -317,6 +319,7 @@ function ShiftFields({ event, job, shift }: { event: Event; job: Job; shift?: Sh
           />
         </label>
       </div>
+      <QueueFields shift rules={shift?.rules} />
       <QuestionEditor questions={shift?.questions} inherited={job.questions?.length} />
       {!!shift?.filled && (
         <p className="small muted">
@@ -372,6 +375,7 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
       startsAt: start.toString(),
       endsAt: end.toString(),
       capacity: Number(f.get("capacity")),
+      rules: readRules(f),
       questions: readQuestions(f),
     },
   });
@@ -380,7 +384,7 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
 
 export function EventEditor() {
   const { id } = useParams();
-  const { organization, publicDiscoveryEnabled } = useSession();
+  const { organization, publicDiscoveryEnabled, approvalsEnabled, waitlistsEnabled } = useSession();
   const navigate = useNavigate();
   const location = useLocation() as Location<{ from?: string } | null>;
   const load = useLoad(async () => (id ? client.request(G.EventDocument, { id }) : null), [id]);
@@ -530,6 +534,7 @@ export function EventEditor() {
         name: String(f.get("name")),
         description: String(f.get("description")),
         eligibility: String(f.get("eligibility")),
+        rules: readRules(f),
         questions: readQuestions(f),
       },
     });
@@ -673,6 +678,11 @@ export function EventEditor() {
         <div className="editor-line">
           <h3 id={"job-" + job.id}>{job.name}</h3>
           <div className="editor-tools">
+            {booked && (approvalsEnabled || waitlistsEnabled) && editing !== job.id && (
+              <button type="button" onClick={() => change(job.id)}>
+                Signup settings
+              </button>
+            )}
             {!booked && editing !== job.id && (
               <button type="button" aria-label={"Edit job " + job.name} onClick={() => change(job.id)}>
                 <Pencil size={15} aria-hidden /> Edit job
@@ -687,10 +697,34 @@ export function EventEditor() {
         </div>
         {savedHere(job.id)}
         {editing === job.id ? (
-          form("Edit job", "Save job", <JobFields job={job} />, (f) => saveJob(f, job), "Job saved.", {
-            label: "Delete job",
-            run: () => remove(job),
-          })
+          booked ? (
+            form(
+              "Signup settings",
+              "Save settings",
+              <QueueFields rules={job.rules} />,
+              async (f) => {
+                const result = await client.request(G.SaveJobDocument, {
+                  input: {
+                    id: job.id,
+                    eventId: job.eventId,
+                    name: job.name,
+                    description: job.description,
+                    eligibility: job.eligibility,
+                    revision: job.revision,
+                    questions: null,
+                    rules: readRules(f),
+                  },
+                });
+                return result.saveJob.id;
+              },
+              "Signup settings saved.",
+            )
+          ) : (
+            form("Edit job", "Save job", <JobFields job={job} />, (f) => saveJob(f, job), "Job saved.", {
+              label: "Delete job",
+              run: () => remove(job),
+            })
+          )
         ) : (
           <>
             {job.description && <p className="muted small">{job.description}</p>}

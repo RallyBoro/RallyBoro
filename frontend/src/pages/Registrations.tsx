@@ -1,3 +1,4 @@
+import { Requests } from "./ShiftQueue";
 import { MySupplies } from "./Supplies";
 import { CalendarTools, ShiftCalendar } from "./Calendar";
 import { useState } from "react";
@@ -53,6 +54,7 @@ export function Registrations() {
       </div>
       <CalendarTools />
       <MySupplies />
+      <Requests changed={load.refresh} />
       {error && <Alert>{error}</Alert>}
       {notice && (
         <p role="status" className="success">

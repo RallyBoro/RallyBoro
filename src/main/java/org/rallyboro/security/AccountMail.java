@@ -18,6 +18,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.CredentialEntity;
+import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -105,6 +106,30 @@ public class AccountMail {
   public String verifyGuest(String input, String code, String invitation) {
     String email = address(input);
     consumeCode(guestPurpose(invitation), email, code);
+    return tag(email);
+  }
+
+  public byte[] promotionRecipient(UUID request, CredentialEntity credential, GuestAccessEntity guest, String input) {
+    if (credential != null && credential.getVerifiedEmail() != null) {
+      return key.encrypt(request, email(credential));
+    }
+    if (guest != null && guest.matchesEmail(tag(address(input)))) {
+      return key.encrypt(request, address(input));
+    }
+    throw new DomainException(DomainErrorCode.INVALID_INPUT, "Use your verified email for automatic promotion.");
+  }
+
+  public String promotionAddress(UUID request, byte[] encrypted, CredentialEntity credential, GuestAccessEntity guest) {
+    if (encrypted == null) {
+      return null;
+    }
+    String recipient = key.decrypt(request, encrypted);
+    boolean verified =
+        credential != null && credential.getVerifiedEmail() != null && recipient.equals(email(credential));
+    return verified || (guest != null && guest.matchesEmail(tag(recipient))) ? recipient : null;
+  }
+
+  private String tag(String email) {
     try {
       Mac mac = Mac.getInstance("HmacSHA256");
       mac.init(guestIndex);

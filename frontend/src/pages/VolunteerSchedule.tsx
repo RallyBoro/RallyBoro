@@ -1,3 +1,4 @@
+import { Apply, Counts, queued } from "./ShiftQueue";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Empty, availability, shiftRange, shiftOpen } from "../ui";
@@ -39,6 +40,8 @@ export function VolunteerSchedule({
   feedback,
   onSignup,
   onCancel,
+  changed,
+  returnKey,
   guest = false,
 }: {
   event: Schedule;
@@ -49,6 +52,8 @@ export function VolunteerSchedule({
   feedback?: SignupFeedback;
   onSignup: (shiftId: string) => void;
   onCancel: (id: string, job: string, range: string) => void;
+  changed: () => void;
+  returnKey?: string;
   guest?: boolean;
 }) {
   const result = useRef<HTMLDivElement>(null);
@@ -91,6 +96,7 @@ export function VolunteerSchedule({
             </p>
           )}
           {job.shifts.map((shift) => {
+            const info = byShift.get(shift.id)?.queue;
             const registrationId = byShift.get(shift.id)?.registrationId;
             const status = shiftStatus(event, shift, byShift.get(shift.id), now);
             const range = shiftRange(shift, event.timezone);
@@ -107,6 +113,7 @@ export function VolunteerSchedule({
                       {shift.remaining} of {shift.capacity} {shift.capacity === 1 ? "place" : "places"} available
                     </span>
                   )}
+                  <Counts info={info} />
                   {personal && (
                     <span className="signup-guidance" id={"guidance-" + shift.id}>
                       {status === "Time conflict" && "You already have a shift at this time. "}
@@ -118,15 +125,31 @@ export function VolunteerSchedule({
                     </span>
                   )}
                 </div>
-                <button
-                  className={status ? "shift-status" : "primary"}
-                  aria-label={status || `Sign up for ${job.name}, ${range}`}
-                  aria-describedby={personal ? "guidance-" + shift.id : undefined}
-                  disabled={!!status || !!busy || refreshing}
-                  onClick={() => onSignup(shift.id)}
-                >
-                  {busy === shift.id ? "Confirming…" : status || "Sign up"}
-                </button>
+                {!registrationId &&
+                event.canParticipate &&
+                event.signupOpen &&
+                shiftOpen(shift, now) &&
+                queued(info, shift.remaining) ? (
+                  <Apply
+                    info={info}
+                    shift={shift}
+                    job={job}
+                    started={Date.parse(event.startsAt) <= now}
+                    changed={changed}
+                    returnKey={returnKey}
+                    disabled={!!busy || !!refreshing}
+                  />
+                ) : (
+                  <button
+                    className={status ? "shift-status" : "primary"}
+                    aria-label={status || `Sign up for ${job.name}, ${range}`}
+                    aria-describedby={personal ? "guidance-" + shift.id : undefined}
+                    disabled={!!status || !!busy || refreshing}
+                    onClick={() => onSignup(shift.id)}
+                  >
+                    {busy === shift.id ? "Confirming…" : status || "Sign up"}
+                  </button>
+                )}
                 {registrationId && shiftOpen(shift, now) && (
                   <button
                     disabled={!!busy || refreshing}

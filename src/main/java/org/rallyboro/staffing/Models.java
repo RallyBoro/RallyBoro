@@ -2,6 +2,7 @@ package org.rallyboro.staffing;
 
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.persistence.QueueRules;
 
 public final class Models {
   private Models() {}
@@ -107,7 +108,19 @@ public final class Models {
       String description,
       String eligibility,
       Integer revision,
-      List<Question> questions) {
+      List<Question> questions,
+      QueueRules rules) {
+    public JobInput(
+        UUID id,
+        UUID eventId,
+        String name,
+        String description,
+        String eligibility,
+        Integer revision,
+        List<Question> questions) {
+      this(id, eventId, name, description, eligibility, revision, questions, null);
+    }
+
     public JobInput(UUID id, UUID eventId, String name, String description, String eligibility, Integer revision) {
       this(id, eventId, name, description, eligibility, revision, null);
     }
@@ -118,7 +131,19 @@ public final class Models {
   }
 
   public record ShiftInput(
-      UUID id, UUID jobId, String startsAt, String endsAt, int capacity, Integer revision, List<Question> questions) {
+      UUID id,
+      UUID jobId,
+      String startsAt,
+      String endsAt,
+      int capacity,
+      Integer revision,
+      List<Question> questions,
+      QueueRules rules) {
+    public ShiftInput(
+        UUID id, UUID jobId, String startsAt, String endsAt, int capacity, Integer revision, List<Question> questions) {
+      this(id, jobId, startsAt, endsAt, capacity, revision, questions, null);
+    }
+
     public ShiftInput(UUID id, UUID jobId, String startsAt, String endsAt, int capacity, Integer revision) {
       this(id, jobId, startsAt, endsAt, capacity, revision, null);
     }
@@ -140,7 +165,9 @@ public final class Models {
       boolean apiKeyNeverAllowed,
       Integer apiKeyDefaultDays,
       boolean guestEmailEnabled,
-      int minimumPasswordLength) {}
+      int minimumPasswordLength,
+      boolean approvalsEnabled,
+      boolean waitlistsEnabled) {}
 
   public record Viewer(UUID id, String displayName, boolean systemAdministrator, List<Membership> memberships) {}
 
@@ -228,7 +255,8 @@ public final class Models {
       String eligibility,
       int revision,
       List<Question> questions,
-      List<ShiftData> shifts) {}
+      List<ShiftData> shifts,
+      QueueRules rules) {}
 
   public record ShiftData(
       UUID id,
@@ -239,9 +267,10 @@ public final class Models {
       int filled,
       int remaining,
       int revision,
-      List<Question> questions) {}
+      List<Question> questions,
+      QueueRules rules) {}
 
-  public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict) {}
+  public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict, ShiftQueue.Info queue) {}
 
   public record BookedSchedule(String jobName, String startsAt, String endsAt, String timezone) {}
 

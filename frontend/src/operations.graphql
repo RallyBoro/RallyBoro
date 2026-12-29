@@ -1,4 +1,8 @@
 fragment Slot on Shift {
+  rules {
+    approvalRequired
+    waitlistEnabled
+  }
   questions {
     ...QuestionFields
   }
@@ -12,6 +16,10 @@ fragment Slot on Shift {
   remaining
 }
 fragment JobFields on Job {
+  rules {
+    approvalRequired
+    waitlistEnabled
+  }
   questions {
     ...QuestionFields
   }
@@ -117,6 +125,9 @@ query Event($id: ID!) {
     ...EventFields
   }
   signupGuidance(eventId: $id) {
+    queue {
+      ...QueueDetails
+    }
     shiftId
     registrationId
     conflict
@@ -409,6 +420,8 @@ query AppInfo {
   appInfo {
     billingEnabled
     templatesEnabled
+    approvalsEnabled
+    waitlistsEnabled
     apiKeyLifetimes
     apiKeyNeverAllowed
     apiKeyDefaultDays
@@ -555,6 +568,9 @@ query GuestPortal($returnKey: String!, $eventId: ID) {
       }
     }
     signupGuidance {
+      queue {
+        ...QueueDetails
+      }
       shiftId
       registrationId
       conflict
@@ -832,4 +848,72 @@ mutation GrantBilling($input: BillingGrantInput!) {
       ...AdminActivity
     }
   }
+}
+fragment QueueDetails on QueueInfo {
+  applicationsEnabled
+  approvalRequired
+  waitlistEnabled
+  pending
+  waiting
+  mine
+  status
+  automatic
+  autoAvailable
+  cutoffHours
+}
+fragment RequestDetails on ShiftRequest {
+  id
+  status
+  name
+  jobName
+  eventTitle
+  startsAt
+  timezone
+  position
+  automatic
+  autoAvailable
+  cutoffHours
+  conflict
+  answers {
+    questionId
+    prompt
+    values
+  }
+  emailFailed
+}
+query ShiftRequests($shiftId: ID!, $page: Int!) {
+  shiftRequests(shiftId: $shiftId, page: $page) {
+    ...RequestDetails
+  }
+}
+query MyShiftRequests($returnKey: String, $page: Int!) {
+  myShiftRequests(returnKey: $returnKey, page: $page) {
+    ...RequestDetails
+  }
+}
+mutation JoinShiftQueue(
+  $shiftId: ID!
+  $requestId: ID!
+  $answers: [AnswerInput!]!
+  $automatic: Boolean!
+  $guestEmail: String
+  $returnKey: String
+) {
+  joinShiftQueue(
+    shiftId: $shiftId
+    requestId: $requestId
+    answers: $answers
+    automatic: $automatic
+    guestEmail: $guestEmail
+    returnKey: $returnKey
+  )
+}
+mutation UpdateShiftRequest(
+  $id: ID!
+  $action: QueueAction!
+  $contacted: Boolean!
+  $guestEmail: String
+  $returnKey: String
+) {
+  updateShiftRequest(id: $id, action: $action, contacted: $contacted, guestEmail: $guestEmail, returnKey: $returnKey)
 }

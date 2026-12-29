@@ -8,6 +8,8 @@ type Membership = Viewer["memberships"][number];
 export const Session = createContext<{
   viewer: Viewer;
   templatesEnabled: boolean;
+  approvalsEnabled: boolean;
+  waitlistsEnabled: boolean;
   publicDiscoveryEnabled: boolean;
   organization: Membership;
   reload: (organizationId?: string) => void;

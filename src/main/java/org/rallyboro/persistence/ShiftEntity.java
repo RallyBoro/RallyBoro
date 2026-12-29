@@ -1,6 +1,7 @@
 package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -13,6 +14,16 @@ import java.util.UUID;
 @Entity
 @Table(name = "shift")
 public class ShiftEntity {
+  @Embedded private QueueRules queueRules;
+
+  public QueueRules getQueueRules() {
+    return QueueRules.of(queueRules);
+  }
+
+  public void setQueueRules(QueueRules rules) {
+    queueRules = rules;
+  }
+
   @Column(name = "removed")
   private boolean removed;
 

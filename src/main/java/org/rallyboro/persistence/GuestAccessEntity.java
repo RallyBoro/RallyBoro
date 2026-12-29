@@ -46,6 +46,10 @@ public class GuestAccessEntity {
     expiresAt = Instant.now().plusSeconds(86400);
   }
 
+  public boolean matchesEmail(String tag) {
+    return tag.equals(emailTag);
+  }
+
   public boolean isEmailVerified() {
     return emailTag != null;
   }

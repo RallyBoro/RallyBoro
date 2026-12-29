@@ -11,8 +11,10 @@ import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.rallyboro.domain.QueueStatus;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.QueueRules;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.AccountMail;
 import org.rallyboro.security.Accounts;
@@ -24,6 +26,9 @@ import org.rallyboro.staffing.Guests;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
+import org.rallyboro.staffing.PromotionDelivery;
+import org.rallyboro.staffing.ShiftQueue;
+import org.rallyboro.staffing.ShiftQueue.Action;
 import org.rallyboro.staffing.StaffingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,6 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(
     properties = {
       "rallyboro.guest-email-enabled=true",
+      "rallyboro.approvals-enabled=true",
+      "rallyboro.waitlists-enabled=true",
       "spring.mail.host=invalid.example.test",
       "rallyboro.email.from=sender@example.test",
       "rallyboro.email.origin=https://alpha.example.test:10000",
@@ -396,5 +403,42 @@ class AccountEmailTest extends PostgresIntegrationTest {
     staffing.cancel(user, extra.id(), false);
     var again = staffing.signup(user, shifts[0], user.id(), UUID.randomUUID(), false);
     assertThat(contacts.assignment(manager, again.id())).isEqualTo(new Contacts.Contact(null, null));
+  }
+
+  @Autowired ShiftQueue queue;
+
+  @Autowired PromotionDelivery delivery;
+
+  @Test
+  void cancel_VerifiedWaitlistConsent_CreatesOneBookingAndDeliversOnce() throws Exception {
+    String host = "promohost@example.test", email = "promovolunteer@example.test";
+    var account = accounts.register("promohost", "Host", PASSWORD, host, code(null, host), "local");
+    var person = accounts.register("promovolunteer", "Volunteer", PASSWORD, email, code(null, email), "local");
+    var manager = new Actor(account.id(), null, false, true);
+    var user = new Actor(person.id(), null, false, true);
+    UUID org = organizations.create(manager, "Queue").id();
+    organizations.accept(user, organizations.invite(manager, org, false, false, null).token());
+    String date = LocalDate.now().plusDays(7).toString();
+    var event =
+        staffing.saveEvent(manager, new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
+    var job =
+        staffing.saveJob(
+            manager, new JobInput(null, event.id(), "Welcome team", "", "", null, null, new QueueRules(false, true)));
+    var shift =
+        staffing.saveShift(manager, new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 1));
+    staffing.saveEvent(
+        manager, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC", "PRIVATE", true, event.revision()));
+    var booking = staffing.signup(manager, shift.id(), manager.id(), UUID.randomUUID(), false);
+    var id = queue.join(user, shift.id(), UUID.randomUUID(), List.of(), false, null);
+    assertThat(queue.list(user, null, 0).getFirst().automatic()).isFalse();
+    queue.update(user, id, Action.OPT_IN, false, null);
+    staffing.cancel(manager, booking.id(), false);
+    staffing.cancel(manager, booking.id(), false);
+    assertThat(queue.list(manager, shift.id(), 0).getFirst().status()).isEqualTo(QueueStatus.CONFIRMED);
+    assertThat(db.queryForObject("select count(*) from promotion_email where id=?", Integer.class, id)).isOne();
+    delivery.deliver();
+    delivery.deliver();
+    assertThat(inbox.read(email)).contains("Welcome team");
+    assertThat(inbox.messages).isEmpty();
   }
 }

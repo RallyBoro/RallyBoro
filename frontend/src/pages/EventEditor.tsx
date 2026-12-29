@@ -9,8 +9,8 @@ import {
   useParams,
 } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Check, Clock3, LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
-import { OpenSignups } from "./EventActions";
-import { client, message } from "../api";
+import { FundingHelp, OpenSignups, saveWithFunding } from "./EventActions";
+import { client, errorCode, message } from "../api";
 import { useSession, supportedZone, today, dateLabel, Alert, useLoad, Loader, LoadError } from "../ui";
 import * as G from "../generated";
 import { QuestionEditor, readQuestions } from "./Questions";
@@ -387,6 +387,7 @@ export function EventEditor() {
   const event = load.data?.event;
   const [editing, setEditing] = useState(id ? "" : "event");
   const [error, setError] = useState("");
+  const [uncovered, setUncovered] = useState(false);
   const [saved, setSaved] = useState<{ key: string; text: string }>();
   const [busy, setBusy] = useState(false);
   const editor = useRef<HTMLDivElement>(null);
@@ -488,35 +489,33 @@ export function EventEditor() {
         throw new Error("A clock change skips or repeats this time. Choose another time.");
       }
     }
-    const result = await client.request(G.SaveEventDocument, {
-      input: {
-        id: event?.id ?? null,
-        organizationId: event?.organizationId ?? organization.organizationId,
-        title: String(f.get("title")),
-        description: String(f.get("description")),
-        location: String(f.get("location")),
-        latitude: !publicDiscoveryEnabled
-          ? (event?.latitude ?? null)
-          : f.get("latitude")
-            ? Number(f.get("latitude"))
-            : null,
-        longitude: !publicDiscoveryEnabled
-          ? (event?.longitude ?? null)
-          : f.get("longitude")
-            ? Number(f.get("longitude"))
-            : null,
-        discoverable:
-          visibility === "PUBLIC" && (publicDiscoveryEnabled ? f.has("discoverable") : (event?.discoverable ?? false)),
-        eventDate: day.toString(),
-        startsAt,
-        endsAt,
-        timezone: zone,
-        visibility,
-        signupOpen: !!event && visibility !== "HIDDEN" && f.has("open"),
-        revision: event?.revision ?? null,
-      },
+    const result = await saveWithFunding({
+      id: event?.id ?? null,
+      organizationId: event?.organizationId ?? organization.organizationId,
+      title: String(f.get("title")),
+      description: String(f.get("description")),
+      location: String(f.get("location")),
+      latitude: !publicDiscoveryEnabled
+        ? (event?.latitude ?? null)
+        : f.get("latitude")
+          ? Number(f.get("latitude"))
+          : null,
+      longitude: !publicDiscoveryEnabled
+        ? (event?.longitude ?? null)
+        : f.get("longitude")
+          ? Number(f.get("longitude"))
+          : null,
+      discoverable:
+        visibility === "PUBLIC" && (publicDiscoveryEnabled ? f.has("discoverable") : (event?.discoverable ?? false)),
+      eventDate: day.toString(),
+      startsAt,
+      endsAt,
+      timezone: zone,
+      visibility,
+      signupOpen: !!event && visibility !== "HIDDEN" && f.has("open"),
+      revision: event?.revision ?? null,
     });
-    return result.saveEvent.id;
+    return result?.saveEvent.id;
   }
 
   async function saveJob(f: FormData, job?: Job) {
@@ -586,6 +585,7 @@ export function EventEditor() {
     async function submit(e: FormEvent<HTMLFormElement>) {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
+      setUncovered(false);
       setError("");
       setBusy(true);
       try {
@@ -604,6 +604,7 @@ export function EventEditor() {
           load.refresh();
         }
       } catch (e) {
+        setUncovered(errorCode(e) === "COVERAGE_REQUIRED");
         setError(message(e));
       } finally {
         setBusy(false);
@@ -631,7 +632,8 @@ export function EventEditor() {
           {fields}
           {error && (
             <p className="alert" role="alert" tabIndex={-1} ref={feedback}>
-              {error}
+              {error}{" "}
+              {uncovered && <FundingHelp organizationId={event?.organizationId ?? organization.organizationId} />}
             </p>
           )}
           <div className="action-row">

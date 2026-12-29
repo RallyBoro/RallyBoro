@@ -110,8 +110,8 @@ public class StaffingController {
   }
 
   @MutationMapping
-  public EventData saveEvent(Principal principal, @Argument EventInput input) {
-    return service.saveEvent(access.actor(principal), input);
+  public EventData saveEvent(Principal principal, @Argument EventInput input, @Argument boolean confirmCredit) {
+    return service.saveEvent(access.actor(principal), input, confirmCredit);
   }
 
   @MutationMapping

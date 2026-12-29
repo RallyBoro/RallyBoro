@@ -7,7 +7,11 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.UUID;
+import org.rallyboro.billing.BillingPolicy.Product;
 import org.rallyboro.billing.BillingPolicy.Provider;
+import org.rallyboro.billing.BillingService;
+import org.rallyboro.billing.BillingService.GrantInput;
+import org.rallyboro.security.Access.Actor;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -76,7 +80,8 @@ public class PilotUiServer {
       }
       ApplicationRunner seed =
           ignored -> {
-            var fixtures = new TestAccounts(context.getBean(JdbcTemplate.class), UUID.randomUUID());
+            UUID organization = UUID.randomUUID();
+            var fixtures = new TestAccounts(context.getBean(JdbcTemplate.class), organization);
             users.forEach((name, password) ->
                 fixtures.add(
                     name.equals("helper") ? systemAdmin : UUID.randomUUID(),
@@ -84,6 +89,14 @@ public class PilotUiServer {
                     "Synthetic " + name,
                     password,
                     name.equals("organizer")));
+            if (testBilling) {
+              var billing = context.getBean(BillingService.class);
+              var admin = new Actor(systemAdmin, null, false, true);
+              billing.grant(
+                  admin, new GrantInput(organization, Product.PASS, 366, "Browser fixture", UUID.randomUUID()));
+              billing.grant(
+                  admin, new GrantInput(organization, Product.EVENT_CREDITS, 3, "One per viewport", UUID.randomUUID()));
+            }
           };
       context.getBeanFactory().registerSingleton("browserTestAccounts", seed);
     });

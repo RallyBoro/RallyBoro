@@ -329,15 +329,19 @@ Only signed-in browser accounts can use these tools. Organization ownership gran
 
 ## Billing foundation
 
-Leave `RALLYBORO_BILLING_ENABLED=false` in production. The Stripe and PayPal adapters are available for integration testing. Organizer checkout is available for sandbox testing. Enabling billing also enforces coverage for publication and published schedule changes. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
+Use `RALLYBORO_BILLING_MODE=DISABLED` for a free deployment without billing messages. Set `RALLYBORO_BILLING_MODE=EVALUATION` for free publishing with an organizer notice and read-only **Pricing** page. Evaluation validates the price catalog, requires no processors and leaves balances and purchase records untouched. Neither mode processes payments or callbacks. Resolve any outstanding payments before leaving paid mode.
+
+This setting replaces the previous boolean switch. Update the environment and recreate the app container. To enforce paid publication, explicitly select `ENABLED`. Events published before the switch can stay published without charge. Republishing or changing a published interval triggers the usual funding check.
+
+Keep payment collection disabled in production until launch checks pass. The Stripe and PayPal adapters are available for integration testing. Organizer checkout is available for sandbox testing. Enabling billing also enforces coverage for publication and published schedule changes. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
-| `RALLYBORO_BILLING_ENABLED` | `false` | Gate billing reads, writes and the administrator panel |
+| `RALLYBORO_BILLING_MODE` | `DISABLED` | Choose `DISABLED`, `EVALUATION` or `ENABLED` |
 | `RALLYBORO_STRIPE_STATUS` | `DISABLED` | Stripe lifecycle |
 | `RALLYBORO_PAYPAL_STATUS` | `DISABLED` | PayPal lifecycle |
-| `RALLYBORO_CREDIT_PACKS` | `1:100,5:500,10:900,25:2000` | Credits and tax-inclusive price in USD cents |
-| `RALLYBORO_PASS_PLANS` | `32:499,92:1299,366:3999` | Elapsed days and tax-inclusive price in USD cents |
+| `RALLYBORO_CREDIT_PACKS` | `1:100,5:475,10:900,25:2000` | Credits and tax-inclusive price in USD cents |
+| `RALLYBORO_PASS_PLANS` | `32:499,92:1399,366:3999` | Elapsed days and tax-inclusive price in USD cents |
 
 Use comma-separated pairs of positive integers with unique quantities per product. For example, `10:900` buys ten credits for $9. Each pass day is 86,400 seconds. A pass extends from the later of its existing expiration and the time the purchase or grant takes effect. Changes to the catalog do not change existing purchase amounts or quantities.
 

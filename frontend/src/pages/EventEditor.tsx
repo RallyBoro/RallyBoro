@@ -10,7 +10,7 @@ import {
   useParams,
 } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Check, Clock3, LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
-import { FundingHelp, OpenSignups, saveWithFunding } from "./EventActions";
+import { EvaluationNotice, FundingHelp, OpenSignups, saveWithFunding } from "./EventActions";
 import { client, errorCode, message } from "../api";
 import { useSession, supportedZone, today, dateLabel, Alert, useLoad, Loader, LoadError } from "../ui";
 import * as G from "../generated";
@@ -53,7 +53,7 @@ function shiftDefaults(event: Event, job: Job, shift?: Shift) {
 }
 
 function DetailsFields({ event }: { event?: Event }) {
-  const { publicDiscoveryEnabled } = useSession();
+  const { publicDiscoveryEnabled, organization } = useSession();
   const [zone, setZone] = useState(event?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [visibility, setVisibility] = useState<string>(event?.visibility ?? "HIDDEN");
   const [discoverable, setDiscoverable] = useState(event?.discoverable ?? false);
@@ -169,6 +169,9 @@ function DetailsFields({ event }: { event?: Event }) {
           <option value="PUBLIC">Publish publicly — anyone with the link</option>
         </select>
       </label>
+      {(!event || event.visibility === "HIDDEN") && (
+        <EvaluationNotice organizationId={event?.organizationId ?? organization.organizationId} />
+      )}
       {event && (
         <label className="check">
           <input

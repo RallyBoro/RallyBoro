@@ -84,6 +84,12 @@ fragment RegistrationFields on Registration {
 }
 query Viewer {
   viewer {
+    evaluationPricing {
+      product
+      quantity
+      amountCents
+      currency
+    }
     id
     systemAdministrator
     displayName
@@ -418,7 +424,7 @@ query PublicEvent($id: ID!) {
 
 query AppInfo {
   appInfo {
-    billingEnabled
+    billingMode
     templatesEnabled
     approvalsEnabled
     waitlistsEnabled

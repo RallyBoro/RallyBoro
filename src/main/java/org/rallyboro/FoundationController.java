@@ -21,6 +21,7 @@ public class FoundationController {
     "/organizations",
     "/organizations/new",
     "/organizations/billing",
+    "/organizations/pricing",
     "/invite/{token}",
     "/event-invite/{token}",
     "/invited-events",

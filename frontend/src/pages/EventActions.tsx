@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Link } from "react-router-dom";
 import { client, errorCode, message } from "../api";
 import * as G from "../generated";
-import { Alert, dateLabel, useSession } from "../ui";
+import { Alert, dateLabel, Session, useSession } from "../ui";
 
 export function SeriesLinks({
   dates,
@@ -66,7 +66,50 @@ export function FundingHelp({ organizationId }: { organizationId: string }) {
   );
 }
 
-export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment; onChanged: () => void }) {
+export function EvaluationNotice({ organizationId, compact }: { organizationId: string; compact?: boolean }) {
+  const session = useContext(Session);
+  if (session?.billingMode !== "EVALUATION") {
+    return null;
+  }
+  if (compact) {
+    return <small>Free during evaluation. Future publications will require credits or a pass.</small>;
+  }
+  const organizer = session.viewer.memberships.some((m) => m.organizationId === organizationId && m.canOrganize);
+  const single = session.viewer.evaluationPricing.find(
+    (offer) => offer.product === "EVENT_CREDITS" && offer.quantity === 1,
+  );
+  const cost =
+    organizer && single
+      ? new Intl.NumberFormat("en-US", { style: "currency", currency: single.currency }).format(
+          single.amountCents / 100,
+        )
+      : null;
+  return (
+    <aside className="info evaluation-notice">
+      <strong>Free during evaluation</strong>
+      <p>
+        Publish now at no charge. After evaluation, publishing, republishing or changing an event’s dates or times will
+        require an event credit{cost ? " (" + cost + " for one event)" : ""} or a prepaid pass. Events you publish now
+        can stay published for free.
+      </p>
+      {organizer && (
+        <a target="_blank" rel="noopener noreferrer" href={"/organizations/pricing?organization=" + organizationId}>
+          View planned pricing in a new tab
+        </a>
+      )}
+    </aside>
+  );
+}
+
+export function OpenSignups({
+  event,
+  onChanged,
+  compact,
+}: {
+  event: G.EventFieldsFragment;
+  onChanged: () => void;
+  compact?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uncovered, setUncovered] = useState(false);
@@ -129,6 +172,7 @@ export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment
   }
   return (
     <>
+      {hidden && <EvaluationNotice compact={compact} organizationId={event.organizationId} />}
       <button type="button" className="primary open-signups" disabled={busy} onClick={open}>
         {busy ? "Opening…" : "Open signups"}
       </button>

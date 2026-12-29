@@ -16,6 +16,12 @@ public final class BillingPolicy {
   private static final String CURRENCY = "USD";
   static final Instant MAX_EXPIRATION = Instant.parse("9999-12-31T23:59:59Z");
 
+  public enum Mode {
+    DISABLED,
+    EVALUATION,
+    ENABLED
+  }
+
   public enum Product {
     EVENT_CREDITS,
     PASS
@@ -35,23 +41,33 @@ public final class BillingPolicy {
   public record Offer(Product product, int quantity, int amountCents, String currency) {}
 
   private final Map<Provider, PaymentProvider> installed = new EnumMap<>(Provider.class);
-  private final boolean enabled;
+  private final Mode mode;
   private final Map<Provider, Status> states;
   private final List<Offer> offers;
 
   public BillingPolicy(
-      @Value("${rallyboro.billing-enabled}") boolean enabled,
+      @Value("${rallyboro.billing-mode}") Mode mode,
       @Value("${rallyboro.stripe-status}") Status stripe,
       @Value("${rallyboro.paypal-status}") Status paypal,
       @Value("${rallyboro.credit-packs}") String packs,
       @Value("${rallyboro.pass-plans}") String passes,
       List<PaymentProvider> registrations) {
-    this.enabled = enabled;
+    this.mode = mode;
     states = Map.of(Provider.STRIPE, stripe, Provider.PAYPAL, paypal);
-    if (!enabled) {
+    if (mode == Mode.DISABLED) {
       offers = List.of();
       return;
     }
+    if (mode == Mode.ENABLED) {
+      validateProviders(registrations);
+    }
+    var catalog = new ArrayList<Offer>();
+    parse(catalog, Product.EVENT_CREDITS, packs);
+    parse(catalog, Product.PASS, passes);
+    offers = List.copyOf(catalog);
+  }
+
+  private void validateProviders(List<PaymentProvider> registrations) {
     if (!states.containsValue(Status.ACTIVE)) {
       throw new IllegalArgumentException("Billing requires at least one active provider.");
     }
@@ -70,10 +86,6 @@ public final class BillingPolicy {
       }
       adapter.validateConfiguration();
     });
-    var catalog = new ArrayList<Offer>();
-    parse(catalog, Product.EVENT_CREDITS, packs);
-    parse(catalog, Product.PASS, passes);
-    offers = List.copyOf(catalog);
   }
 
   private static void parse(List<Offer> catalog, Product product, String setting) {
@@ -105,11 +117,22 @@ public final class BillingPolicy {
   }
 
   public boolean enabled() {
-    return enabled;
+    return mode == Mode.ENABLED;
+  }
+
+  public Mode mode() {
+    return mode;
+  }
+
+  public List<Offer> evaluationPricing() {
+    if (mode != Mode.EVALUATION) {
+      throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "Evaluation pricing is unavailable.");
+    }
+    return offers;
   }
 
   public void requireEnabled() {
-    if (!enabled) {
+    if (!enabled()) {
       throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "Billing is disabled.");
     }
   }

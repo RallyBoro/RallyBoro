@@ -24,6 +24,7 @@ input CheckoutInput {
 type HostedCheckout { purchaseId: ID!, redirect: String! }
 enum BillingProduct { EVENT_CREDITS PASS }
 type BillingBalance { credits: Int!, passExpiresAt: String }
+enum BillingMode { DISABLED EVALUATION ENABLED }
 type BillingOffer { product: BillingProduct!, quantity: Int!, amountCents: Int!, currency: String! }
 type BillingPurchase {
   id: ID!, product: BillingProduct!, quantity: Int!, amountCents: Int!, currency: String!,
@@ -214,8 +215,8 @@ type Mutation {
   "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingEnabled: Boolean!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
-type Viewer { systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
+type AppInfo { approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingMode: BillingMode!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type Viewer { evaluationPricing: [BillingOffer!]!, systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
 enum RegistrationStatus { CONFIRMED CANCELLED }

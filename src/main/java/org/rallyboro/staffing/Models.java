@@ -2,6 +2,7 @@ package org.rallyboro.staffing;
 
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.billing.BillingPolicy;
 import org.rallyboro.persistence.QueueRules;
 
 public final class Models {
@@ -158,7 +159,7 @@ public final class Models {
       String stage,
       boolean publicDiscoveryEnabled,
       boolean templatesEnabled,
-      boolean billingEnabled,
+      BillingPolicy.Mode billingMode,
       boolean emailEnabled,
       boolean externalMessagingRequired,
       List<Integer> apiKeyLifetimes,
@@ -169,7 +170,12 @@ public final class Models {
       boolean approvalsEnabled,
       boolean waitlistsEnabled) {}
 
-  public record Viewer(UUID id, String displayName, boolean systemAdministrator, List<Membership> memberships) {}
+  public record Viewer(
+      UUID id,
+      String displayName,
+      boolean systemAdministrator,
+      List<Membership> memberships,
+      List<BillingPolicy.Offer> evaluationPricing) {}
 
   public record Membership(
       UUID organizationId, String organizationName, String reference, boolean canManage, boolean canOrganize) {}

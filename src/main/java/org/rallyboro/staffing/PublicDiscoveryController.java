@@ -47,7 +47,7 @@ public class PublicDiscoveryController {
         "staffing-pilot",
         discovery.enabled(),
         templates.enabled(),
-        billing.enabled(),
+        billing.mode(),
         accounts.emailEnabled(),
         accounts.externalMessagingRequired(),
         policy.days(),

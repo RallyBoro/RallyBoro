@@ -44,6 +44,9 @@ const GuestAccess = lazy(async () => ({
 const GuestInvitation = lazy(async () => ({
   default: (await import("./pages/Guest")).GuestInvitation,
 }));
+const EvaluationPricing = lazy(async () => ({
+  default: (await import("./pages/OrganizerBilling")).EvaluationPricing,
+}));
 const OrganizerBilling = lazy(async () => ({
   default: (await import("./pages/OrganizerBilling")).OrganizerBilling,
 }));
@@ -249,10 +252,14 @@ export function App() {
   }
 
   const billingOrg =
-    location.pathname === "/organizations/billing" ? new URLSearchParams(location.search).get("organization") : null;
+    location.pathname === "/organizations/billing" || location.pathname === "/organizations/pricing"
+      ? new URLSearchParams(location.search).get("organization")
+      : null;
   const organization =
     viewer.memberships.find((m) => m.organizationId === (billingOrg ?? selected)) ?? viewer.memberships[0];
-  const canBuy = session.data.appInfo.billingEnabled && organization?.canOrganize;
+  const billingMode = session.data.appInfo.billingMode;
+  const canBuy = billingMode === "ENABLED" && organization?.canOrganize;
+  const canPreview = billingMode === "EVALUATION" && organization?.canOrganize;
   async function logout() {
     if (document.querySelector('[data-unsaved="true"]') && !confirm("Discard your changes and sign out?")) {
       return;
@@ -387,12 +394,16 @@ export function App() {
                 <span className="organization-name">{organization.organizationName}</span>
               )}
 
-              {canBuy && (
+              {(canBuy || canPreview) && (
                 <NavLink
                   className="billing-link"
-                  to={"/organizations/billing?organization=" + organization.organizationId}
+                  to={
+                    (canBuy ? "/organizations/billing" : "/organizations/pricing") +
+                    "?organization=" +
+                    organization.organizationId
+                  }
                 >
-                  Billing
+                  {canBuy ? "Billing" : "Pricing"}
                 </NavLink>
               )}
               {organization.canManage && (
@@ -422,9 +433,7 @@ export function App() {
             {viewer.systemAdministrator && (
               <Route
                 path="/system-administration"
-                element={
-                  <SystemAdministration viewerId={viewer.id} billingEnabled={session.data.appInfo.billingEnabled} />
-                }
+                element={<SystemAdministration viewerId={viewer.id} billingEnabled={billingMode === "ENABLED"} />}
               />
             )}
             <Route
@@ -446,6 +455,12 @@ export function App() {
                 <Route path="/events/new" element={<EventEditor />} />
                 <Route path="/events/:id/edit" element={<EventEditor />} />
 
+                {canPreview && (!billingOrg || billingOrg === organization.organizationId) && (
+                  <Route
+                    path="/organizations/pricing"
+                    element={<EvaluationPricing key={organization.organizationId} />}
+                  />
+                )}
                 {canBuy && (!billingOrg || billingOrg === organization.organizationId) && (
                   <Route
                     path="/organizations/billing"
@@ -473,6 +488,7 @@ export function App() {
       value={{
         viewer,
         organization,
+        billingMode,
         templatesEnabled: session.data?.appInfo.templatesEnabled ?? false,
         approvalsEnabled: session.data?.appInfo.approvalsEnabled ?? false,
         waitlistsEnabled: session.data?.appInfo.waitlistsEnabled ?? false,

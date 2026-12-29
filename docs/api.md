@@ -214,7 +214,7 @@ Use `previousAnswers` or `guestPreviousAnswers` to suggest the participant's lat
 
 ## Billing foundation
 
-Read `appInfo.billingEnabled` before offering billing controls. With billing off, authenticated requests to billing operations return `FEATURE_DISABLED`. Event saves bypass funding when billing is disabled.
+Read `appInfo.billingMode` before offering billing controls. In `DISABLED`, hide all billing UI. In `EVALUATION`, show a notice before publication. Use `viewer.evaluationPricing` for the read-only catalog. Only signed-in accounts with organization organizer rights receive offers. Both modes bypass event funding and reject account, checkout and grant operations. Only `ENABLED` permits paid billing. The preview catalog is empty outside evaluation.
 
 When billing is enabled, `saveEvent` checks first publication, republication and interval changes on published events. Existing credit redemptions and covering passes need no confirmation. Otherwise, `CREDIT_CONFIRMATION_REQUIRED` means the save rolled back and one credit is available. After explicit approval, repeat the same input and revision with the mutation argument `confirmCredit: true`. The server rechecks coverage and spends at most one credit. `COVERAGE_REQUIRED` means no credit or covering pass was available. Leave the original event intact and direct an organizer to Billing. Settlement and publication are separate actions.
 

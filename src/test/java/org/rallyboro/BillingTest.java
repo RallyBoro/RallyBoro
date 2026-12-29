@@ -51,7 +51,7 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
-      "rallyboro.billing-enabled=true",
+      "rallyboro.billing-mode=ENABLED",
       "rallyboro.stripe-status=ACTIVE",
       "rallyboro.paypal-status=ACTIVE",
       "rallyboro.system-administrators=7563ace3-218b-4931-8ad5-661f36b08116"

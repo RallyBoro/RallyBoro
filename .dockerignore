@@ -1,5 +1,8 @@
 **
 !pom.xml
+!config/
+config/*
+!config/checkstyle.xml
 !src/
 !src/**
 !Dockerfile

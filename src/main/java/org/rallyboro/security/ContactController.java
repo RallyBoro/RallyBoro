@@ -24,16 +24,21 @@ public class ContactController {
   }
 
   @MutationMapping
-  public boolean saveContact(Principal principal, @Argument int revision, @Argument String phone,
-      @Argument String email, @Argument List<UUID> sharePhone, @Argument List<UUID> shareEmail,
-      @Argument List<UUID> eventPhone, @Argument List<UUID> eventEmail) {
-    return contacts.save(access.actor(principal), revision, phone, email, sharePhone, shareEmail,
-        eventPhone, eventEmail);
+  public boolean saveContact(
+      Principal principal,
+      @Argument int revision,
+      @Argument String phone,
+      @Argument String email,
+      @Argument List<UUID> sharePhone,
+      @Argument List<UUID> shareEmail,
+      @Argument List<UUID> eventPhone,
+      @Argument List<UUID> eventEmail) {
+    return contacts.save(
+        access.actor(principal), revision, phone, email, sharePhone, shareEmail, eventPhone, eventEmail);
   }
 
   @QueryMapping
-  public Contacts.Contact memberContact(
-      Principal principal, @Argument UUID organizationId, @Argument UUID userId) {
+  public Contacts.Contact memberContact(Principal principal, @Argument UUID organizationId, @Argument UUID userId) {
     return contacts.member(access.actor(principal), organizationId, userId);
   }
 

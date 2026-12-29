@@ -22,11 +22,36 @@ public final class Models {
       boolean discoverable,
       String startsAt,
       String endsAt) {
-    public EventInput(UUID id, UUID organizationId, String title, String description, String location,
-        String eventDate, String timezone, String visibility, boolean signupOpen, Integer revision,
-        Double latitude, Double longitude, boolean discoverable) {
-      this(id, organizationId, title, description, location, eventDate, timezone, visibility,
-          signupOpen, revision, latitude, longitude, discoverable, null, null);
+    public EventInput(
+        UUID id,
+        UUID organizationId,
+        String title,
+        String description,
+        String location,
+        String eventDate,
+        String timezone,
+        String visibility,
+        boolean signupOpen,
+        Integer revision,
+        Double latitude,
+        Double longitude,
+        boolean discoverable) {
+      this(
+          id,
+          organizationId,
+          title,
+          description,
+          location,
+          eventDate,
+          timezone,
+          visibility,
+          signupOpen,
+          revision,
+          latitude,
+          longitude,
+          discoverable,
+          null,
+          null);
     }
 
     public EventInput(
@@ -59,10 +84,20 @@ public final class Models {
 
   public record ShiftRevision(UUID id, int revision) {}
 
-  public enum QuestionKind { YES_NO, SHORT_TEXT, LONG_TEXT, SINGLE_CHOICE, MULTIPLE_CHOICE, NUMBER, DATE }
+  public enum QuestionKind {
+    YES_NO,
+    SHORT_TEXT,
+    LONG_TEXT,
+    SINGLE_CHOICE,
+    MULTIPLE_CHOICE,
+    NUMBER,
+    DATE
+  }
 
   public record Question(UUID id, String prompt, QuestionKind kind, List<String> choices) {}
+
   public record AnswerInput(UUID questionId, List<String> values) {}
+
   public record Answer(UUID questionId, String prompt, List<String> values) {}
 
   public record JobInput(
@@ -71,7 +106,8 @@ public final class Models {
       String name,
       String description,
       String eligibility,
-      Integer revision, List<Question> questions) {
+      Integer revision,
+      List<Question> questions) {
     public JobInput(UUID id, UUID eventId, String name, String description, String eligibility, Integer revision) {
       this(id, eventId, name, description, eligibility, revision, null);
     }
@@ -109,11 +145,7 @@ public final class Models {
   public record Viewer(UUID id, String displayName, boolean systemAdministrator, List<Membership> memberships) {}
 
   public record Membership(
-      UUID organizationId,
-      String organizationName,
-      String reference,
-      boolean canManage,
-      boolean canOrganize) {}
+      UUID organizationId, String organizationName, String reference, boolean canManage, boolean canOrganize) {}
 
   public record Member(
       UUID id,
@@ -206,12 +238,12 @@ public final class Models {
       int capacity,
       int filled,
       int remaining,
-      int revision, List<Question> questions) {}
+      int revision,
+      List<Question> questions) {}
 
   public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict) {}
 
-  public record BookedSchedule(
-      String jobName, String startsAt, String endsAt, String timezone) {}
+  public record BookedSchedule(String jobName, String startsAt, String endsAt, String timezone) {}
 
   public record RegistrationData(
       UUID id,
@@ -221,7 +253,8 @@ public final class Models {
       String reference,
       EventData event,
       ShiftData shift,
-      BookedSchedule booked, List<Answer> answers) {}
+      BookedSchedule booked,
+      List<Answer> answers) {}
 
   public record AgentToken(
       UUID id,

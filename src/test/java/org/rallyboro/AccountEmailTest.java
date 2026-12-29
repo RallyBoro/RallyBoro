@@ -1,6 +1,7 @@
 package org.rallyboro;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -97,8 +98,7 @@ class AccountEmailTest extends PostgresIntegrationTest {
     var user = accounts.register("offlineuser", "Key only", PASSWORD, "local");
     var actor = new Actor(user.id(), null, false, true);
     assertThat(accounts.recoveryEmail(actor)).isNull();
-    assertThat(accounts.recover("offlineuser", user.recoveryKey(), NEW, "local"))
-        .isNotEqualTo(user.recoveryKey());
+    assertThat(accounts.recover("offlineuser", user.recoveryKey(), NEW, "local")).isNotEqualTo(user.recoveryKey());
   }
 
   @Test
@@ -107,16 +107,12 @@ class AccountEmailTest extends PostgresIntegrationTest {
     var offline = new Accounts(data, encoder, true, 100, 10, true, Optional.empty());
     assertThat(strict.externalMessagingRequired()).isTrue();
     assertThat(offline.externalMessagingRequired()).isFalse();
-    assertThatThrownBy(
-            () ->
-                transactions.execute(
-                    status -> strict.register("strictuser", "Strict", PASSWORD, "local")))
+    assertThatThrownBy(() -> transactions.execute(status -> strict.register("strictuser", "Strict", PASSWORD, "local")))
         .isInstanceOf(DomainException.class);
     String address = "strict@example.test";
     String proof = code(null, address);
     var user =
-        transactions.execute(
-            status -> strict.register("strictuser", "Strict", PASSWORD, address, proof, "local"));
+        transactions.execute(status -> strict.register("strictuser", "Strict", PASSWORD, address, proof, "local"));
     var actor = new Actor(user.id(), null, false, true);
     assertThatThrownBy(() -> strict.recover("strictuser", user.recoveryKey(), NEW, "local"))
         .isInstanceOf(DomainException.class)
@@ -125,13 +121,11 @@ class AccountEmailTest extends PostgresIntegrationTest {
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("requires email");
     String replacement =
-        transactions.execute(
-            status -> offline.recover("strictuser", user.recoveryKey(), NEW, "local"));
+        transactions.execute(status -> offline.recover("strictuser", user.recoveryKey(), NEW, "local"));
     assertThat(replacement).isNotEqualTo(user.recoveryKey());
     assertThatThrownBy(() -> strict.recover("strictuser", replacement, PASSWORD, "local"))
         .isInstanceOf(DomainException.class);
-    assertThat(accounts.recover("strictuser", replacement, PASSWORD, "local"))
-        .isNotEqualTo(replacement);
+    assertThat(accounts.recover("strictuser", replacement, PASSWORD, "local")).isNotEqualTo(replacement);
     assertThat(inbox.read(address)).contains("password was changed");
   }
 
@@ -141,52 +135,38 @@ class AccountEmailTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> accounts.register("untested", "New", PASSWORD, email, null, "local"))
         .isInstanceOf(DomainException.class);
     String proof = code(null, email);
-    assertThatThrownBy(
-            () ->
-                accounts.register(
-                    "untested", "New", PASSWORD, "other@example.test", proof, "local"))
+    assertThatThrownBy(() -> accounts.register("untested", "New", PASSWORD, "other@example.test", proof, "local"))
         .isInstanceOf(DomainException.class);
-    assertThat(
-            db.queryForObject(
-                "select count(*) from local_credential where username='untested'", Integer.class))
+    assertThat(db.queryForObject("select count(*) from local_credential where username='untested'", Integer.class))
         .isZero();
     var created = accounts.register("verified", "New", PASSWORD, email, proof, "local");
     assertThatThrownBy(() -> accounts.register("another", "New", PASSWORD, email, proof, "local"))
         .isInstanceOf(DomainException.class);
     byte[] raw =
-        db.queryForObject(
-            "select verified_email from local_credential where user_id=?",
-            byte[].class,
-            created.id());
+        db.queryForObject("select verified_email from local_credential where user_id=?", byte[].class, created.id());
     assertThat(new String(raw, StandardCharsets.ISO_8859_1)).doesNotContain(email);
     assertThat(accounts.recoveryEmail(new Actor(created.id(), null, false, true))).isEqualTo(email);
-    assertThatThrownBy(
-            () -> accounts.recoveryEmail(new Actor(created.id(), UUID.randomUUID(), true, true)))
+    assertThatThrownBy(() -> accounts.recoveryEmail(new Actor(created.id(), UUID.randomUUID(), true, true)))
         .isInstanceOf(DomainException.class);
   }
 
   @Test
   void resetPassword_ValidEmailLink_RevokesOldAccessAndRejectsReplay() throws Exception {
     String email = "reset@example.test";
-    var user =
-        accounts.register("resettable", "Reset", PASSWORD, email, code(null, email), "local");
+    var user = accounts.register("resettable", "Reset", PASSWORD, email, code(null, email), "local");
     var actor = new Actor(user.id(), null, false, true);
     UUID org = organizations.create(actor, "Private organization").id();
     String agent = tokens.create(actor, org, "Old session", true).token();
     assertThat(accounts.requestReset("missing_user", "local")).isTrue();
     String link = reset("resettable", email);
-    assertThatThrownBy(() -> accounts.reset(link, "short", "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> accounts.reset(link, "short", "local")).isInstanceOf(DomainException.class);
     String replacement = accounts.reset(link, NEW, "local");
     assertThat(inbox.read(email)).contains("password was changed");
     assertThat(replacement).isNotEqualTo(user.recoveryKey());
     assertThat(tokens.authenticate(agent)).isNull();
-    assertThat(
-            db.queryForObject(
-                "select auth_version from app_user where id=?", Integer.class, user.id()))
+    assertThat(db.queryForObject("select auth_version from app_user where id=?", Integer.class, user.id()))
         .isEqualTo(1);
-    assertThatThrownBy(() -> accounts.reset(link, PASSWORD, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> accounts.reset(link, PASSWORD, "local")).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> accounts.recover("resettable", user.recoveryKey(), PASSWORD, "local"))
         .isInstanceOf(DomainException.class);
   }
@@ -194,8 +174,7 @@ class AccountEmailTest extends PostgresIntegrationTest {
   @Test
   void changeRecoveryEmail_PasswordAndNewProofRequired_InvalidatesOldResetLink() throws Exception {
     String first = "first@example.test", next = "next@example.test";
-    var user =
-        accounts.register("changing", "Volunteer", PASSWORD, first, code(null, first), "local");
+    var user = accounts.register("changing", "Volunteer", PASSWORD, first, code(null, first), "local");
     var actor = new Actor(user.id(), null, false, true);
     String link = reset("changing", first);
     String verification = code(actor, next);
@@ -205,18 +184,15 @@ class AccountEmailTest extends PostgresIntegrationTest {
     accounts.changeEmail(actor, PASSWORD, next, verification, "local");
     assertThat(inbox.read(first)).contains("recovery address was changed");
     assertThat(accounts.recoveryEmail(actor)).isEqualTo(next);
-    assertThatThrownBy(() -> accounts.reset(link, NEW, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> accounts.reset(link, NEW, "local")).isInstanceOf(DomainException.class);
     String second = reset("changing", next);
     accounts.changePassword(actor, PASSWORD, NEW, "local");
     assertThat(inbox.read(next)).contains("password was changed");
-    assertThatThrownBy(() -> accounts.reset(second, PASSWORD, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> accounts.reset(second, PASSWORD, "local")).isInstanceOf(DomainException.class);
   }
 
   @Test
-  void changeRecoveryEmail_ExistingAccountWithoutEmail_EnrollsWithoutReplacingOfflineKey()
-      throws Exception {
+  void changeRecoveryEmail_ExistingAccountWithoutEmail_EnrollsWithoutReplacingOfflineKey() throws Exception {
     String email = "existing@example.test";
     var created = accounts.register("addemail", "Existing", PASSWORD, "local");
     var actor = new Actor(created.id(), null, false, true);
@@ -227,16 +203,12 @@ class AccountEmailTest extends PostgresIntegrationTest {
     String link = reset("addemail", email);
     accounts.recover("addemail", created.recoveryKey(), NEW, "local");
     assertThat(inbox.read(email)).contains("password was changed");
-    assertThatThrownBy(() -> accounts.reset(link, PASSWORD, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> accounts.reset(link, PASSWORD, "local")).isInstanceOf(DomainException.class);
   }
 
   @Test
   void requestEmailVerification_InvalidOrRepeatedRecipient_BlocksAbuse() throws Exception {
-    assertThatThrownBy(
-            () ->
-                accounts.requestVerification(
-                    null, "x@example.test\r\nBcc: other@example.test", "local"))
+    assertThatThrownBy(() -> accounts.requestVerification(null, "x@example.test\r\nBcc: other@example.test", "local"))
         .isInstanceOf(DomainException.class);
     // Allow for one fixed-minute boundary during the test.
     int sent = 0;
@@ -261,8 +233,7 @@ class AccountEmailTest extends PostgresIntegrationTest {
   @Test
   void resumeGuest_VerifiedMailbox_RequiresScopedProofAndReplacesSession() throws Exception {
     String contact = "host@example.test", email = "guest@example.test";
-    var user =
-        accounts.register("guesthost", "Host", PASSWORD, contact, code(null, contact), "local");
+    var user = accounts.register("guesthost", "Host", PASSWORD, contact, code(null, contact), "local");
     var actor = new Actor(user.id(), null, false, true);
     UUID org = organizations.create(actor, "Host organization").id();
     var event =
@@ -289,18 +260,15 @@ class AccountEmailTest extends PostgresIntegrationTest {
         .hasMessage("Guest email access is disabled.");
     String original = invitations.create(actor, event.id(), true).token();
     String offlineKey = Accounts.secret();
-    transactions.executeWithoutResult(
-        status -> offline.begin(original, "Visitor", offlineKey, "local"));
+    transactions.executeWithoutResult(status -> offline.begin(original, "Visitor", offlineKey, "local"));
     assertThat(guests.portal(offlineKey, 10, 0).emailVerified()).isFalse();
 
     String invitation = invitations.create(actor, event.id(), true).token();
     String key = Accounts.secret();
-    assertThatThrownBy(() -> guests.begin(invitation, "Visitor", key, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.begin(invitation, "Visitor", key, "local")).isInstanceOf(DomainException.class);
     guests.requestCode(email, invitation, "local");
     String join = inbox.read(email).split("code is ")[1].split("\\s")[0];
-    assertThatThrownBy(() -> guests.choices(email, join, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.choices(email, join, "local")).isInstanceOf(DomainException.class);
     assertThat(guests.begin(invitation, "Visitor", key, email, join, "local")).isTrue();
     assertThat(guests.begin(invitation, "Visitor", key, email, join, "local")).isTrue();
     assertThat(guests.portal(key, 10, 0).emailVerified()).isTrue();
@@ -309,17 +277,13 @@ class AccountEmailTest extends PostgresIntegrationTest {
     String proof = inbox.read(email).split("code is ")[1].split("\\s")[0];
     var choices = guests.choices(email, proof, "local");
     assertThat(choices).hasSize(1);
-    assertThatThrownBy(() -> guests.choices(email, proof, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.choices(email, proof, "local")).isInstanceOf(DomainException.class);
     String ticket = choices.getFirst().ticket(), next = Accounts.secret();
     assertThat(guests.resume(ticket, next, "local")).isTrue();
-    assertThatThrownBy(() -> guests.resume(ticket, key, "local"))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.resume(ticket, key, "local")).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.portal(key, 10, 0)).isInstanceOf(DomainException.class);
     assertThat(guests.portal(next, 10, 0).displayName()).isEqualTo("Visitor");
-    db.update(
-        "update guest_access set expires_at=now() where event_id=? and email_tag is not null",
-        event.id());
+    db.update("update guest_access set expires_at=now() where event_id=? and email_tag is not null", event.id());
     assertThatThrownBy(() -> guests.portal(next, 10, 0)).isInstanceOf(DomainException.class);
   }
 
@@ -327,8 +291,9 @@ class AccountEmailTest extends PostgresIntegrationTest {
 
   @Test
   void saveContact_DifferentOrganizations_EncryptsAndHonorsFieldPermissions() throws Exception {
-    var person = accounts.register("contactowner", "Volunteer", PASSWORD, "owner@test.example",
-        code(null, "owner@test.example"), "local");
+    var person =
+        accounts.register(
+            "contactowner", "Volunteer", PASSWORD, "owner@test.example", code(null, "owner@test.example"), "local");
     var actor = new Actor(person.id(), null, false, true);
     var first = organizations.create(actor, "First").id();
     var second = organizations.create(actor, "Second").id();
@@ -336,8 +301,11 @@ class AccountEmailTest extends PostgresIntegrationTest {
     assertThat(contacts.profile(actor).contact().phone()).isEqualTo("555-0100");
     assertThat(contacts.member(actor, first, actor.id())).isEqualTo(new Contacts.Contact("555-0100", null));
     assertThat(contacts.member(actor, second, actor.id())).isEqualTo(new Contacts.Contact(null, "share@example.test"));
-    assertThat(new String(db.queryForObject("select contact_email from app_user where id = ?",
-        byte[].class, actor.id()), StandardCharsets.UTF_8)).doesNotContain("share@example.test");
+    assertThat(
+            new String(
+                db.queryForObject("select contact_email from app_user where id = ?", byte[].class, actor.id()),
+                StandardCharsets.UTF_8))
+        .doesNotContain("share@example.test");
     var api = new Actor(actor.id(), first, true, true);
     assertThatThrownBy(() -> contacts.member(api, first, actor.id())).isInstanceOf(DomainException.class);
     contacts.save(actor, 1, "555-0100", null, List.of(), List.of(), List.of(), List.of());
@@ -357,34 +325,29 @@ class AccountEmailTest extends PostgresIntegrationTest {
     organizations.accept(volunteer, organizations.invite(organizer, org, false, false, null).token());
     contacts.save(volunteer, 0, "555-0100", member, List.of(org), List.of(), List.of(), List.of());
     String date = LocalDate.now().plusDays(7).toString();
-    var event = staffing.saveEvent(organizer,
-        new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
+    var event =
+        staffing.saveEvent(
+            organizer, new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
     var job = staffing.saveJob(organizer, new JobInput(null, event.id(), "Welcome team", "", ""));
-    var shift = staffing.saveShift(organizer,
-        new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 2));
-    staffing.saveEvent(organizer, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC",
-        "PRIVATE", true, event.revision()));
+    var shift =
+        staffing.saveShift(organizer, new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 2));
+    staffing.saveEvent(
+        organizer, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC", "PRIVATE", true, event.revision()));
     var booking = staffing.signup(volunteer, shift.id(), volunteer.id(), UUID.randomUUID(), false);
-    assertThat(contacts.assignment(organizer, booking.id()))
-        .isEqualTo(new Contacts.Contact("555-0100", null));
-    contacts.save(volunteer, 1, "555-0100", member, List.of(org), List.of(),
-        List.of(), List.of(event.id()));
-    assertThat(contacts.assignment(organizer, booking.id()))
-        .isEqualTo(new Contacts.Contact("555-0100", member));
+    assertThat(contacts.assignment(organizer, booking.id())).isEqualTo(new Contacts.Contact("555-0100", null));
+    contacts.save(volunteer, 1, "555-0100", member, List.of(org), List.of(), List.of(), List.of(event.id()));
+    assertThat(contacts.assignment(organizer, booking.id())).isEqualTo(new Contacts.Contact("555-0100", member));
     assertThat(contacts.member(organizer, org, volunteer.id()).email()).isNull();
-    assertThatThrownBy(() -> contacts.assignment(volunteer, booking.id()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> contacts.assignment(volunteer, booking.id())).isInstanceOf(DomainException.class);
     staffing.cancel(volunteer, booking.id(), false);
-    assertThatThrownBy(() -> contacts.assignment(organizer, booking.id()))
-        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> contacts.assignment(organizer, booking.id())).isInstanceOf(DomainException.class);
     organizations.membership(organizer, org, volunteer.id(), false, false, true);
     organizations.accept(volunteer, organizations.invite(organizer, org, false, false, null).token());
     assertThat(contacts.member(organizer, org, volunteer.id()).phone()).isNull();
   }
 
   @Test
-  void saveContact_EventOnlyNonmember_LimitsSharingToConfirmedEventAndClearsOnLastCancellation()
-      throws Exception {
+  void saveContact_EventOnlyNonmember_LimitsSharingToConfirmedEventAndClearsOnLastCancellation() throws Exception {
     String host = "eventhost@example.test", email = "eventvolunteer@example.test";
     var account = accounts.register("eventhost", "Host", PASSWORD, host, code(null, host), "local");
     var person = accounts.register("eventvolunteer", "Volunteer", PASSWORD, email, code(null, email), "local");
@@ -396,22 +359,27 @@ class AccountEmailTest extends PostgresIntegrationTest {
     UUID extraShift = null;
     for (int i = 0; i < 2; i++) {
       String title = "Welcome " + i;
-      var event = staffing.saveEvent(manager,
-          new EventInput(null, org, title, "", "", date, "UTC", "PRIVATE", false, null));
+      var event =
+          staffing.saveEvent(manager, new EventInput(null, org, title, "", "", date, "UTC", "PRIVATE", false, null));
       events[i] = event.id();
       var job = staffing.saveJob(manager, new JobInput(null, event.id(), "Welcome team", "", ""));
       if (i == 0) {
-        extraShift = staffing.saveShift(manager,
-            new ShiftInput(null, job.id(), date + "T12:00:00Z", date + "T13:00:00Z", 2)).id();
+        extraShift =
+            staffing
+                .saveShift(manager, new ShiftInput(null, job.id(), date + "T12:00:00Z", date + "T13:00:00Z", 2))
+                .id();
       }
-      shifts[i] = staffing.saveShift(manager,
-          new ShiftInput(null, job.id(), date + "T1" + i + ":00:00Z",
-              date + "T1" + i + ":30:00Z", 2)).id();
-      staffing.saveEvent(manager, new EventInput(event.id(), org, title, "", "", date, "UTC",
-          "PRIVATE", true, event.revision()));
+      shifts[i] =
+          staffing
+              .saveShift(
+                  manager, new ShiftInput(null, job.id(), date + "T1" + i + ":00:00Z", date + "T1" + i + ":30:00Z", 2))
+              .id();
+      staffing.saveEvent(
+          manager, new EventInput(event.id(), org, title, "", "", date, "UTC", "PRIVATE", true, event.revision()));
       invitations.accept(user, invitations.create(manager, event.id(), false).token());
-      assertThatThrownBy(() -> contacts.save(user, 0, "555-0101", email, List.of(), List.of(),
-          List.of(event.id()), List.of())).isInstanceOf(DomainException.class);
+      assertThatThrownBy(
+              () -> contacts.save(user, 0, "555-0101", email, List.of(), List.of(), List.of(event.id()), List.of()))
+          .isInstanceOf(DomainException.class);
       bookings[i] = staffing.signup(user, shifts[i], user.id(), UUID.randomUUID(), false).id();
     }
     contacts.save(user, 0, "555-0101", email, List.of(), List.of(), List.of(events[0]), List.of());

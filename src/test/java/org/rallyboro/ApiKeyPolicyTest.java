@@ -1,6 +1,7 @@
 package org.rallyboro;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import org.junit.jupiter.api.Test;
 import org.rallyboro.security.ApiKeyPolicy;
@@ -26,8 +27,9 @@ class ApiKeyPolicyTest {
 
   @Test
   void configure_InvalidChoicesOrDefault_RejectsPolicy() {
-    for (String options : new String[] {"7,0", "7,-1", "7,", "7,7", "7,unknown", "30"})
+    for (String options : new String[] {"7,0", "7,-1", "7,", "7,7", "7,unknown", "30"}) {
       assertThatIllegalArgumentException().isThrownBy(() -> new ApiKeyPolicy(options, "7"));
+    }
     assertThatIllegalArgumentException().isThrownBy(() -> new ApiKeyPolicy("7", "never"));
     assertThatIllegalArgumentException().isThrownBy(() -> new ApiKeyPolicy("7", ""));
   }

@@ -41,12 +41,35 @@ public class SupplyEntity {
     revision++;
   }
 
-  public UUID getId() { return id; }
-  public UUID getEventId() { return eventId; }
-  public UUID getItemKey() { return itemKey; }
-  public String getName() { return name; }
-  public String getDescription() { return description; }
-  public boolean isDurable() { return durable; }
-  public int getQuantity() { return quantity; }
-  public int getRevision() { return revision; }
+  public UUID getId() {
+    return id;
+  }
+
+  public UUID getEventId() {
+    return eventId;
+  }
+
+  public UUID getItemKey() {
+    return itemKey;
+  }
+
+  public String getName() {
+    return name;
+  }
+
+  public String getDescription() {
+    return description;
+  }
+
+  public boolean isDurable() {
+    return durable;
+  }
+
+  public int getQuantity() {
+    return quantity;
+  }
+
+  public int getRevision() {
+    return revision;
+  }
 }

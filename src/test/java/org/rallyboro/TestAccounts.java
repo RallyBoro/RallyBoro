@@ -19,8 +19,7 @@ final class TestAccounts {
     db.update("INSERT INTO app_user(id, display_name) VALUES (?, ?)", id, name);
     db.update("INSERT INTO participant(id, managing_user_id) VALUES (?, ?)", id, id);
     db.update(
-        "INSERT INTO membership(user_id, organization_id, can_manage, can_organize) VALUES (?, ?,"
-            + " ?, ?)",
+        "INSERT INTO membership(user_id, organization_id, can_manage, can_organize) VALUES (?, ?," + " ?, ?)",
         id,
         organization,
         organizer,

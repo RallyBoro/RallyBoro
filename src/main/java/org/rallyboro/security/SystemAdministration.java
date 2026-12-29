@@ -23,14 +23,15 @@ public class SystemAdministration {
   }
 
   public record Activity(UUID id, UUID actorId, String action, String createdAt, Integer quantity, String reason) {}
+
   public record Review(OrganizationSummary organization, List<Activity> activity) {}
 
   private final SystemAdministrators administrators;
   private final OrganizationRepository organizations;
   private final SystemAdminAuditRepository audit;
 
-  public SystemAdministration(SystemAdministrators administrators, OrganizationRepository organizations,
-      SystemAdminAuditRepository audit) {
+  public SystemAdministration(
+      SystemAdministrators administrators, OrganizationRepository organizations, SystemAdminAuditRepository audit) {
     this.administrators = administrators;
     this.organizations = organizations;
     this.audit = audit;
@@ -39,22 +40,26 @@ public class SystemAdministration {
   public List<OrganizationSummary> search(Actor actor, String query, int offset) {
     administrators.require(actor);
     var term = query.strip();
-    if (term.isEmpty() || term.length() > 120 || offset < 0 || offset > 10000)
+    if (term.isEmpty() || term.length() > 120 || offset < 0 || offset > 10000) {
       throw new DomainException("INVALID_INPUT", "Check the organization name or ID and page.");
+    }
     if (term.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
-      if (offset != 0) return List.of();
+      if (offset != 0) {
+        return List.of();
+      }
       return organizations.findById(UUID.fromString(term)).stream().map(OrganizationSummary::new).toList();
     }
     var page = new OffsetPage(21, offset, Sort.by("name", "id"));
-    return organizations.findByNameContainingIgnoreCase(term, page).stream()
-        .map(OrganizationSummary::new).toList();
+    return organizations.findByNameContainingIgnoreCase(term, page).stream().map(OrganizationSummary::new).toList();
   }
 
   @Transactional
   public Review review(Actor actor, UUID organizationId) {
     administrators.require(actor);
-    var org = organizations.findById(organizationId)
-        .orElseThrow(() -> new DomainException("NOT_FOUND", "Organization unavailable."));
+    var org =
+        organizations
+            .findById(organizationId)
+            .orElseThrow(() -> new DomainException("NOT_FOUND", "Organization unavailable."));
     audit.save(new SystemAdminAuditEntity(org.getId(), actor.id()));
     return new Review(new OrganizationSummary(org), recent(actor, organizationId));
   }
@@ -62,7 +67,14 @@ public class SystemAdministration {
   public List<Activity> recent(Actor actor, UUID organizationId) {
     administrators.require(actor);
     return audit.findTop25ByOrganizationIdOrderByCreatedAtDescIdDesc(organizationId).stream()
-        .map(entry -> new Activity(entry.getId(), entry.getActorId(), entry.getAction(),
-            entry.getCreatedAt().toString(), entry.getQuantity(), entry.getReason())).toList();
+        .map(entry ->
+            new Activity(
+                entry.getId(),
+                entry.getActorId(),
+                entry.getAction(),
+                entry.getCreatedAt().toString(),
+                entry.getQuantity(),
+                entry.getReason()))
+        .toList();
   }
 }

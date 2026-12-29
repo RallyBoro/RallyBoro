@@ -25,14 +25,12 @@ public final class PublicEventSpecifications {
                 cb.isNotNull(event.get(EventEntity_.latitude)),
                 cb.isNotNull(event.get(EventEntity_.longitude)),
                 cb.le(distance, radiusKm));
-        if (query.getResultType() != Long.class && query.getResultType() != long.class)
+        if (query.getResultType() != Long.class && query.getResultType() != long.class) {
           query.orderBy(
-              cb.asc(distance),
-              cb.asc(event.get(EventEntity_.eventDate)),
-              cb.asc(event.get(EventEntity_.id)));
+              cb.asc(distance), cb.asc(event.get(EventEntity_.eventDate)), cb.asc(event.get(EventEntity_.id)));
+        }
       } else if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-        query.orderBy(
-            cb.asc(event.get(EventEntity_.eventDate)), cb.asc(event.get(EventEntity_.id)));
+        query.orderBy(cb.asc(event.get(EventEntity_.eventDate)), cb.asc(event.get(EventEntity_.id)));
       }
       return visible;
     };
@@ -52,10 +50,7 @@ public final class PublicEventSpecifications {
     // Clamp round-off at coincident/antipodal points to acos's valid range.
     var clamped =
         cb.function(
-            "least",
-            Double.class,
-            cb.literal(1d),
-            cb.function("greatest", Double.class, cb.literal(-1d), cosine));
+            "least", Double.class, cb.literal(1d), cb.function("greatest", Double.class, cb.literal(-1d), cosine));
     return cb.prod(cb.function("acos", Double.class, clamped), 6371.0088);
   }
 }

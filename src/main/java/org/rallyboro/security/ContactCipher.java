@@ -15,7 +15,9 @@ final class ContactCipher {
   private final SecretKeySpec key;
 
   ContactCipher(byte[] master, String purpose) {
-    if (master.length != 32) throw new IllegalArgumentException("Expected a 32-byte contact key.");
+    if (master.length != 32) {
+      throw new IllegalArgumentException("Expected a 32-byte contact key.");
+    }
     key = new SecretKeySpec(deriveKey(master, purpose), "AES");
   }
 
@@ -30,24 +32,25 @@ final class ContactCipher {
   }
 
   byte[] encrypt(UUID id, String text) {
-    if (text == null) return null;
+    if (text == null) {
+      return null;
+    }
     byte[] nonce = new byte[12];
     random.nextBytes(nonce);
-    byte[] ciphertext =
-        crypt(
-            Cipher.ENCRYPT_MODE, id, nonce, text.getBytes(StandardCharsets.UTF_8));
+    byte[] ciphertext = crypt(Cipher.ENCRYPT_MODE, id, nonce, text.getBytes(StandardCharsets.UTF_8));
     return ByteBuffer.allocate(nonce.length + ciphertext.length).put(nonce).put(ciphertext).array();
   }
 
   String decrypt(UUID id, byte[] value) {
-    if (value == null) return null;
+    if (value == null) {
+      return null;
+    }
     ByteBuffer buffer = ByteBuffer.wrap(value);
     byte[] nonce = new byte[12];
     buffer.get(nonce);
     byte[] ciphertext = new byte[buffer.remaining()];
     buffer.get(ciphertext);
-    return new String(
-        crypt(Cipher.DECRYPT_MODE, id, nonce, ciphertext), StandardCharsets.UTF_8);
+    return new String(crypt(Cipher.DECRYPT_MODE, id, nonce, ciphertext), StandardCharsets.UTF_8);
   }
 
   private byte[] crypt(int mode, UUID id, byte[] nonce, byte[] input) {

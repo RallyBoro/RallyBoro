@@ -16,21 +16,31 @@ public class SystemAdminAuditEntity {
   @Id @GeneratedValue private UUID id;
   private UUID organizationId;
   private UUID actorId;
-  @Column(length = 50) private String action;
+
+  @Column(length = 50)
+  private String action;
+
   private Instant createdAt;
-  @Column(length = 500) private String reason;
+
+  @Column(length = 500)
+  private String reason;
+
   private Integer quantity;
 
-  public SystemAdminAuditEntity(UUID organizationId, UUID actorId, String action,
-      int quantity, String reason) {
+  public SystemAdminAuditEntity(UUID organizationId, UUID actorId, String action, int quantity, String reason) {
     this(organizationId, actorId);
     this.action = action;
     this.quantity = quantity;
     this.reason = reason;
   }
 
-  public String getReason() { return reason; }
-  public Integer getQuantity() { return quantity; }
+  public String getReason() {
+    return reason;
+  }
+
+  public Integer getQuantity() {
+    return quantity;
+  }
 
   protected SystemAdminAuditEntity() {}
 
@@ -41,8 +51,19 @@ public class SystemAdminAuditEntity {
     this.createdAt = Instant.now();
   }
 
-  public UUID getId() { return id; }
-  public UUID getActorId() { return actorId; }
-  public String getAction() { return action; }
-  public Instant getCreatedAt() { return createdAt; }
+  public UUID getId() {
+    return id;
+  }
+
+  public UUID getActorId() {
+    return actorId;
+  }
+
+  public String getAction() {
+    return action;
+  }
+
+  public Instant getCreatedAt() {
+    return createdAt;
+  }
 }

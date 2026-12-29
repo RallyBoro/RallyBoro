@@ -16,24 +16,24 @@ public class RequestGuard extends OncePerRequestFilter {
   private final int graphqlRequestsPerMinute;
 
   public RequestGuard(@Value("${rallyboro.graphql-requests-per-minute:600}") int graphqlRequestsPerMinute) {
-    if (graphqlRequestsPerMinute < 1)
+    if (graphqlRequestsPerMinute < 1) {
       throw new IllegalArgumentException("GraphQL requests per minute must be positive.");
+    }
     this.graphqlRequestsPerMinute = graphqlRequestsPerMinute;
   }
 
   @Override
-  protected void doFilterInternal(
-      HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     String path = request.getServletPath();
     // OAuth flows must begin with the CSRF-protected browser POST.
-    if (path.startsWith("/oauth2/") || ((path.startsWith("/auth/social/") || path.startsWith("/login/oauth2/"))
-        && request.getHeader("Authorization") != null)) {
+    if (path.startsWith("/oauth2/")
+        || ((path.startsWith("/auth/social/") || path.startsWith("/login/oauth2/"))
+            && request.getHeader("Authorization") != null)) {
       response.sendError(403);
       return;
     }
-    if (path.startsWith("/calendar/")
-        && !attempts.allow("calendar:" + request.getRemoteAddr(), 120)) {
+    if (path.startsWith("/calendar/") && !attempts.allow("calendar:" + request.getRemoteAddr(), 120)) {
       response.setStatus(429);
       response.setHeader("Retry-After", "60");
       return;

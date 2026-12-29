@@ -7,11 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@SpringBootTest(
-    properties = {
-      "spring.profiles.active=development",
-      "rallyboro.fixture.enabled=true"
-    })
+@SpringBootTest(properties = {"spring.profiles.active=development", "rallyboro.fixture.enabled=true"})
 class DevelopmentFixtureTest extends PostgresIntegrationTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired DevelopmentFixture fixture;
@@ -21,9 +17,7 @@ class DevelopmentFixtureTest extends PostgresIntegrationTest {
     fixture.run(null);
     fixture.run(null);
     assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM foundation_probe WHERE id='development-fixture'",
-                Integer.class))
+            jdbc.queryForObject("SELECT count(*) FROM foundation_probe WHERE id='development-fixture'", Integer.class))
         .isEqualTo(1);
   }
 }

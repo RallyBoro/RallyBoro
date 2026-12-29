@@ -15,7 +15,11 @@ public class BillingJournal {
     this.entities = entities;
   }
 
-  public void append(CreditLedgerEntity entry) { entities.persist(entry); }
+  public void append(CreditLedgerEntity entry) {
+    entities.persist(entry);
+  }
 
-  public void append(PassLedgerEntity entry) { entities.persist(entry); }
+  public void append(PassLedgerEntity entry) {
+    entities.persist(entry);
+  }
 }

@@ -15,8 +15,7 @@ final class RallyCalendar {
   private RallyCalendar() {}
 
   private static StringBuilder header() {
-    return new StringBuilder(
-            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//RallyBoro//Volunteer shifts//EN\r\n");
+    return new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//RallyBoro//Volunteer shifts//EN\r\n");
   }
 
   static String schedule(Models.EventData event) {
@@ -30,7 +29,9 @@ final class RallyCalendar {
         line(out, "DTSTART:" + UTC.format(Instant.parse(shift.startsAt())));
         line(out, "DTEND:" + UTC.format(Instant.parse(shift.endsAt())));
         line(out, "SUMMARY:" + escape(job.name() + " — " + event.title()));
-        if (!event.location().isBlank()) line(out, "LOCATION:" + escape(event.location()));
+        if (!event.location().isBlank()) {
+          line(out, "LOCATION:" + escape(event.location()));
+        }
         line(out, "CLASS:PRIVATE");
         line(out, "TRANSP:TRANSPARENT");
         line(out, "END:VEVENT");
@@ -49,7 +50,9 @@ final class RallyCalendar {
       line(out, "DTSTART:" + UTC.format(booking.getBookedStart()));
       line(out, "DTEND:" + UTC.format(booking.getBookedEnd()));
       line(out, "SUMMARY:" + escape(booking.getBookedJob() + " — " + event.getTitle()));
-      if (!event.getLocation().isBlank()) line(out, "LOCATION:" + escape(event.getLocation()));
+      if (!event.getLocation().isBlank()) {
+        line(out, "LOCATION:" + escape(event.getLocation()));
+      }
       line(out, "CLASS:PRIVATE");
       line(out, "STATUS:CONFIRMED");
       line(out, "END:VEVENT");

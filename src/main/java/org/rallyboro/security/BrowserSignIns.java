@@ -29,7 +29,8 @@ public class BrowserSignIns {
   private final boolean secure;
   private final boolean local;
 
-  public BrowserSignIns(PersistenceRepositories data,
+  public BrowserSignIns(
+      PersistenceRepositories data,
       @Value("${server.servlet.session.cookie.secure:false}") boolean secure,
       @Value("${rallyboro.local-accounts:true}") boolean local) {
     this.data = data;
@@ -50,7 +51,9 @@ public class BrowserSignIns {
   public void issue(Object principal, HttpServletRequest request, HttpServletResponse response) {
     var records = data.browserSignIns();
     var previous = WebUtils.getCookie(request, COOKIE);
-    if (previous != null) records.deleteById(SecurityConfig.digest(previous.getValue()));
+    if (previous != null) {
+      records.deleteById(SecurityConfig.digest(previous.getValue()));
+    }
     records.deleteByRenewedAtBefore(Instant.now().minus(LIFETIME));
     String secret = Accounts.secret();
     String hash = SecurityConfig.digest(secret);
@@ -68,23 +71,35 @@ public class BrowserSignIns {
 
   public void revoke(HttpServletRequest request, HttpServletResponse response) {
     var cookie = WebUtils.getCookie(request, COOKIE);
-    if (cookie != null) data.browserSignIns().deleteById(SecurityConfig.digest(cookie.getValue()));
+    if (cookie != null) {
+      data.browserSignIns().deleteById(SecurityConfig.digest(cookie.getValue()));
+    }
     cookie(request, response, "");
   }
 
   public Authentication restore(HttpServletRequest request, HttpServletResponse response) {
     var cookie = WebUtils.getCookie(request, COOKIE);
-    if (cookie == null) return null;
+    if (cookie == null) {
+      return null;
+    }
     var record = data.browserSignIns().findById(SecurityConfig.digest(cookie.getValue())).orElse(null);
     Instant now = Instant.now();
-    if (record == null || !record.getRenewedAt().plus(LIFETIME).isAfter(now)) return null;
+    if (record == null || !record.getRenewedAt().plus(LIFETIME).isAfter(now)) {
+      return null;
+    }
     var user = data.users().findById(record.getUserId()).orElse(null);
-    if (user == null || user.getAuthVersion() != record.getAuthVersion()) return null;
+    if (user == null || user.getAuthVersion() != record.getAuthVersion()) {
+      return null;
+    }
     Object principal;
     if (record.getLinkId() == null) {
-      if (!local) return null;
+      if (!local) {
+        return null;
+      }
       var credential = data.credentials().findById(user.getId()).orElse(null);
-      if (credential == null) return null;
+      if (credential == null) {
+        return null;
+      }
       principal = new AccountUser(user.getId(), user.getAuthVersion(), credential.getUsername(), "");
     } else {
       // The foreign key deletes this credential when the specific provider link is removed.
@@ -106,8 +121,8 @@ public class BrowserSignIns {
   }
 
   static void requireRecent(HttpServletRequest request) {
-    if (!(request.getAttribute(SIGNED_IN) instanceof Instant at)
-        || at.plusSeconds(600).isBefore(Instant.now()))
+    if (!(request.getAttribute(SIGNED_IN) instanceof Instant at) || at.plusSeconds(600).isBefore(Instant.now())) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    }
   }
 }

@@ -1,4 +1,3 @@
 package org.rallyboro.persistence;
 
-public interface MutationReceiptRepository
-    extends LockedRepository<MutationReceiptEntity, ReceiptId> {}
+public interface MutationReceiptRepository extends LockedRepository<MutationReceiptEntity, ReceiptId> {}

@@ -31,14 +31,13 @@ public class GraphqlConfig {
   @Bean
   WebGraphQlInterceptor requestLimits() {
     return (request, chain) -> {
-      if (request.getDocument().length() > 32000)
+      if (request.getDocument().length() > 32000) {
         return Mono.error(new IllegalArgumentException("Operation exceeds size limit"));
+      }
       String address =
-          request.getRemoteAddress() == null
-              ? "unknown"
-              : request.getRemoteAddress().getAddress().getHostAddress();
-      request.configureExecutionInput((input, builder) ->
-          builder.graphQLContext(context -> context.put("clientAddress", address)).build());
+          request.getRemoteAddress() == null ? "unknown" : request.getRemoteAddress().getAddress().getHostAddress();
+      request.configureExecutionInput(
+          (input, builder) -> builder.graphQLContext(context -> context.put("clientAddress", address)).build());
       return chain.next(request).timeout(Duration.ofSeconds(10));
     };
   }
@@ -46,16 +45,14 @@ public class GraphqlConfig {
   @Component
   static class Errors extends DataFetcherExceptionResolverAdapter {
     @Override
-    protected GraphQLError resolveToSingleError(
-        Throwable exception, DataFetchingEnvironment environment) {
+    protected GraphQLError resolveToSingleError(Throwable exception, DataFetchingEnvironment environment) {
       String code = "INTERNAL_ERROR", message = "The request could not be completed.";
       ErrorType type = ErrorType.INTERNAL_ERROR;
       if (exception instanceof DomainException error) {
         code = error.code();
         message = error.getMessage();
         type = code.equals("FORBIDDEN") ? ErrorType.FORBIDDEN : ErrorType.BAD_REQUEST;
-      } else if (exception instanceof IllegalArgumentException
-          || exception instanceof DateTimeException) {
+      } else if (exception instanceof IllegalArgumentException || exception instanceof DateTimeException) {
         code = "INVALID_INPUT";
         message = "Please check the supplied values.";
         type = ErrorType.BAD_REQUEST;

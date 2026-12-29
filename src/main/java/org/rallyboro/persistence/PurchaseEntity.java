@@ -13,21 +13,28 @@ public class PurchaseEntity {
   @Id private UUID id;
   private UUID organizationId;
   private UUID purchaserId;
+
   @Column(length = 20)
   private String productType;
+
   private int quantity;
   private int amountCents;
+
   @Column(length = 3)
   private String currency;
+
   private Integer taxCents;
+
   @Column(length = 20)
   private String status;
+
   private Instant createdAt;
   private Instant completedAt;
 
   protected PurchaseEntity() {}
 
-  public PurchaseEntity(UUID organizationId,
+  public PurchaseEntity(
+      UUID organizationId,
       UUID purchaserId,
       String productType,
       int quantity,
@@ -51,15 +58,47 @@ public class PurchaseEntity {
     completedAt = time;
   }
 
-  public UUID getId() { return id; }
-  public UUID getOrganizationId() { return organizationId; }
-  public UUID getPurchaserId() { return purchaserId; }
-  public String getProductType() { return productType; }
-  public int getQuantity() { return quantity; }
-  public int getAmountCents() { return amountCents; }
-  public String getCurrency() { return currency; }
-  public Integer getTaxCents() { return taxCents; }
-  public String getStatus() { return status; }
-  public Instant getCreatedAt() { return createdAt; }
-  public Instant getCompletedAt() { return completedAt; }
+  public UUID getId() {
+    return id;
+  }
+
+  public UUID getOrganizationId() {
+    return organizationId;
+  }
+
+  public UUID getPurchaserId() {
+    return purchaserId;
+  }
+
+  public String getProductType() {
+    return productType;
+  }
+
+  public int getQuantity() {
+    return quantity;
+  }
+
+  public int getAmountCents() {
+    return amountCents;
+  }
+
+  public String getCurrency() {
+    return currency;
+  }
+
+  public Integer getTaxCents() {
+    return taxCents;
+  }
+
+  public String getStatus() {
+    return status;
+  }
+
+  public Instant getCreatedAt() {
+    return createdAt;
+  }
+
+  public Instant getCompletedAt() {
+    return completedAt;
+  }
 }

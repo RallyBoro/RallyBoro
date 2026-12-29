@@ -9,14 +9,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
 import org.rallyboro.billing.BillingPolicy;
 import org.rallyboro.billing.BillingService;
 import org.rallyboro.billing.BillingService.GrantInput;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.Templates;
 import org.rallyboro.staffing.Templates.TemplateInput;
-import java.util.regex.Pattern;
-import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
@@ -37,15 +37,15 @@ class FoundationTest extends PostgresIntegrationTest {
   @Autowired ExecutionGraphQlService execution;
 
   @Test
-  void billing_Disabled_HidesCatalogAndRejectsGrants(@Autowired BillingService billing,
-      @Autowired BillingPolicy policy) {
+  void billing_Disabled_HidesCatalogAndRejectsGrants(
+      @Autowired BillingService billing, @Autowired BillingPolicy policy) {
     var id = UUID.randomUUID();
     var actor = new Actor(id, null, false, true);
     assertThat(policy.enabled()).isFalse();
     assertThatThrownBy(policy::catalog).hasMessageContaining("disabled");
     assertThatThrownBy(() -> billing.account(actor, id, 0)).hasMessageContaining("disabled");
-    assertThatThrownBy(() -> billing.grant(actor,
-        new GrantInput(id, BillingPolicy.Product.PASS, 10, "Trial", id))).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> billing.grant(actor, new GrantInput(id, BillingPolicy.Product.PASS, 10, "Trial", id)))
+        .hasMessageContaining("disabled");
   }
 
   @Test
@@ -54,8 +54,8 @@ class FoundationTest extends PostgresIntegrationTest {
     var actor = new Actor(id, null, false, true);
     assertThat(templates.enabled()).isFalse();
     assertThatThrownBy(() -> templates.list(actor, id)).hasMessageContaining("disabled");
-    assertThatThrownBy(() -> templates.save(actor,
-        new TemplateInput(id, null, null, "Event", "", id, false))).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> templates.save(actor, new TemplateInput(id, null, null, "Event", "", id, false)))
+        .hasMessageContaining("disabled");
     assertThatThrownBy(() -> templates.delete(actor, id, id, 1)).hasMessageContaining("disabled");
     assertThatThrownBy(() -> templates.apply(actor, id, id, 1, "2034-01-01", List.of(0)))
         .hasMessageContaining("disabled");
@@ -65,8 +65,7 @@ class FoundationTest extends PostgresIntegrationTest {
     return HttpClient.newHttpClient()
         .send(
             HttpRequest.newBuilder(
-                    URI.create(
-                        "http://localhost:" + environment.getProperty("local.server.port") + path))
+                    URI.create("http://localhost:" + environment.getProperty("local.server.port") + path))
                 .GET()
                 .build(),
             HttpResponse.BodyHandlers.ofString());
@@ -81,8 +80,7 @@ class FoundationTest extends PostgresIntegrationTest {
 
   @Test
   void fixture_productionProfile_doesNotInsertEvenWhenEnabled() {
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM foundation_probe", Integer.class))
-        .isZero();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM foundation_probe", Integer.class)).isZero();
   }
 
   @Test
@@ -119,8 +117,7 @@ class FoundationTest extends PostgresIntegrationTest {
         .entity(Boolean.class)
         .isEqualTo(false);
     UUID org = UUID.randomUUID(), event = UUID.randomUUID();
-    jdbc.update(
-        "INSERT INTO organization(id,name) VALUES (?, 'Synthetic public organization')", org);
+    jdbc.update("INSERT INTO organization(id,name) VALUES (?, 'Synthetic public organization')", org);
     jdbc.update("INSERT INTO event_series(id,organization_id) VALUES (?,?)", event, org);
     jdbc.update(
         "INSERT INTO"
@@ -131,17 +128,13 @@ class FoundationTest extends PostgresIntegrationTest {
         org);
     try {
       tester
-          .document(
-              "{publicEvents(input:{fromDate:\"2026-12-07\",throughDate:\"2026-12-07\"}){total"
-                  + " items{id}}}")
+          .document("{publicEvents(input:{fromDate:\"2026-12-07\",throughDate:\"2026-12-07\"}){total" + " items{id}}}")
           .execute()
           .errors()
-          .satisfy(
-              errors -> {
-                assertThat(errors).hasSize(1);
-                assertThat(errors.getFirst().getExtensions())
-                    .containsEntry("code", "FEATURE_DISABLED");
-              });
+          .satisfy(errors -> {
+            assertThat(errors).hasSize(1);
+            assertThat(errors.getFirst().getExtensions()).containsEntry("code", "FEATURE_DISABLED");
+          });
       tester
           .document("query($id:ID!){publicEvent(id:$id){id title}}")
           .variable("id", event.toString())
@@ -158,12 +151,10 @@ class FoundationTest extends PostgresIntegrationTest {
 
   @Test
   void discoverApi_AnonymousClient_FindsSchemaAndGuidanceWithoutCredentials() throws Exception {
-    assertThat(get("/").body())
-        .contains("service-doc", "service-desc", "/llms.txt", "/.well-known/api-catalog");
+    assertThat(get("/").body()).contains("service-doc", "service-desc", "/llms.txt", "/.well-known/api-catalog");
     var catalog = get("/.well-known/api-catalog");
     assertThat(catalog.statusCode()).isEqualTo(200);
-    assertThat(catalog.headers().firstValue("Content-Type").orElseThrow())
-        .startsWith("application/linkset+json");
+    assertThat(catalog.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/linkset+json");
     assertThat(catalog.body()).contains("/graphql", "/api/docs", "/api/schema.graphql");
     assertThat(get("/api/docs").body())
         .contains(
@@ -175,8 +166,6 @@ class FoundationTest extends PostgresIntegrationTest {
     assertThat(get("/api/docs.css").statusCode()).isEqualTo(200);
     assertThat(get("/api/schema.graphql").body())
         .contains("type Mutation", "signupGuidance", "Volunteer access", "createPersonalToken");
-    assertThat(get("/llms.txt").body())
-        .contains("POST /graphql", "/api/schema.graphql")
-        .doesNotContain("rb_");
+    assertThat(get("/llms.txt").body()).contains("POST /graphql", "/api/schema.graphql").doesNotContain("rb_");
   }
 }

@@ -15,16 +15,14 @@ import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.rallyboro.persistence.CredentialEntity;
+import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.rallyboro.persistence.CredentialEntity;
-import org.rallyboro.staffing.DomainException;
 
-/**
- * Single-instance pilot. Restarting expires outstanding proofs without losing verified addresses.
- */
+/** Single-instance pilot. Restarting expires outstanding proofs without losing verified addresses. */
 @Service
 @ConditionalOnProperty("spring.mail.host")
 public class AccountMail {
@@ -59,11 +57,11 @@ public class AccountMail {
       @Value("${rallyboro.email.origin}") String origin) {
     this.events = events;
     byte[] bytes = Base64.getDecoder().decode(encoded);
-    if (bytes.length != 32)
+    if (bytes.length != 32) {
       throw new IllegalArgumentException("Email encryption requires a 32-byte key.");
+    }
     key = new ContactCipher(bytes, "RallyBoro account email v1");
-    guestIndex =
-        new SecretKeySpec(ContactCipher.deriveKey(bytes, "RallyBoro guest email index v1"), "HmacSHA256");
+    guestIndex = new SecretKeySpec(ContactCipher.deriveKey(bytes, "RallyBoro guest email index v1"), "HmacSHA256");
     URI uri = URI.create(origin);
     if (uri.getHost() == null
         || uri.getUserInfo() != null
@@ -71,9 +69,9 @@ public class AccountMail {
         || uri.getFragment() != null
         || !uri.getPath().isEmpty()
         || !("https".equals(uri.getScheme())
-            || ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()))))
-      throw new IllegalArgumentException(
-          "Set an HTTPS email origin without a path or trailing slash.");
+            || ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost())))) {
+      throw new IllegalArgumentException("Set an HTTPS email origin without a path or trailing slash.");
+    }
     this.origin = origin;
   }
 
@@ -82,11 +80,18 @@ public class AccountMail {
   }
 
   public void sendGuestLink(String input, String returnKey) {
-    events.publishEvent(new Delivery(address(input), "Your private RallyBoro guest link",
-        "Use this private link to manage your guest shifts for up to 24 hours. "
-            + "Anyone with this link can manage your bookings. Do not forward it.\n\n"
-            + origin + "/guest#key=" + returnKey
-            + "\n\nAfter it expires, verify your email again at " + origin + "/guest."));
+    events.publishEvent(
+        new Delivery(
+            address(input),
+            "Your private RallyBoro guest link",
+            "Use this private link to manage your guest shifts for up to 24 hours. "
+                + "Anyone with this link can manage your bookings. Do not forward it.\n\n"
+                + origin
+                + "/guest#key="
+                + returnKey
+                + "\n\nAfter it expires, verify your email again at "
+                + origin
+                + "/guest."));
   }
 
   private static String guestPurpose(String invitation) {
@@ -121,8 +126,7 @@ public class AccountMail {
   }
 
   private boolean allowed(MinuteLimit sends, String email) {
-    return sends.allow(SecurityConfig.digest(email.toLowerCase(Locale.ROOT)), 2)
-        && sends.allow("all", 30);
+    return sends.allow(SecurityConfig.digest(email.toLowerCase(Locale.ROOT)), 2) && sends.allow("all", 30);
   }
 
   private static String proof(String purpose, String email, String code) {
@@ -131,9 +135,9 @@ public class AccountMail {
 
   void sendCode(String purpose, String input) {
     String email = address(input);
-    if (!allowed(sends, email))
-      throw new DomainException(
-          "LIMIT_EXCEEDED", "Please wait a minute before requesting another code.");
+    if (!allowed(sends, email)) {
+      throw new DomainException("LIMIT_EXCEEDED", "Please wait a minute before requesting another code.");
+    }
     byte[] bytes = new byte[8];
     random.nextBytes(bytes);
     String code = HexFormat.of().withUpperCase().formatHex(bytes);
@@ -152,10 +156,9 @@ public class AccountMail {
   private void consumeCode(String purpose, String email, String code) {
     if (code == null
         || code.length() > 32
-        || codes.asMap().remove(proof(purpose, email, code.strip().toUpperCase(Locale.ROOT)))
-            == null)
-      throw new DomainException(
-          "INVALID_INPUT", "That verification code is invalid or expired. Request a new code.");
+        || codes.asMap().remove(proof(purpose, email, code.strip().toUpperCase(Locale.ROOT))) == null) {
+      throw new DomainException("INVALID_INPUT", "That verification code is invalid or expired. Request a new code.");
+    }
   }
 
   void verify(CredentialEntity credential, String purpose, String input, String code) {
@@ -182,7 +185,9 @@ public class AccountMail {
 
   void requestReset(CredentialEntity credential) {
     String recipient = email(credential);
-    if (recipient == null || !allowed(resetSends, recipient)) return;
+    if (recipient == null || !allowed(resetSends, recipient)) {
+      return;
+    }
     String token = Accounts.secret();
     resets.put(SecurityConfig.digest(token), new Reset(credential.getId(), state(credential)));
     events.publishEvent(
@@ -199,23 +204,27 @@ public class AccountMail {
   }
 
   static DomainException invalidLink() {
-    return new DomainException(
-        "FORBIDDEN", "This reset link is invalid or expired. Request another link.");
+    return new DomainException("FORBIDDEN", "This reset link is invalid or expired. Request another link.");
   }
 
   Reset consume(String token) {
-    if (token == null || token.length() != 43) throw invalidLink();
+    if (token == null || token.length() != 43) {
+      throw invalidLink();
+    }
     Reset reset = resets.asMap().remove(SecurityConfig.digest(token));
-    if (reset == null) throw invalidLink();
+    if (reset == null) {
+      throw invalidLink();
+    }
     return reset;
   }
 
   void notifyChange(String recipient, String change) {
-    if (recipient != null)
+    if (recipient != null) {
       events.publishEvent(
           new Delivery(
               recipient,
               "RallyBoro account security",
               change + " If this was not you, contact your RallyBoro administrator immediately."));
+    }
   }
 }

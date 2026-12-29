@@ -20,11 +20,21 @@ public class OrganizationEntity {
   private int eventCredits;
   private Instant passExpiresAt;
 
-  public int getEventCredits() { return eventCredits; }
-  public Instant getPassExpiresAt() { return passExpiresAt; }
+  public int getEventCredits() {
+    return eventCredits;
+  }
 
-  public void setEventCredits(int credits) { eventCredits = credits; }
-  public void setPassExpiresAt(Instant expiration) { passExpiresAt = expiration; }
+  public Instant getPassExpiresAt() {
+    return passExpiresAt;
+  }
+
+  public void setEventCredits(int credits) {
+    eventCredits = credits;
+  }
+
+  public void setPassExpiresAt(Instant expiration) {
+    passExpiresAt = expiration;
+  }
 
   protected OrganizationEntity() {}
 

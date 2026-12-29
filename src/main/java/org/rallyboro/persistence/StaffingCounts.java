@@ -27,9 +27,7 @@ public class StaffingCounts {
     var cb = entities.getCriteriaBuilder();
     var count = cb.createQuery(Long.class);
     var all = count.from(EventEntity.class);
-    count
-        .select(cb.countDistinct(all.get(EventEntity_.seriesId)))
-        .where(visible.toPredicate(all, count, cb));
+    count.select(cb.countDistinct(all.get(EventEntity_.seriesId))).where(visible.toPredicate(all, count, cb));
     int total = Math.toIntExact(entities.createQuery(count).getSingleResult());
     var query = cb.createTupleQuery();
     var event = query.from(EventEntity.class);
@@ -55,7 +53,9 @@ public class StaffingCounts {
   }
 
   public Map<UUID, Integer> eventGrants(UUID organization, List<UUID> users) {
-    if (users.isEmpty()) return Map.of();
+    if (users.isEmpty()) {
+      return Map.of();
+    }
     var cb = entities.getCriteriaBuilder();
     var query = cb.createTupleQuery();
     var grant = query.from(EventManagerEntity.class);
@@ -65,13 +65,12 @@ public class StaffingCounts {
         .select(cb.tuple(user, count))
         .where(
             user.in(users),
-            cb.equal(
-                grant.get(EventManagerEntity_.event).get(EventEntity_.organizationId),
-                organization))
+            cb.equal(grant.get(EventManagerEntity_.event).get(EventEntity_.organizationId), organization))
         .groupBy(user);
     var result = new HashMap<UUID, Integer>();
-    for (var row : entities.createQuery(query).getResultList())
+    for (var row : entities.createQuery(query).getResultList()) {
       result.put(row.get(user), Math.toIntExact(row.get(count)));
+    }
     return result;
   }
 
@@ -86,15 +85,12 @@ public class StaffingCounts {
         .where(
             cb.equal(registration.get(RegistrationEntity_.status), "CONFIRMED"),
             cb.equal(
-                registration
-                    .get(RegistrationEntity_.shift)
-                    .get(ShiftEntity_.job)
-                    .get(JobEntity_.eventId),
-                eventId))
+                registration.get(RegistrationEntity_.shift).get(ShiftEntity_.job).get(JobEntity_.eventId), eventId))
         .groupBy(shift);
     var result = new HashMap<UUID, Integer>();
-    for (var row : entities.createQuery(query).getResultList())
+    for (var row : entities.createQuery(query).getResultList()) {
       result.put(row.get(shift), Math.toIntExact(row.get(count)));
+    }
     return result;
   }
 }

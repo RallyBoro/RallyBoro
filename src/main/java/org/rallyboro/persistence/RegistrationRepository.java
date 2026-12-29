@@ -12,9 +12,8 @@ public interface RegistrationRepository extends LockedRepository<RegistrationEnt
       UUID user, String status, UUID seriesId);
 
   @EntityGraph(attributePaths = "shift.job.event")
-  List<RegistrationEntity>
-      findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
-          UUID user, String status, Instant now);
+  List<RegistrationEntity> findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
+      UUID user, String status, Instant now);
 
   boolean existsByParticipantIdAndShiftJobEventIdAndStatus(UUID participant, UUID event, String status);
 
@@ -26,19 +25,16 @@ public interface RegistrationRepository extends LockedRepository<RegistrationEnt
 
   long countByShiftIdAndStatus(UUID shift, String status);
 
-  Optional<RegistrationEntity> findByParticipantIdAndShiftIdAndStatus(
-      UUID person, UUID shift, String status);
+  Optional<RegistrationEntity> findByParticipantIdAndShiftIdAndStatus(UUID person, UUID shift, String status);
 
   boolean existsByParticipantIdAndStatusAndShiftStartsAtLessThanAndShiftEndsAtGreaterThan(
       UUID person, String status, Instant end, Instant start);
 
   @EntityGraph(attributePaths = "shift")
-  List<RegistrationEntity>
-      findByParticipantUserIdAndStatusAndShiftStartsAtLessThanAndShiftEndsAtGreaterThan(
-          UUID user, String status, Instant end, Instant start);
+  List<RegistrationEntity> findByParticipantUserIdAndStatusAndShiftStartsAtLessThanAndShiftEndsAtGreaterThan(
+      UUID user, String status, Instant end, Instant start);
 
-  List<RegistrationEntity> findByParticipantUserIdAndShiftJobEventId(
-      UUID user, UUID event, Pageable page);
+  List<RegistrationEntity> findByParticipantUserIdAndShiftJobEventId(UUID user, UUID event, Pageable page);
 
   @EntityGraph(attributePaths = {"participant.user", "shift.job.event"})
   List<RegistrationEntity> findByShiftJobEventIdAndStatus(UUID event, String status, Pageable page);

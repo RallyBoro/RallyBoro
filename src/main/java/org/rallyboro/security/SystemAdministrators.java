@@ -18,7 +18,9 @@ public final class SystemAdministrators {
         String value = item.strip();
         try {
           UUID id = UUID.fromString(value);
-          if (!id.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException();
+          if (!id.toString().equalsIgnoreCase(value)) {
+            throw new IllegalArgumentException();
+          }
           ids.add(id);
         } catch (IllegalArgumentException invalid) {
           throw new IllegalArgumentException(
@@ -35,6 +37,8 @@ public final class SystemAdministrators {
   }
 
   public void require(Actor actor) {
-    if (!allows(actor)) Access.denied();
+    if (!allows(actor)) {
+      Access.denied();
+    }
   }
 }

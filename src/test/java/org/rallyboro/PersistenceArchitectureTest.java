@@ -16,8 +16,11 @@ class PersistenceArchitectureTest {
             "JdbcTemplate|NamedParameterJdbcTemplate|createNativeQuery|createQuery\\s*\\(\\s*\"|@Query\\s*\\(");
     var violations = new ArrayList<String>();
     try (var sources = Files.walk(Path.of("src/main/java"))) {
-      for (var source : sources.filter(p -> p.toString().endsWith(".java")).toList())
-        if (forbidden.matcher(Files.readString(source)).find()) violations.add(source.toString());
+      for (var source : sources.filter(p -> p.toString().endsWith(".java")).toList()) {
+        if (forbidden.matcher(Files.readString(source)).find()) {
+          violations.add(source.toString());
+        }
+      }
     }
     assertThat(violations)
         .as(

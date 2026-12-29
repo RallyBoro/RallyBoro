@@ -9,8 +9,7 @@ import org.springframework.data.domain.Pageable;
 public interface InvitationRepository extends LockedRepository<InvitationEntity, UUID> {
   Optional<InvitationEntity> findByTokenHash(String hash);
 
-  long countByOrganizationIdAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(
-      UUID org, Instant now);
+  long countByOrganizationIdAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(UUID org, Instant now);
 
   List<InvitationEntity> findByOrganizationId(UUID org, Pageable page);
 

@@ -5,5 +5,6 @@ import java.util.UUID;
 
 public interface SupplyRepository extends LockedRepository<SupplyEntity, UUID> {
   List<SupplyEntity> findByEventIdOrderByName(UUID eventId);
+
   List<SupplyEntity> findByItemKeyIn(List<UUID> keys);
 }

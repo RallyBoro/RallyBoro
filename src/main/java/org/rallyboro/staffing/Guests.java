@@ -10,11 +10,11 @@ import java.util.UUID;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
-import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.ParticipantEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
@@ -48,8 +48,7 @@ public class Guests {
   private final Cache<String, ReturnTicket> tickets =
       Caffeine.newBuilder().maximumSize(2000).expireAfterWrite(Duration.ofMinutes(15)).build();
 
-  public record GuestChoice(
-      String title, String eventDate, String displayName, String reference, String ticket) {}
+  public record GuestChoice(String title, String eventDate, String displayName, String reference, String ticket) {}
 
   private final MinuteLimit attempts = new MinuteLimit();
 
@@ -97,21 +96,20 @@ public class Guests {
   }
 
   private static String digest(String key) {
-    if (key == null || !key.matches("[A-Za-z0-9_-]{43}")) throw unavailable();
+    if (key == null || !key.matches("[A-Za-z0-9_-]{43}")) {
+      throw unavailable();
+    }
     return SecurityConfig.digest(key);
   }
 
   private void throttle(String address) {
-    if (!attempts.allow(address, limit))
-      throw new DomainException(
-          "LIMIT_EXCEEDED", "Too many guest requests. Please try again later.");
+    if (!attempts.allow(address, limit)) {
+      throw new DomainException("LIMIT_EXCEEDED", "Too many guest requests. Please try again later.");
+    }
   }
 
   private GuestAccessEntity entry(String key) {
-    return data.guests()
-        .findByTokenHash(digest(key))
-        .filter(g -> !g.isExpired())
-        .orElseThrow(Guests::unavailable);
+    return data.guests().findByTokenHash(digest(key)).filter(g -> !g.isExpired()).orElseThrow(Guests::unavailable);
   }
 
   /** Internal actor only: return keys are never account/session/agent principals. */
@@ -130,17 +128,12 @@ public class Guests {
   }
 
   @Transactional
-  public boolean begin(
-      String token,
-      String displayName,
-      String returnKey,
-      String email,
-      String code,
-      String address) {
+  public boolean begin(String token, String displayName, String returnKey, String email, String code, String address) {
     throttle(address);
     String hash = digest(returnKey);
-    if (displayName == null || displayName.isBlank() || displayName.length() > 80)
+    if (displayName == null || displayName.isBlank() || displayName.length() > 80) {
       throw new DomainException("INVALID_INPUT", "Display name must be 1–80 characters.");
+    }
     var locked = invitations.lockInvitation(token);
     var invitation = locked.invitation();
     var event = locked.event();
@@ -149,9 +142,13 @@ public class Guests {
         && existing.isPresent()
         && !existing.get().isExpired()
         && existing.get().getEventId().equals(event.getId())
-        && invitations.claimed(invitation, existing.get().getUserId())) return true;
+        && invitations.claimed(invitation, existing.get().getUserId())) {
+      return true;
+    }
     invitations.requireGuestAvailable(locked);
-    if (existing.isPresent()) throw unavailable();
+    if (existing.isPresent()) {
+      throw unavailable();
+    }
     UUID userId = UUID.randomUUID();
     var user = new UserEntity(userId);
     user.setDisplayName(displayName.strip());
@@ -162,12 +159,14 @@ public class Guests {
     var guest = new GuestAccessEntity(userId, event.getId(), hash);
     mail.ifPresent(provider -> guest.verifyEmail(provider.verifyGuest(email, code, token)));
     boolean series = invitations.seriesAuthority(locked);
-    if (series) guest.enableSeries();
+    if (series) {
+      guest.enableSeries();
+    }
     data.guests().persist(guest);
-    var dates = series ? data.events().findBySeriesIdOrderByEventDate(event.getSeriesId())
-        : List.of(event);
-    for (var date : dates)
+    var dates = series ? data.events().findBySeriesIdOrderByEventDate(event.getSeriesId()) : List.of(event);
+    for (var date : dates) {
       data.attendees().persist(new EventAttendeeEntity(new EventAttendeeId(date.getId(), userId)));
+    }
     mail.ifPresent(provider -> provider.sendGuestLink(email, returnKey));
     invitations.claim(invitation, userId);
     var audit = new AccessAuditEntity(UUID.randomUUID());
@@ -184,13 +183,14 @@ public class Guests {
   }
 
   private AccountMail provider() {
-    return mail.orElseThrow(
-        () -> new DomainException("FEATURE_DISABLED", "Guest email access is disabled."));
+    return mail.orElseThrow(() -> new DomainException("FEATURE_DISABLED", "Guest email access is disabled."));
   }
 
   public boolean requestCode(String email, String invitation, String address) {
     throttle(address);
-    if (invitation != null) invitations.guestPreview(invitation);
+    if (invitation != null) {
+      invitations.guestPreview(invitation);
+    }
     provider().sendGuestCode(email, invitation);
     return true;
   }
@@ -198,17 +198,21 @@ public class Guests {
   // Explicit grants let managers remove individual dates without losing other bookings.
   private List<SeriesDate> dates(GuestAccessEntity guest) {
     var source = data.events().findById(guest.getEventId()).orElseThrow(Guests::unavailable);
-    return data.events()
-        .findAll(StaffingSpecifications.guestDates(guest.getUserId(), source.getSeriesId()),
-            Sort.by("eventDate"))
+    return data
+        .events()
+        .findAll(StaffingSpecifications.guestDates(guest.getUserId(), source.getSeriesId()), Sort.by("eventDate"))
         .stream()
         .map(e -> new SeriesDate(e.getId(), e.getEventDate().toString()))
         .toList();
   }
 
   private UUID defaultDate(GuestAccessEntity guest, List<SeriesDate> dates) {
-    return dates.stream().filter(d -> d.id().equals(guest.getEventId())).findFirst()
-        .or(() -> dates.stream().findFirst()).orElseThrow(Guests::unavailable).id();
+    return dates.stream()
+        .filter(d -> d.id().equals(guest.getEventId()))
+        .findFirst()
+        .or(() -> dates.stream().findFirst())
+        .orElseThrow(Guests::unavailable)
+        .id();
   }
 
   // Proof of mailbox control permits choosing one guest, never merging participants or accounts.
@@ -216,26 +220,22 @@ public class Guests {
     throttle(address);
     String tag = provider().verifyGuest(email, code, null);
     return data.guests().findByEmailTagOrderByCreatedAtDesc(tag).stream()
-        .<GuestChoice>mapMulti(
-            (guest, choices) -> {
-              var available = dates(guest);
-              if (available.isEmpty()) return;
-              var event =
-                  data.events().findById(defaultDate(guest, available)).orElseThrow(Guests::unavailable);
-              String ticket = Accounts.secret();
-              tickets.put(
-                  SecurityConfig.digest(ticket),
-                  new ReturnTicket(guest.getUserId(), guest.getTokenHash()));
-              choices.accept(new GuestChoice(
+        .<GuestChoice>mapMulti((guest, choices) -> {
+          var available = dates(guest);
+          if (available.isEmpty()) {
+            return;
+          }
+          var event = data.events().findById(defaultDate(guest, available)).orElseThrow(Guests::unavailable);
+          String ticket = Accounts.secret();
+          tickets.put(SecurityConfig.digest(ticket), new ReturnTicket(guest.getUserId(), guest.getTokenHash()));
+          choices.accept(
+              new GuestChoice(
                   event.getTitle(),
                   event.getEventDate().toString(),
-                  data.users()
-                      .findById(guest.getUserId())
-                      .orElseThrow(Guests::unavailable)
-                      .getDisplayName(),
+                  data.users().findById(guest.getUserId()).orElseThrow(Guests::unavailable).getDisplayName(),
                   Access.reference(event.getId(), guest.getUserId()),
                   ticket));
-            })
+        })
         .toList();
   }
 
@@ -245,29 +245,43 @@ public class Guests {
     provider();
     String hash = digest(returnKey);
     var proof = tickets.asMap().remove(digest(ticket));
-    if (proof == null) throw unavailable();
-    var guest = data.guests().lockById(proof.userId()).orElseThrow(Guests::unavailable);
-    if (!guest.getTokenHash().equals(proof.previousHash()) || dates(guest).isEmpty())
+    if (proof == null) {
       throw unavailable();
+    }
+    var guest = data.guests().lockById(proof.userId()).orElseThrow(Guests::unavailable);
+    if (!guest.getTokenHash().equals(proof.previousHash()) || dates(guest).isEmpty()) {
+      throw unavailable();
+    }
     guest.renew(hash);
     return true;
   }
 
   public String calendar(String returnKey, UUID registrationId) {
     var guest = entry(returnKey);
-    var bookings = data.registrations()
-        .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
-            guest.getUserId(), "CONFIRMED", Instant.now());
-    if (registrationId == null) return RallyCalendar.render(bookings);
-    return RallyCalendar.render(List.of(bookings.stream()
-        .filter(r -> r.getId().equals(registrationId)).findFirst().orElseThrow(Guests::unavailable)));
+    var bookings =
+        data.registrations()
+            .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
+                guest.getUserId(), "CONFIRMED", Instant.now());
+    if (registrationId == null) {
+      return RallyCalendar.render(bookings);
+    }
+    return RallyCalendar.render(
+        List.of(
+            bookings.stream()
+                .filter(r -> r.getId().equals(registrationId))
+                .findFirst()
+                .orElseThrow(Guests::unavailable)));
   }
 
   public String eventCalendar(String returnKey, UUID eventId) {
     var guest = entry(returnKey);
-    if (dates(guest).stream().noneMatch(d -> d.id().equals(eventId))) throw unavailable();
+    if (dates(guest).stream().noneMatch(d -> d.id().equals(eventId))) {
+      throw unavailable();
+    }
     var event = staffing.event(actor(guest), eventId);
-    if (!event.canParticipate()) throw unavailable();
+    if (!event.canParticipate()) {
+      throw unavailable();
+    }
     return RallyCalendar.schedule(event);
   }
 
@@ -276,13 +290,16 @@ public class Guests {
   }
 
   public Portal portal(String returnKey, UUID eventId, int first, int offset) {
-    if (first < 1 || first > 100 || offset < 0 || offset > 10000)
+    if (first < 1 || first > 100 || offset < 0 || offset > 10000) {
       throw new DomainException("INVALID_INPUT", "Use a page size of 1–100 and offset of 0–10000.");
+    }
     var guest = entry(returnKey);
     var actor = actor(guest);
     var dates = dates(guest);
     UUID selected = eventId == null ? defaultDate(guest, dates) : eventId;
-    if (dates.stream().noneMatch(d -> d.id().equals(selected))) throw unavailable();
+    if (dates.stream().noneMatch(d -> d.id().equals(selected))) {
+      throw unavailable();
+    }
     var event = staffing.event(actor, selected);
     var shifts = ScheduleReader.byShift(event);
     var registrations =
@@ -291,16 +308,11 @@ public class Guests {
             .findByParticipantUserIdAndShiftJobEventId(
                 guest.getUserId(),
                 selected,
-                new OffsetPage(
-                    first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))))
+                new OffsetPage(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))))
             .stream()
-            .map(
-                r ->
-                    new GuestRegistration(
-                        r.getId(),
-                        r.getStatus(),
-                        ScheduleReader.registrationShift(shifts, r),
-                        ScheduleReader.booked(r)))
+            .map(r ->
+                new GuestRegistration(
+                    r.getId(), r.getStatus(), ScheduleReader.registrationShift(shifts, r), ScheduleReader.booked(r)))
             .toList();
     return new Portal(
         guest.isEmailVerified(),
@@ -322,16 +334,13 @@ public class Guests {
   }
 
   @Transactional
-  public GuestRegistration signup(String returnKey, UUID shiftId, UUID requestId,
-      List<Models.AnswerInput> answers) {
+  public GuestRegistration signup(String returnKey, UUID shiftId, UUID requestId, List<Models.AnswerInput> answers) {
     var guest = entry(returnKey);
     data.shifts()
         .findById(shiftId)
-        .filter(s -> data.attendees().existsById(
-            new EventAttendeeId(s.getJob().getEventId(), guest.getUserId())))
+        .filter(s -> data.attendees().existsById(new EventAttendeeId(s.getJob().getEventId(), guest.getUserId())))
         .orElseThrow(Guests::unavailable);
-    return registration(
-        staffing.signup(actor(guest), shiftId, guest.getUserId(), requestId, false, answers));
+    return registration(staffing.signup(actor(guest), shiftId, guest.getUserId(), requestId, false, answers));
   }
 
   @Transactional
@@ -339,9 +348,7 @@ public class Guests {
     var guest = entry(returnKey);
     data.registrations()
         .findById(registrationId)
-        .filter(
-            r ->
-                r.getParticipant().getUserId().equals(guest.getUserId()))
+        .filter(r -> r.getParticipant().getUserId().equals(guest.getUserId()))
         .orElseThrow(Guests::unavailable);
     return registration(staffing.cancel(actor(guest), registrationId, false));
   }
@@ -363,7 +370,6 @@ public class Guests {
   }
 
   private static GuestRegistration registration(RegistrationData registration) {
-    return new GuestRegistration(
-        registration.id(), registration.status(), registration.shift(), registration.booked());
+    return new GuestRegistration(registration.id(), registration.status(), registration.shift(), registration.booked());
   }
 }

@@ -28,9 +28,12 @@ public class SupplyController {
   }
 
   private Actor participant(Principal principal, String returnKey) {
-    if (returnKey == null) return access.actor(principal);
-    if (principal instanceof Authentication auth
-        && auth.getPrincipal() instanceof Actor actor && actor.agent()) Access.denied();
+    if (returnKey == null) {
+      return access.actor(principal);
+    }
+    if (principal instanceof Authentication auth && auth.getPrincipal() instanceof Actor actor && actor.agent()) {
+      Access.denied();
+    }
     return guests.supplyActor(returnKey);
   }
 
@@ -55,8 +58,8 @@ public class SupplyController {
   }
 
   @MutationMapping
-  public boolean commitSupply(Principal principal, @Argument List<SupplySelection> dates,
-      @Argument int quantity, @Argument String returnKey) {
+  public boolean commitSupply(
+      Principal principal, @Argument List<SupplySelection> dates, @Argument int quantity, @Argument String returnKey) {
     return supplies.commit(participant(principal, returnKey), dates, quantity);
   }
 }

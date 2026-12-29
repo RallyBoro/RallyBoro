@@ -26,10 +26,27 @@ public class BrowserSignInEntity {
     this.signedInAt = this.renewedAt = Instant.now();
   }
 
-  public UUID getUserId() { return userId; }
-  public int getAuthVersion() { return authVersion; }
-  public UUID getLinkId() { return linkId; }
-  public Instant getSignedInAt() { return signedInAt; }
-  public Instant getRenewedAt() { return renewedAt; }
-  public void renew(Instant now) { renewedAt = now; }
+  public UUID getUserId() {
+    return userId;
+  }
+
+  public int getAuthVersion() {
+    return authVersion;
+  }
+
+  public UUID getLinkId() {
+    return linkId;
+  }
+
+  public Instant getSignedInAt() {
+    return signedInAt;
+  }
+
+  public Instant getRenewedAt() {
+    return renewedAt;
+  }
+
+  public void renew(Instant now) {
+    renewedAt = now;
+  }
 }

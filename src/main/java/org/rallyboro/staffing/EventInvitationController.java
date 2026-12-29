@@ -20,8 +20,7 @@ public class EventInvitationController {
   private final StaffingService staffing;
   private final Access access;
 
-  public EventInvitationController(
-      EventInvitations invitations, StaffingService staffing, Access access) {
+  public EventInvitationController(EventInvitations invitations, StaffingService staffing, Access access) {
     this.invitations = invitations;
     this.staffing = staffing;
     this.access = access;
@@ -45,8 +44,7 @@ public class EventInvitationController {
       @Argument boolean allowGuests,
       @Argument Integer expiresInDays,
       @Argument UUID replaceId) {
-    return invitations.share(
-        access.actor(principal), eventId, allowGuests, expiresInDays, replaceId);
+    return invitations.share(access.actor(principal), eventId, allowGuests, expiresInDays, replaceId);
   }
 
   @QueryMapping
@@ -66,8 +64,7 @@ public class EventInvitationController {
   }
 
   @MutationMapping
-  public boolean revokeEventInvitation(
-      Principal principal, @Argument UUID eventId, @Argument UUID id) {
+  public boolean revokeEventInvitation(Principal principal, @Argument UUID eventId, @Argument UUID id) {
     return invitations.revoke(access.actor(principal), eventId, id);
   }
 
@@ -78,8 +75,7 @@ public class EventInvitationController {
   }
 
   @MutationMapping
-  public boolean removeEventAttendee(
-      Principal principal, @Argument UUID eventId, @Argument UUID userId) {
+  public boolean removeEventAttendee(Principal principal, @Argument UUID eventId, @Argument UUID userId) {
     return invitations.remove(access.actor(principal), eventId, userId);
   }
 
@@ -91,8 +87,7 @@ public class EventInvitationController {
       @Argument Boolean past,
       @Argument boolean groupSeries,
       @Argument UUID seriesId) {
-    return staffing.invitedEvents(
-        access.actor(principal), first, offset, past, groupSeries, seriesId);
+    return staffing.invitedEvents(access.actor(principal), first, offset, past, groupSeries, seriesId);
   }
 
   @QueryMapping

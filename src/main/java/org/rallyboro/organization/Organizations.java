@@ -5,13 +5,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.rallyboro.persistence.EventEntity_;
-import org.springframework.data.jpa.domain.Specification;
-import org.rallyboro.persistence.EventEntity;
-import org.springframework.data.domain.Sort;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.rallyboro.persistence.AccessAuditEntity;
+import org.rallyboro.persistence.EventEntity;
+import org.rallyboro.persistence.EventEntity_;
 import org.rallyboro.persistence.EventManagerEntity;
 import org.rallyboro.persistence.EventManagerId;
 import org.rallyboro.persistence.InvitationEntity;
@@ -27,6 +23,10 @@ import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Models.Member;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
@@ -35,8 +35,7 @@ public class Organizations {
   private final Access access;
   private final EventInvitations eventInvitations;
 
-  public Organizations(
-      PersistenceRepositories data, Access access, EventInvitations eventInvitations) {
+  public Organizations(PersistenceRepositories data, Access access, EventInvitations eventInvitations) {
     this.data = data;
     this.access = access;
     this.eventInvitations = eventInvitations;
@@ -56,11 +55,12 @@ public class Organizations {
 
   public record InvitationGrant(String token, Invitation invitation) {}
 
-  public record AuditEntry(
-      UUID id, String actorName, String action, UUID targetId, String createdAt) {}
+  public record AuditEntry(UUID id, String actorName, String action, UUID targetId, String createdAt) {}
 
   private static void require(boolean valid, String code, String message) {
-    if (!valid) throw new DomainException(code, message);
+    if (!valid) {
+      throw new DomainException(code, message);
+    }
   }
 
   private static DomainException unavailable() {
@@ -82,7 +82,9 @@ public class Organizations {
 
   private void manager(Actor actor, UUID org) {
     Access.requireSession(actor);
-    if (!access.manageOrganization(actor, org)) Access.denied();
+    if (!access.manageOrganization(actor, org)) {
+      Access.denied();
+    }
   }
 
   private void audit(Actor actor, UUID org, String action, UUID target) {
@@ -119,24 +121,15 @@ public class Organizations {
   }
 
   @Transactional
-  public InvitationGrant invite(
-      Actor actor, UUID org, boolean manage, boolean organize, UUID event) {
+  public InvitationGrant invite(Actor actor, UUID org, boolean manage, boolean organize, UUID event) {
     var organization = organization(org, true);
     manager(actor, org);
     if (event != null) {
-      require(
-          !manage && !organize,
-          "INVALID_INPUT",
-          "Choose an organization permission or one event, not both.");
-      require(
-          data.events().existsByIdAndOrganizationId(event, org),
-          "NOT_FOUND",
-          "This event is unavailable.");
+      require(!manage && !organize, "INVALID_INPUT", "Choose an organization permission or one event, not both.");
+      require(data.events().existsByIdAndOrganizationId(event, org), "NOT_FOUND", "This event is unavailable.");
     }
     require(
-        data.invitations()
-                .countByOrganizationIdAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(
-                    org, Instant.now())
+        data.invitations().countByOrganizationIdAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(org, Instant.now())
             < 100,
         "LIMIT_EXCEEDED",
         "Revoke an invitation before creating another.");
@@ -179,10 +172,7 @@ public class Organizations {
   }
 
   private InvitationEntity tokenRow(String token) {
-    require(
-        token != null && token.matches("[A-Za-z0-9_-]{43}"),
-        "NOT_FOUND",
-        "This invitation is unavailable.");
+    require(token != null && token.matches("[A-Za-z0-9_-]{43}"), "NOT_FOUND", "This invitation is unavailable.");
     return data.invitations()
         .findByTokenHash(SecurityConfig.digest(token))
         .orElseThrow(() -> new DomainException("NOT_FOUND", "This invitation is unavailable."));
@@ -190,8 +180,7 @@ public class Organizations {
 
   private Invitation usable(Actor actor, InvitationEntity invitation, OrganizationEntity org) {
     var result = invitationData(invitation, org);
-    boolean own =
-        actor.id().equals(invitation.getAcceptedBy()) && access.member(actor, org.getId());
+    boolean own = actor.id().equals(invitation.getAcceptedBy()) && access.member(actor, org.getId());
     require(
         result.status().equals("AVAILABLE") || (result.status().equals("ACCEPTED") && own),
         "NOT_FOUND",
@@ -210,8 +199,7 @@ public class Organizations {
     Access.requireSession(actor);
     var initial = tokenRow(token);
     var org = organization(initial.getOrganizationId(), true);
-    var invitation =
-        data.invitations().lockById(initial.getId()).orElseThrow(Organizations::unavailable);
+    var invitation = data.invitations().lockById(initial.getId()).orElseThrow(Organizations::unavailable);
     usable(actor, invitation, org);
     if (invitation.getAcceptedBy() == null) {
       var key = new MembershipId(actor.id(), org.getId());
@@ -219,11 +207,14 @@ public class Organizations {
       var membership = existing.orElseGet(() -> new MembershipEntity(key));
       membership.setCanManage(membership.isCanManage() || invitation.isCanManage());
       membership.setCanOrganize(membership.isCanOrganize() || invitation.isCanOrganize());
-      if (existing.isEmpty()) data.memberships().persist(membership);
+      if (existing.isEmpty()) {
+        data.memberships().persist(membership);
+      }
       if (invitation.getEventId() != null && !membership.isOwner()) {
         var grant = new EventManagerId(invitation.getEventId(), actor.id());
-        if (!data.managers().existsById(grant))
+        if (!data.managers().existsById(grant)) {
           data.managers().persist(new EventManagerEntity(grant));
+        }
       }
       invitation.setAcceptedBy(actor.id());
       audit(actor, org.getId(), "INVITATION_ACCEPTED", invitation.getId());
@@ -245,8 +236,7 @@ public class Organizations {
     manager(actor, org);
     data.invitations()
         .findById(id)
-        .filter(
-            i -> i.getOrganizationId().equals(org) && !i.isRevoked() && i.getAcceptedBy() == null)
+        .filter(i -> i.getOrganizationId().equals(org) && !i.isRevoked() && i.getAcceptedBy() == null)
         .ifPresent(i -> {
           i.setRevoked(true);
           audit(actor, org, "INVITATION_REVOKED", id);
@@ -255,8 +245,7 @@ public class Organizations {
   }
 
   @Transactional
-  public boolean membership(
-      Actor actor, UUID org, UUID user, boolean manage, boolean organize, boolean remove) {
+  public boolean membership(Actor actor, UUID org, UUID user, boolean manage, boolean organize, boolean remove) {
     organization(org, true);
     manager(actor, org);
     var key = new MembershipId(user, org);
@@ -298,16 +287,19 @@ public class Organizations {
     UUID org = eventOrganization(event);
     organization(org, true);
     manager(actor, org);
-    var member = data.memberships().findById(new MembershipId(user, org))
-        .orElseThrow(() -> new DomainException("NOT_FOUND", "Select an organization member."));
-    require(
-        !member.isOwner(),
-        "CONFLICT",
-        "The organization owner already manages every event.");
+    var member =
+        data.memberships()
+            .findById(new MembershipId(user, org))
+            .orElseThrow(() -> new DomainException("NOT_FOUND", "Select an organization member."));
+    require(!member.isOwner(), "CONFLICT", "The organization owner already manages every event.");
     var key = new EventManagerId(event, user);
     if (enabled) {
-      if (!data.managers().existsById(key)) data.managers().persist(new EventManagerEntity(key));
-    } else data.managers().deleteById(key);
+      if (!data.managers().existsById(key)) {
+        data.managers().persist(new EventManagerEntity(key));
+      }
+    } else {
+      data.managers().deleteById(key);
+    }
     eventInvitations.invalidateIssuer(org, user);
     audit(actor, org, enabled ? "EVENT_MANAGER_GRANTED" : "EVENT_MANAGER_REMOVED", user);
     return true;
@@ -322,14 +314,25 @@ public class Organizations {
     Specification<EventEntity> filter = (e, q, cb) -> cb.equal(e.get(EventEntity_.organizationId), org);
     var events = data.events().findAll(filter, page(first, offset, Sort.by("eventDate", "id")));
     var ids = events.stream().map(EventEntity::getId).toList();
-    var names = data.managers().findByIdEventIdInOrderByUserDisplayName(ids).stream()
-        .collect(Collectors.groupingBy(g -> g.getId().getEventId(),
-            Collectors.mapping(g -> g.getUser().getDisplayName(), Collectors.toList())));
-    var rows = events.stream().map(e -> new AccessRow(e.getId(), e.getTitle(),
-        e.getEventDate().toString(), names.getOrDefault(e.getId(), List.of()))).toList();
-    var all = data.memberships()
-        .findByIdOrganizationIdAndCanManageTrueOrIdOrganizationIdAndCanOrganizeTrueOrderByUserDisplayName(org, org)
-        .stream().map(m -> m.getUser().getDisplayName()).toList();
+    var names =
+        data.managers().findByIdEventIdInOrderByUserDisplayName(ids).stream()
+            .collect(
+                Collectors.groupingBy(
+                    g -> g.getId().getEventId(),
+                    Collectors.mapping(g -> g.getUser().getDisplayName(), Collectors.toList())));
+    var rows =
+        events.stream()
+            .map(e ->
+                new AccessRow(
+                    e.getId(), e.getTitle(), e.getEventDate().toString(), names.getOrDefault(e.getId(), List.of())))
+            .toList();
+    var all =
+        data
+            .memberships()
+            .findByIdOrganizationIdAndCanManageTrueOrIdOrganizationIdAndCanOrganizeTrueOrderByUserDisplayName(org, org)
+            .stream()
+            .map(m -> m.getUser().getDisplayName())
+            .toList();
     return new AccessOverview(rows, Math.toIntExact(events.getTotalElements()), all);
   }
 
@@ -338,8 +341,7 @@ public class Organizations {
     UUID org = eventOrganization(event);
     manager(actor, org);
     var managers = data.managers().findByIdEventId(event, page);
-    var grants =
-        data.counts().eventGrants(org, managers.stream().map(g -> g.getId().getUserId()).toList());
+    var grants = data.counts().eventGrants(org, managers.stream().map(g -> g.getId().getUserId()).toList());
     return managers.stream()
         .map(g -> {
           var member =
@@ -365,11 +367,7 @@ public class Organizations {
     return data.audit().findByOrganizationId(org, page).stream()
         .map(e ->
             new AuditEntry(
-                e.getId(),
-                e.getActor().getDisplayName(),
-                e.getAction(),
-                e.getTargetId(),
-                e.getCreatedAt().toString()))
+                e.getId(), e.getActor().getDisplayName(), e.getAction(), e.getTargetId(), e.getCreatedAt().toString()))
         .toList();
   }
 }

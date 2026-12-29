@@ -43,14 +43,19 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "spring.profiles.active=google,microsoft,facebook",
-    "logging.level.org.rallyboro.security.SocialLogin=DEBUG",
-    "RALLYBORO_PUBLIC_URL=https://example.org",
-    "RALLYBORO_GOOGLE_CLIENT_ID=google-id", "RALLYBORO_GOOGLE_CLIENT_SECRET=sample",
-    "RALLYBORO_MICROSOFT_CLIENT_ID=microsoft-id", "RALLYBORO_MICROSOFT_CLIENT_SECRET=sample",
-    "RALLYBORO_FACEBOOK_CLIENT_ID=123", "RALLYBORO_FACEBOOK_CLIENT_SECRET=sample"
-})
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "spring.profiles.active=google,microsoft,facebook",
+      "logging.level.org.rallyboro.security.SocialLogin=DEBUG",
+      "RALLYBORO_PUBLIC_URL=https://example.org",
+      "RALLYBORO_GOOGLE_CLIENT_ID=google-id",
+      "RALLYBORO_GOOGLE_CLIENT_SECRET=sample",
+      "RALLYBORO_MICROSOFT_CLIENT_ID=microsoft-id",
+      "RALLYBORO_MICROSOFT_CLIENT_SECRET=sample",
+      "RALLYBORO_FACEBOOK_CLIENT_ID=123",
+      "RALLYBORO_FACEBOOK_CLIENT_SECRET=sample"
+    })
 class SocialLoginTest extends PostgresIntegrationTest {
   static HttpServer provider;
   static RSAKey signingKey;
@@ -81,23 +86,28 @@ class SocialLoginTest extends PostgresIntegrationTest {
   }
 
   static void endpoint(String path, String body) {
-    provider.createContext(path, exchange -> {
-      try (exchange) {
-        exchange.getResponseHeaders().set("Content-Type", "application/json");
-        byte[] content = body.getBytes(StandardCharsets.UTF_8);
-        exchange.sendResponseHeaders(200, content.length);
-        exchange.getResponseBody().write(content);
-      }
-    });
+    provider.createContext(
+        path,
+        exchange -> {
+          try (exchange) {
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            byte[] content = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, content.length);
+            exchange.getResponseBody().write(content);
+          }
+        });
   }
 
   @AfterAll
   static void stop() {
-    if (provider != null) provider.stop(0);
+    if (provider != null) {
+      provider.stop(0);
+    }
   }
 
   HttpRequest.Builder request(String path) {
-    return HttpRequest.newBuilder(URI.create("http://localhost:" + environment.getProperty("local.server.port") + path));
+    return HttpRequest.newBuilder(
+        URI.create("http://localhost:" + environment.getProperty("local.server.port") + path));
   }
 
   HttpResponse<String> get(String path) throws Exception {
@@ -106,9 +116,13 @@ class SocialLoginTest extends PostgresIntegrationTest {
 
   HttpResponse<String> post(String path, String form) throws Exception {
     String csrf = json.readTree(get("/auth/csrf").body()).get("token").asString();
-    return browser.send(request(path).header("X-CSRF-TOKEN", csrf)
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .POST(HttpRequest.BodyPublishers.ofString(form)).build(), HttpResponse.BodyHandlers.ofString());
+    return browser.send(
+        request(path)
+            .header("X-CSRF-TOKEN", csrf)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(form))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
   }
 
   String start(String id, String form) throws Exception {
@@ -128,9 +142,18 @@ class SocialLoginTest extends PostgresIntegrationTest {
   void start_ConfiguredProviders_UsesTrustedEndpointsAndRequiresCsrf() throws Exception {
     assertThat(get("/auth/options").body()).contains("Google", "Microsoft", "Facebook").doesNotContain("sample");
     assertThat(start("google", "link=false")).startsWith("https://accounts.google.com/").contains("nonce=");
-    assertThat(start("microsoft", "link=false")).startsWith("https://login.microsoftonline.com/common/").contains("nonce=");
-    assertThat(browser.send(request("/auth/social/start/facebook").POST(HttpRequest.BodyPublishers.ofString("link=false"))
-        .build(), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+    assertThat(start("microsoft", "link=false"))
+        .startsWith("https://login.microsoftonline.com/common/")
+        .contains("nonce=");
+    assertThat(
+            browser
+                .send(
+                    request("/auth/social/start/facebook")
+                        .POST(HttpRequest.BodyPublishers.ofString("link=false"))
+                        .build(),
+                    HttpResponse.BodyHandlers.ofString())
+                .statusCode())
+        .isEqualTo(403);
     assertThat(post("/auth/social/start/facebook", "link=true").statusCode()).isEqualTo(401);
     assertThat(get("/oauth2/authorization/google").statusCode()).isEqualTo(403);
   }
@@ -144,8 +167,8 @@ class SocialLoginTest extends PostgresIntegrationTest {
     String form = "name=Example&nonce=" + pending.get("nonce").asString();
     assertThat(post("/auth/social/enroll", form).body()).contains("/event-invite/abc");
     var cookies = ((CookieManager) browser.cookieHandler().orElseThrow()).getCookieStore();
-    var persistent = cookies.getCookies().stream().filter(c -> c.getName().equals("RB_SIGN_IN"))
-        .findFirst().orElseThrow();
+    var persistent =
+        cookies.getCookies().stream().filter(c -> c.getName().equals("RB_SIGN_IN")).findFirst().orElseThrow();
     cookies.removeAll();
     cookies.add(request("/").GET().build().uri(), persistent);
     assertThat(get("/auth/social/methods").body()).contains("Facebook", "\"current\":true", "\"password\":false");
@@ -158,14 +181,17 @@ class SocialLoginTest extends PostgresIntegrationTest {
 
   @Test
   void decode_MicrosoftTenantMismatch_RejectsBeforeKeyLookup() throws Exception {
-    var claims = new JWTClaimsSet.Builder()
-        .issuer("https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/v2.0")
-        .claim("tid", "00000000-0000-0000-0000-000000000002").build();
+    var claims =
+        new JWTClaimsSet.Builder()
+            .issuer("https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/v2.0")
+            .claim("tid", "00000000-0000-0000-0000-000000000002")
+            .build();
     var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(), claims);
     jwt.sign(new RSASSASigner(signingKey));
     var decoder = decoders.createDecoder(registrations.findByRegistrationId("microsoft"));
     assertThatThrownBy(() -> decoder.decode(jwt.serialize()))
-        .isInstanceOf(BadJwtException.class).hasMessageContaining("Microsoft issuer");
+        .isInstanceOf(BadJwtException.class)
+        .hasMessageContaining("Microsoft issuer");
   }
 
   @Test
@@ -177,13 +203,31 @@ class SocialLoginTest extends PostgresIntegrationTest {
     var state = Pattern.compile("[?&]state=([^&]+)").matcher(url);
     var nonce = Pattern.compile("[?&]nonce=([^&]+)").matcher(url);
     assertThat(state.find() && nonce.find()).isTrue();
-    var claims = new JWTClaimsSet.Builder().issuer("https://accounts.google.com")
-        .subject("linked-google").audience("google-id").issueTime(new Date())
-        .expirationTime(Date.from(Instant.now().plusSeconds(300))).claim("nonce", nonce.group(1)).build();
+    var claims =
+        new JWTClaimsSet.Builder()
+            .issuer("https://accounts.google.com")
+            .subject("linked-google")
+            .audience("google-id")
+            .issueTime(new Date())
+            .expirationTime(Date.from(Instant.now().plusSeconds(300)))
+            .claim("nonce", nonce.group(1))
+            .build();
     var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(), claims);
     jwt.sign(new RSASSASigner(signingKey));
-    endpoint("/google", json.writeValueAsString(Map.of("access_token", "test", "token_type", "Bearer",
-        "expires_in", 3600, "id_token", jwt.serialize(), "scope", "openid")));
+    endpoint(
+        "/google",
+        json.writeValueAsString(
+            Map.of(
+                "access_token",
+                "test",
+                "token_type",
+                "Bearer",
+                "expires_in",
+                3600,
+                "id_token",
+                jwt.serialize(),
+                "scope",
+                "openid")));
     var result = get("/login/oauth2/code/google?code=sample&state=" + state.group(1));
     assertThat(result.headers().firstValue("Location").orElseThrow()).endsWith("/account?social=linked");
     var methods = get("/auth/social/methods").body();

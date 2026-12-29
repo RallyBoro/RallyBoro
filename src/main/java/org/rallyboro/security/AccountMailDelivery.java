@@ -30,10 +30,10 @@ class AccountMailDelivery {
           Thread.ofPlatform().daemon().name("account-mail").factory());
 
   AccountMailDelivery(
-      JavaMailSender sender,
-      @Value("${rallyboro.email.from}") String from,
-      @Value("${spring.mail.host}") String host) {
-    if (host.isBlank()) throw new IllegalArgumentException("SMTP host must not be blank.");
+      JavaMailSender sender, @Value("${rallyboro.email.from}") String from, @Value("${spring.mail.host}") String host) {
+    if (host.isBlank()) {
+      throw new IllegalArgumentException("SMTP host must not be blank.");
+    }
     this.from = AccountMail.address(from);
     this.sender = sender;
   }
@@ -42,20 +42,18 @@ class AccountMailDelivery {
   @TransactionalEventListener
   void submit(AccountMail.Delivery delivery) {
     try {
-      queue.execute(
-          () -> {
-            var message = new SimpleMailMessage();
-            message.setFrom(from);
-            message.setTo(delivery.recipient());
-            message.setSubject(delivery.subject());
-            message.setText(delivery.body());
-            try {
-              sender.send(message);
-            } catch (RuntimeException failure) {
-              log.warn(
-                  "Account email could not be sent. Check SMTP configuration and provider status.");
-            }
-          });
+      queue.execute(() -> {
+        var message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(delivery.recipient());
+        message.setSubject(delivery.subject());
+        message.setText(delivery.body());
+        try {
+          sender.send(message);
+        } catch (RuntimeException failure) {
+          log.warn("Account email could not be sent. Check SMTP configuration and provider status.");
+        }
+      });
     } catch (RejectedExecutionException full) {
       log.warn("Account email queue is full. Check SMTP availability.");
     }

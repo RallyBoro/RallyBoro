@@ -1,7 +1,5 @@
 package org.rallyboro.staffing;
 
-import static org.rallyboro.staffing.Models.*;
-
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -13,6 +11,11 @@ import org.rallyboro.persistence.RegistrationEntity;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
+import org.rallyboro.staffing.Models.BookedSchedule;
+import org.rallyboro.staffing.Models.EventData;
+import org.rallyboro.staffing.Models.JobData;
+import org.rallyboro.staffing.Models.RegistrationData;
+import org.rallyboro.staffing.Models.ShiftData;
 import org.springframework.stereotype.Component;
 
 /** Assemble authorized schedules inside the calling service's transaction. */
@@ -42,8 +45,7 @@ class ScheduleReader {
         event.isSignupOpen(),
         event.getRevision(),
         access.manageEvent(actor, event.getId(), event.getOrganizationId()),
-        !event.getVisibility().equals("HIDDEN")
-            && access.participate(actor, event.getId(), event.getOrganizationId()),
+        !event.getVisibility().equals("HIDDEN") && access.participate(actor, event.getId(), event.getOrganizationId()),
         Access.reference(event.getId(), actor.id()),
         event.getLatitude(),
         event.getLongitude(),
@@ -58,14 +60,14 @@ class ScheduleReader {
 
   List<JobData> schedule(UUID eventId) {
     var jobs = data.jobs().findByEventIdAndRemovedFalseOrderById(eventId);
-    if (jobs.isEmpty()) return List.of();
+    if (jobs.isEmpty()) {
+      return List.of();
+    }
     var shifts =
         data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(eventId).stream()
             .collect(Collectors.groupingBy(ShiftEntity::getJobId));
     var counts = data.counts().confirmed(eventId);
-    return jobs.stream()
-        .map(job -> jobData(job, shifts.getOrDefault(job.getId(), List.of()), counts))
-        .toList();
+    return jobs.stream().map(job -> jobData(job, shifts.getOrDefault(job.getId(), List.of()), counts)).toList();
   }
 
   JobData jobData(JobEntity job, List<ShiftEntity> shifts, Map<UUID, Integer> counts) {
@@ -77,15 +79,11 @@ class ScheduleReader {
         job.getEligibility(),
         job.getRevision(),
         Questions.read(job.getQuestions()),
-        shifts.stream()
-            .map(shift -> shiftData(shift, counts.getOrDefault(shift.getId(), 0)))
-            .toList());
+        shifts.stream().map(shift -> shiftData(shift, counts.getOrDefault(shift.getId(), 0))).toList());
   }
 
   ShiftData shiftData(ShiftEntity shift) {
-    return shiftData(
-        shift,
-        Math.toIntExact(data.registrations().countByShiftIdAndStatus(shift.getId(), "CONFIRMED")));
+    return shiftData(shift, Math.toIntExact(data.registrations().countByShiftIdAndStatus(shift.getId(), "CONFIRMED")));
   }
 
   private static ShiftData shiftData(ShiftEntity shift, int filled) {
@@ -97,15 +95,13 @@ class ScheduleReader {
         shift.getCapacity(),
         filled,
         shift.getCapacity() - filled,
-        shift.getRevision(), Questions.read(shift.getQuestions()));
+        shift.getRevision(),
+        Questions.read(shift.getQuestions()));
   }
 
   static BookedSchedule booked(RegistrationEntity row) {
     return new BookedSchedule(
-        row.getBookedJob(),
-        row.getBookedStart().toString(),
-        row.getBookedEnd().toString(),
-        row.getBookedZone());
+        row.getBookedJob(), row.getBookedStart().toString(), row.getBookedEnd().toString(), row.getBookedZone());
   }
 
   static Map<UUID, ShiftData> byShift(EventData event) {
@@ -134,7 +130,8 @@ class ScheduleReader {
           Access.reference(event.id(), user),
           event,
           registrationShift(shifts, registration),
-          booked(registration), Questions.answers(registration.getAnswers()));
+          booked(registration),
+          Questions.answers(registration.getAnswers()));
     }
 
     RegistrationData row(RegistrationEntity registration) {

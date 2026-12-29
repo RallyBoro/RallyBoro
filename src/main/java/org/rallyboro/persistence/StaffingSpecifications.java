@@ -8,9 +8,10 @@ public final class StaffingSpecifications {
   private StaffingSpecifications() {}
 
   public static Specification<EventEntity> eventPeriod(boolean past, Instant now) {
-    return (event, query, cb) -> past
-        ? cb.lessThanOrEqualTo(event.get(EventEntity_.endsAt), now)
-        : cb.greaterThan(event.get(EventEntity_.endsAt), now);
+    return (event, query, cb) ->
+        past
+            ? cb.lessThanOrEqualTo(event.get(EventEntity_.endsAt), now)
+            : cb.greaterThan(event.get(EventEntity_.endsAt), now);
   }
 
   public static Specification<RegistrationEntity> registrationPeriod(boolean past, Instant now) {
@@ -23,25 +24,24 @@ public final class StaffingSpecifications {
     };
   }
 
-  public static Specification<EventEntity> visibleEvents(
-      UUID organization, UUID user, boolean allEvents) {
+  public static Specification<EventEntity> visibleEvents(UUID organization, UUID user, boolean allEvents) {
     return (event, query, cb) -> {
       var inOrganization = cb.equal(event.get(EventEntity_.organizationId), organization);
-      if (allEvents) return inOrganization;
-      if (user == null)
+      if (allEvents) {
+        return inOrganization;
+      }
+      if (user == null) {
         return cb.and(inOrganization, cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"));
+      }
       var grants = query.subquery(Integer.class);
       var grant = grants.from(EventManagerEntity.class);
       grants
           .select(cb.literal(1))
           .where(
-              cb.equal(
-                  grant.get(EventManagerEntity_.id).get(EventManagerId_.eventId),
-                  event.get(EventEntity_.id)),
+              cb.equal(grant.get(EventManagerEntity_.id).get(EventManagerId_.eventId), event.get(EventEntity_.id)),
               cb.equal(grant.get(EventManagerEntity_.id).get(EventManagerId_.userId), user));
       return cb.and(
-          inOrganization,
-          cb.or(cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"), cb.exists(grants)));
+          inOrganization, cb.or(cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"), cb.exists(grants)));
     };
   }
 
@@ -60,10 +60,7 @@ public final class StaffingSpecifications {
 
   public static Specification<RegistrationEntity> ownRegistrations(UUID user, UUID organization) {
     return (registration, query, cb) -> {
-      var own =
-          cb.equal(
-              registration.get(RegistrationEntity_.participant).get(ParticipantEntity_.userId),
-              user);
+      var own = cb.equal(registration.get(RegistrationEntity_.participant).get(ParticipantEntity_.userId), user);
       return organization == null
           ? own
           : cb.and(
@@ -85,12 +82,9 @@ public final class StaffingSpecifications {
       grants
           .select(cb.literal(1))
           .where(
-              cb.equal(
-                  grant.get(EventAttendeeEntity_.id).get(EventAttendeeId_.eventId),
-                  event.get(EventEntity_.id)),
+              cb.equal(grant.get(EventAttendeeEntity_.id).get(EventAttendeeId_.eventId), event.get(EventEntity_.id)),
               cb.equal(grant.get(EventAttendeeEntity_.id).get(EventAttendeeId_.userId), user));
-      var visible =
-          cb.and(cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"), cb.exists(grants));
+      var visible = cb.and(cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"), cb.exists(grants));
       return organization == null
           ? visible
           : cb.and(visible, cb.equal(event.get(EventEntity_.organizationId), organization));
@@ -98,16 +92,21 @@ public final class StaffingSpecifications {
   }
 
   public static Specification<EventEntity> guestDates(UUID user, UUID series) {
-    Specification<EventEntity> booked = (event, query, cb) -> {
-      var history = query.subquery(Integer.class);
-      var row = history.from(RegistrationEntity.class);
-      history.select(cb.literal(1)).where(
-          cb.equal(row.get(RegistrationEntity_.participant).get(ParticipantEntity_.userId), user),
-          cb.equal(row.get(RegistrationEntity_.shift).get(ShiftEntity_.job).get(JobEntity_.eventId),
-              event.get(EventEntity_.id)));
-      return cb.exists(history);
-    };
-    return invitedEventFilter(user, null).or(booked)
+    Specification<EventEntity> booked =
+        (event, query, cb) -> {
+          var history = query.subquery(Integer.class);
+          var row = history.from(RegistrationEntity.class);
+          history
+              .select(cb.literal(1))
+              .where(
+                  cb.equal(row.get(RegistrationEntity_.participant).get(ParticipantEntity_.userId), user),
+                  cb.equal(
+                      row.get(RegistrationEntity_.shift).get(ShiftEntity_.job).get(JobEntity_.eventId),
+                      event.get(EventEntity_.id)));
+          return cb.exists(history);
+        };
+    return invitedEventFilter(user, null)
+        .or(booked)
         .and((event, q, cb) -> cb.equal(event.get(EventEntity_.seriesId), series));
   }
 
@@ -115,12 +114,15 @@ public final class StaffingSpecifications {
     return (guest, query, cb) -> {
       var grants = query.subquery(Integer.class);
       var row = grants.from(EventAttendeeEntity.class);
-      grants.select(cb.literal(1)).where(
-          cb.equal(row.get(EventAttendeeEntity_.event).get(EventEntity_.seriesId), series),
-          cb.equal(row.get(EventAttendeeEntity_.id).get(EventAttendeeId_.eventId),
-              guest.get(GuestAccessEntity_.eventId)),
-          cb.equal(row.get(EventAttendeeEntity_.id).get(EventAttendeeId_.userId),
-              guest.get(GuestAccessEntity_.userId)));
+      grants
+          .select(cb.literal(1))
+          .where(
+              cb.equal(row.get(EventAttendeeEntity_.event).get(EventEntity_.seriesId), series),
+              cb.equal(
+                  row.get(EventAttendeeEntity_.id).get(EventAttendeeId_.eventId),
+                  guest.get(GuestAccessEntity_.eventId)),
+              cb.equal(
+                  row.get(EventAttendeeEntity_.id).get(EventAttendeeId_.userId), guest.get(GuestAccessEntity_.userId)));
       return cb.and(cb.isTrue(guest.get(GuestAccessEntity_.seriesAccess)), cb.exists(grants));
     };
   }
@@ -132,22 +134,15 @@ public final class StaffingSpecifications {
       memberships
           .select(cb.literal(1))
           .where(
-              cb.equal(
-                  member.get(MembershipEntity_.id).get(MembershipId_.userId),
-                  user.get(UserEntity_.id)),
-              cb.equal(
-                  member.get(MembershipEntity_.id).get(MembershipId_.organizationId),
-                  organization));
+              cb.equal(member.get(MembershipEntity_.id).get(MembershipId_.userId), user.get(UserEntity_.id)),
+              cb.equal(member.get(MembershipEntity_.id).get(MembershipId_.organizationId), organization));
       var attendees = query.subquery(Integer.class);
       var attendee = attendees.from(EventAttendeeEntity.class);
       attendees
           .select(cb.literal(1))
           .where(
-              cb.equal(
-                  attendee.get(EventAttendeeEntity_.id).get(EventAttendeeId_.userId),
-                  user.get(UserEntity_.id)),
-              cb.equal(
-                  attendee.get(EventAttendeeEntity_.id).get(EventAttendeeId_.eventId), eventId));
+              cb.equal(attendee.get(EventAttendeeEntity_.id).get(EventAttendeeId_.userId), user.get(UserEntity_.id)),
+              cb.equal(attendee.get(EventAttendeeEntity_.id).get(EventAttendeeId_.eventId), eventId));
       return cb.or(cb.exists(memberships), cb.exists(attendees));
     };
   }

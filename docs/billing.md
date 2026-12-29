@@ -6,7 +6,7 @@ title: "Event credits and prepaid passes"
 
 RallyBoro's planned hosted service charges organizations to publish events. Volunteers always participate for free. Every paid event includes the same features, whether public or private. The goal is a profitable side business at a price community organizers can afford. Covering operating costs is an acceptable outcome.
 
-This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. Payment adapters, customer checkout and publication enforcement remain future work. Keep production billing disabled.
+This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. The Stripe adapter is implemented. PayPal, customer checkout and publication enforcement remain future work. Keep production billing disabled.
 
 ## Deployment policy
 

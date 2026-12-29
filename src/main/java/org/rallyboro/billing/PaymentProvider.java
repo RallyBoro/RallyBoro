@@ -31,9 +31,12 @@ public interface PaymentProvider {
   /** Use the attempt ID as the idempotency key and include it in processor metadata. */
   Checkout checkout(Attempt attempt);
 
-  sealed interface Update permits Pending, Failed, Paid, Reversed {
+  sealed interface Update permits CheckoutNotice, Pending, Failed, Paid, Reversed {
     UUID attemptId();
   }
+
+  /** Authenticated checkout reference. Retrieve current state before fulfillment. */
+  record CheckoutNotice(UUID attemptId, String checkoutId) implements Update {}
 
   record Pending(UUID attemptId) implements Update {}
 

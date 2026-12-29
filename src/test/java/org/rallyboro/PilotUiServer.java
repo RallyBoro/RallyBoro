@@ -68,6 +68,7 @@ public class PilotUiServer {
     System.setProperty("rallyboro.stripe-status", testBilling ? "ACTIVE" : "DISABLED");
     System.setProperty("rallyboro.paypal-status", "DISABLED");
     var application = new SpringApplication(RallyBoroApplication.class);
+    application.setAdditionalProfiles("synthetic-payments");
     application.addInitializers(context -> {
       if (testBilling) {
         context.getBeanFactory().registerSingleton("testPaymentProvider", new TestPaymentProvider(Provider.STRIPE));

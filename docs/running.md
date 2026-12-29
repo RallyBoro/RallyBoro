@@ -329,7 +329,7 @@ Only signed-in browser accounts can use these tools. Organization ownership gran
 
 ## Billing foundation
 
-Leave `RALLYBORO_BILLING_ENABLED=false` in production. This release adds storage, configuration validation, internal transaction handling and administration. It does not ship a payment processor, accept payments or enforce event funding. Enabling billing requires at least one installed active adapter. Marking a provider active without installing it stops startup. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
+Leave `RALLYBORO_BILLING_ENABLED=false` in production. The Stripe adapter is available for integration testing. Organizer checkout and event funding enforcement are still pending. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
@@ -340,6 +340,8 @@ Leave `RALLYBORO_BILLING_ENABLED=false` in production. This release adds storage
 | `RALLYBORO_PASS_PLANS` | `32:499,92:1299,366:3999` | Elapsed days and tax-inclusive price in USD cents |
 
 Use comma-separated pairs of positive integers with unique quantities per product. For example, `10:900` buys ten credits for $9. Each pass day is 86,400 seconds. A pass extends from the later of its existing expiration and the time the purchase or grant takes effect. Changes to the catalog do not change existing purchase amounts or quantities.
+
+For Stripe, set `RALLYBORO_PUBLIC_URL` to the public HTTPS origin without a trailing slash. Supply `RALLYBORO_STRIPE_SECRET_KEY` and `RALLYBORO_STRIPE_WEBHOOK_SECRET` through deployment secrets. Use test mode for verification. Deliver snapshot events for `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `refund.created` and `refund.updated` to `/billing/webhooks/stripe`. Both browser redirects return to `/organizations`. Only a processor confirmation can fulfill a purchase.
 
 An `ACTIVE` provider accepts new attempts. A `RETIRING` provider can service existing attempts only. A `DISABLED` provider cannot participate. Billing off takes precedence over these states and preserves previously stored data.
 

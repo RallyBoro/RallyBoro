@@ -97,6 +97,14 @@ RallyBoro owns the catalog, prices, purchases, attempts and publication decision
 
 Each provider has a small adapter behind a common interface. It creates hosted checkout sessions, looks up payment status, authenticates and translates webhooks, issues refunds and reconciles transactions. Keep SDKs, credentials, provider-specific identifiers and error handling inside the adapter boundary. Store external references as opaque values alongside the originating provider. Adding a processor must leave credit, pass and publication rules unchanged.
 
+### Processor calls and recovery
+
+The internal `Payments` service commits a new attempt before requesting hosted checkout. The adapter uses its UUID as a processor idempotency key and includes it in the checkout metadata. It returns an opaque checkout reference and an HTTPS redirect. A timeout can leave a pending attempt without a checkout reference. The adapter must be able to recover it from metadata. No processor call holds a database transaction open.
+
+Adapters authenticate the original webhook bytes and headers before returning a normalized result. Ignore unrelated authenticated events. Reject invalid signatures. Lookups must identify the requested attempt. Both paths use the same settlement transaction and can run concurrently. Reconciliation currently runs on demand for one attempt at a time.
+
+For a duplicate charge, the internal correction operation requests a full reversal from the original processor with a stable idempotency key. Store the confirmed reversal ID and time alongside the original charge. Replays preserve the first confirmation. A reversal received before settlement must be retried. Reversals do not automatically claw back benefits. Partial corrections, dispute handling and operator workflows remain open.
+
 ### Purchases and attempts
 
 Use one `purchase` table for both products and one `payment_attempt` table for their checkouts. Store reporting fields in typed columns. Money belongs to purchase and payment records. Organizations hold credits and time, with no cash balance.

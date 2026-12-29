@@ -12,27 +12,38 @@ import java.util.UUID;
 public class PaymentAttemptEntity {
   @Id private UUID id;
   private UUID purchaseId;
+
   @Column(length = 30)
   private String provider;
+
   @Column(length = 255)
   private String transactionId;
+
+  @Column(length = 255)
+  private String checkoutId;
+
+  @Column(length = 255)
+  private String reversalId;
+
+  private Instant reversedAt;
   private int expectedCents;
   private Integer collectedCents;
+
   @Column(length = 3)
   private String currency;
+
   @Column(length = 20)
   private String status;
+
   private Instant createdAt;
   private Instant settledAt;
+
   @Column(length = 500)
   private String failureReason;
 
   protected PaymentAttemptEntity() {}
 
-  public PaymentAttemptEntity(UUID purchaseId,
-      String provider,
-      int expectedCents,
-      Instant createdAt) {
+  public PaymentAttemptEntity(UUID purchaseId, String provider, int expectedCents, Instant createdAt) {
     this.id = UUID.randomUUID();
     this.purchaseId = purchaseId;
     this.provider = provider;
@@ -40,6 +51,23 @@ public class PaymentAttemptEntity {
     this.createdAt = createdAt;
     this.currency = "USD";
     this.status = "PENDING";
+  }
+
+  public String getCheckoutId() {
+    return checkoutId;
+  }
+
+  public void attachCheckout(String reference) {
+    checkoutId = reference;
+  }
+
+  public String getReversalId() {
+    return reversalId;
+  }
+
+  public void reverse(String reference, Instant time) {
+    reversalId = reference;
+    reversedAt = time;
   }
 
   public void fail(String reason) {
@@ -54,15 +82,47 @@ public class PaymentAttemptEntity {
     status = duplicate ? "DUPLICATE" : "SETTLED";
   }
 
-  public UUID getId() { return id; }
-  public UUID getPurchaseId() { return purchaseId; }
-  public String getProvider() { return provider; }
-  public String getTransactionId() { return transactionId; }
-  public int getExpectedCents() { return expectedCents; }
-  public Integer getCollectedCents() { return collectedCents; }
-  public String getCurrency() { return currency; }
-  public String getStatus() { return status; }
-  public Instant getCreatedAt() { return createdAt; }
-  public Instant getSettledAt() { return settledAt; }
-  public String getFailureReason() { return failureReason; }
+  public UUID getId() {
+    return id;
+  }
+
+  public UUID getPurchaseId() {
+    return purchaseId;
+  }
+
+  public String getProvider() {
+    return provider;
+  }
+
+  public String getTransactionId() {
+    return transactionId;
+  }
+
+  public int getExpectedCents() {
+    return expectedCents;
+  }
+
+  public Integer getCollectedCents() {
+    return collectedCents;
+  }
+
+  public String getCurrency() {
+    return currency;
+  }
+
+  public String getStatus() {
+    return status;
+  }
+
+  public Instant getCreatedAt() {
+    return createdAt;
+  }
+
+  public Instant getSettledAt() {
+    return settledAt;
+  }
+
+  public String getFailureReason() {
+    return failureReason;
+  }
 }

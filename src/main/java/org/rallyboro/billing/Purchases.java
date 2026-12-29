@@ -3,6 +3,8 @@ package org.rallyboro.billing;
 import java.util.UUID;
 import org.rallyboro.billing.BillingPolicy.Product;
 import org.rallyboro.billing.BillingPolicy.Provider;
+import org.rallyboro.billing.PaymentProvider.Attempt;
+import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.persistence.OrganizationRepository;
 import org.rallyboro.persistence.PaymentAttemptEntity;
 import org.rallyboro.persistence.PaymentAttemptRepository;
@@ -25,8 +27,13 @@ public class Purchases {
   private final PurchaseRepository purchases;
   private final PaymentAttemptRepository attempts;
 
-  public Purchases(BillingPolicy policy, BillingService billing, Access access,
-      OrganizationRepository organizations, PurchaseRepository purchases, PaymentAttemptRepository attempts) {
+  public Purchases(
+      BillingPolicy policy,
+      BillingService billing,
+      Access access,
+      OrganizationRepository organizations,
+      PurchaseRepository purchases,
+      PaymentAttemptRepository attempts) {
     this.policy = policy;
     this.billing = billing;
     this.access = access;
@@ -43,56 +50,130 @@ public class Purchases {
     policy.requireEnabled();
     Access.requireSession(actor);
     access.requireOrganizer(actor, org);
-    var offer = policy.catalog().stream()
-        .filter(o -> o.product() == product && o.quantity() == quantity).findFirst()
-        .orElseThrow(() -> new DomainException("INVALID_INPUT", "Unknown offer."));
-    if (taxCents != null && (taxCents < 0 || taxCents > offer.amountCents()))
+    var offer =
+        policy.catalog().stream()
+            .filter(o -> o.product() == product && o.quantity() == quantity)
+            .findFirst()
+            .orElseThrow(() -> new DomainException("INVALID_INPUT", "Unknown offer."));
+    if (taxCents != null && (taxCents < 0 || taxCents > offer.amountCents())) {
       throw new DomainException("INVALID_INPUT", "Invalid included tax.");
-    return purchases.persist(new PurchaseEntity(org, actor.id(), product.name(), quantity,
-        offer.amountCents(), taxCents, BillingService.now())).getId();
+    }
+    return purchases
+        .persist(
+            new PurchaseEntity(
+                org, actor.id(), product.name(), quantity, offer.amountCents(), taxCents, BillingService.now()))
+        .getId();
   }
 
   public UUID attempt(Actor actor, UUID purchaseId, Provider provider) {
     policy.requireProvider(provider, true);
     Access.requireSession(actor);
     var purchase = purchases.lockById(purchaseId).orElseThrow(Purchases::missing);
-    if (!actor.id().equals(purchase.getPurchaserId())) throw missing();
+    if (!actor.id().equals(purchase.getPurchaserId())) {
+      throw missing();
+    }
     access.requireOrganizer(actor, purchase.getOrganizationId());
-    if (!"PENDING".equals(purchase.getStatus()))
+    if (!"PENDING".equals(purchase.getStatus())) {
       throw new DomainException("CONFLICT", "Purchase already completed.");
-    return attempts.persist(new PaymentAttemptEntity(purchaseId, provider.name(),
-        purchase.getAmountCents(), BillingService.now())).getId();
+    }
+    return attempts
+        .persist(new PaymentAttemptEntity(purchaseId, provider.name(), purchase.getAmountCents(), BillingService.now()))
+        .getId();
+  }
+
+  Attempt snapshot(Provider provider, UUID id) {
+    var row =
+        attempts.findById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    return new Attempt(
+        id,
+        row.getPurchaseId(),
+        row.getExpectedCents(),
+        row.getCurrency(),
+        row.getCheckoutId(),
+        row.getTransactionId());
+  }
+
+  boolean needsDuplicateCorrection(Provider provider, UUID id) {
+    var row =
+        attempts.findById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    if (!"DUPLICATE".equals(row.getStatus())) {
+      throw new DomainException("CONFLICT", "Only duplicate charges can be corrected here.");
+    }
+    return row.getReversalId() == null;
+  }
+
+  void attach(Provider provider, UUID id, String checkoutId) {
+    var row =
+        attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    if (row.getCheckoutId() != null && !checkoutId.equals(row.getCheckoutId())) {
+      throw new DomainException("CONFLICT", "Checkout already attached.");
+    }
+    row.attachCheckout(checkoutId);
+  }
+
+  void reversed(Provider provider, Reversed update) {
+    var row =
+        attempts
+            .lockById(update.attemptId())
+            .filter(a -> a.getProvider().equals(provider.name()))
+            .orElseThrow(Purchases::missing);
+    if (row.getSettledAt() == null) {
+      throw new DomainException("CONFLICT", "Original payment has not been recorded.");
+    }
+    if (!row.getTransactionId().equals(update.transactionId())
+        || row.getCollectedCents() != update.cents()
+        || !row.getCurrency().equals(update.currency())
+        || update.reversalId() == null
+        || update.reversalId().isBlank()
+        || update.reversalId().length() > 255) {
+      throw new DomainException("INVALID_INPUT", "Correction does not match the payment.");
+    }
+    if (row.getReversalId() == null) {
+      row.reverse(update.reversalId(), BillingService.now());
+    } else if (!row.getReversalId().equals(update.reversalId())) {
+      throw new DomainException("CONFLICT", "Payment already reversed.");
+    }
   }
 
   public void failed(Provider provider, UUID id, String reason) {
     policy.requireProvider(provider, false);
-    var attempt = attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name()))
-        .orElseThrow(Purchases::missing);
-    if ("PENDING".equals(attempt.getStatus())) attempt.fail(reason);
+    var attempt =
+        attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    if ("PENDING".equals(attempt.getStatus())) {
+      attempt.fail(reason);
+    }
   }
 
   public String settled(Provider provider, UUID id, String reference, int cents, String currency) {
     policy.requireProvider(provider, false);
-    var initial = attempts.findById(id).filter(a -> a.getProvider().equals(provider.name()))
-        .orElseThrow(Purchases::missing);
+    var initial =
+        attempts.findById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
     UUID purchaseId = initial.getPurchaseId();
     UUID orgId = purchases.findById(purchaseId).orElseThrow(Purchases::missing).getOrganizationId();
     var org = organizations.lockById(orgId).orElseThrow(Purchases::missing);
     var purchase = purchases.lockById(purchaseId).orElseThrow(Purchases::missing);
     var attempt = attempts.lockById(id).orElseThrow(Purchases::missing);
-    if (reference == null || reference.isBlank() || reference.length() > 255
-        || !attempt.getCurrency().equals(currency) || cents != attempt.getExpectedCents()
-        || cents != purchase.getAmountCents() || !purchase.getCurrency().equals(currency))
+    if (reference == null
+        || reference.isBlank()
+        || reference.length() > 255
+        || !attempt.getCurrency().equals(currency)
+        || cents != attempt.getExpectedCents()
+        || cents != purchase.getAmountCents()
+        || !purchase.getCurrency().equals(currency)) {
       throw new DomainException("INVALID_INPUT", "Payment does not match the purchase.");
+    }
     if (attempt.getSettledAt() != null) {
-      if (!reference.equals(attempt.getTransactionId()))
+      if (!reference.equals(attempt.getTransactionId())) {
         throw new DomainException("CONFLICT", "Attempt already settled with a different payment.");
+      }
       return attempt.getStatus();
     }
     var time = BillingService.now();
     boolean duplicate = purchase.getCompletedAt() != null;
     attempt.settle(reference, cents, time, duplicate);
-    if (!duplicate) billing.fulfill(org, purchase, time);
+    if (!duplicate) {
+      billing.fulfill(org, purchase, time);
+    }
     return attempt.getStatus();
   }
 }

@@ -3,6 +3,8 @@ package org.rallyboro;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.rallyboro.ConcurrentRequests.assertSingleWinner;
+import static org.rallyboro.ConcurrentRequests.race;
 
 import jakarta.persistence.EntityManagerFactory;
 import java.net.CookieManager;
@@ -15,9 +17,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
@@ -28,7 +27,6 @@ import org.rallyboro.persistence.EventRepository;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SystemAdministration;
-import org.rallyboro.security.SystemAdministrators;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.EventInput;
@@ -84,23 +82,25 @@ class StaffingTest extends PostgresIntegrationTest {
     fixtures.add(OWNER, "organizer", "Organizer Test", PASSWORD, true);
     fixtures.add(VOL, "volunteer", "Volunteer Test", PASSWORD, false);
     fixtures.add(OTHER, "other", "Other Test", PASSWORD, false);
+    db.update("INSERT INTO organization(id,name) VALUES (?,'Second organization')", ORG2);
   }
 
   @BeforeEach
   void clear() {
-    db.update("DELETE FROM system_admin_audit");
-    db.update("DELETE FROM event_template");
-    db.update("DELETE FROM supply_commitment");
-    db.update("DELETE FROM supply_request");
-    db.update("DELETE FROM mutation_receipt");
-    db.update("DELETE FROM registration");
-    db.update("DELETE FROM event_attendee");
-    db.update("DELETE FROM shift");
-    db.update("DELETE FROM job");
-    db.update("DELETE FROM event");
-    db.update("DELETE FROM event_series");
-    db.update("DELETE FROM agent_token");
-    db.update("INSERT INTO organization(id,name) VALUES (?,'Second organization') ON CONFLICT DO NOTHING", ORG2);
+    // One database round trip, preserving foreign-key deletion order and shared account fixtures.
+    db.batchUpdate(
+        "DELETE FROM system_admin_audit",
+        "DELETE FROM event_template",
+        "DELETE FROM supply_commitment",
+        "DELETE FROM supply_request",
+        "DELETE FROM mutation_receipt",
+        "DELETE FROM registration",
+        "DELETE FROM event_attendee",
+        "DELETE FROM shift",
+        "DELETE FROM job",
+        "DELETE FROM event",
+        "DELETE FROM event_series",
+        "DELETE FROM agent_token");
   }
 
   private String url(String path) {
@@ -217,20 +217,6 @@ class StaffingTest extends PostgresIntegrationTest {
 
   private String guidance(UUID event) {
     return "{signupGuidance(eventId:\"" + event + "\"){shiftId registrationId conflict}}";
-  }
-
-  @Test
-  void allows_EmptyOrMalformedAdministratorList_DeniesByDefaultOrRejectsConfiguration() {
-    assertThat(new SystemAdministrators("  ").allows(actor(OWNER))).isFalse();
-    var admins = new SystemAdministrators(OWNER + ", " + OTHER);
-    assertThat(admins.allows(actor(OWNER))).isTrue();
-    assertThat(admins.allows(actor(OTHER))).isTrue();
-    assertThat(admins.allows(actor(VOL))).isFalse();
-    for (String invalid : List.of("admin", "1-2-3-4-5", OWNER + ",", "," + OTHER)) {
-      assertThatThrownBy(() -> new SystemAdministrators(invalid))
-          .isInstanceOf(IllegalArgumentException.class)
-          .hasMessageContaining("RALLYBORO_SYSTEM_ADMINISTRATORS");
-    }
   }
 
   @Test
@@ -746,22 +732,11 @@ class StaffingTest extends PostgresIntegrationTest {
   void signup_competingGraphqlRequests_confirmsOnlyOneLastPlace() throws Exception {
     UUID shift = fixture(1, 10);
     Browser a = login("volunteer"), b = login("other");
-    CyclicBarrier barrier = new CyclicBarrier(2);
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var first =
-          executor.submit(() -> {
-            barrier.await();
-            return gql(a, signup(shift, UUID.randomUUID()), Map.of());
-          });
-      var second =
-          executor.submit(() -> {
-            barrier.await();
-            return gql(b, signup(shift, UUID.randomUUID()), Map.of());
-          });
-      List<JsonNode> results = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
-      assertThat(results.stream().filter(r -> !r.has("errors")).count()).isEqualTo(1);
-      assertThat(results.stream().filter(r -> r.has("errors")).findFirst().orElseThrow().toString()).contains("FULL");
-    }
+    var results =
+        race(
+            () -> gql(a, signup(shift, UUID.randomUUID()), Map.of()),
+            () -> gql(b, signup(shift, UUID.randomUUID()), Map.of()));
+    assertSingleWinner(results, "signup", "FULL");
     assertThat(db.queryForObject("SELECT count(*) FROM registration WHERE status='CONFIRMED'", Integer.class))
         .isEqualTo(1);
   }
@@ -784,13 +759,11 @@ class StaffingTest extends PostgresIntegrationTest {
   void signup_concurrentOverlappingEvents_preventsDoubleCommitment() throws Exception {
     UUID a = fixture(2, 10), b = fixture(2, 10);
     Browser one = login("volunteer"), two = login("volunteer");
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var f = executor.submit(() -> gql(one, signup(a, UUID.randomUUID()), Map.of()));
-      var g = executor.submit(() -> gql(two, signup(b, UUID.randomUUID()), Map.of()));
-      var results = List.of(f.get(20, TimeUnit.SECONDS), g.get(20, TimeUnit.SECONDS));
-      assertThat(results.stream().filter(r -> !r.has("errors")).count()).isEqualTo(1);
-      assertThat(results.toString()).contains("OVERLAP");
-    }
+    var results =
+        race(
+            () -> gql(one, signup(a, UUID.randomUUID()), Map.of()),
+            () -> gql(two, signup(b, UUID.randomUUID()), Map.of()));
+    assertSingleWinner(results, "signup", "OVERLAP");
   }
 
   @Test

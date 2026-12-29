@@ -2,6 +2,8 @@ package org.rallyboro;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.rallyboro.ConcurrentRequests.attempt;
+import static org.rallyboro.ConcurrentRequests.race;
 
 import java.net.CookieManager;
 import java.net.URI;
@@ -13,10 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.rallyboro.organization.Organizations;
@@ -42,14 +40,9 @@ import org.rallyboro.staffing.Supplies.SupplyInput;
 import org.rallyboro.staffing.Supplies.SupplySelection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -57,15 +50,6 @@ import tools.jackson.databind.ObjectMapper;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {"rallyboro.account-attempts-per-minute=1000", "rallyboro.guest-starts-per-minute=1000"})
 class GuestTest extends PostgresIntegrationTest {
-  @TestConfiguration
-  static class FastPasswords {
-    @Bean
-    @Primary
-    PasswordEncoder testPasswordEncoder() {
-      return new BCryptPasswordEncoder(4);
-    }
-  }
-
   @Autowired Accounts accounts;
   @Autowired Organizations organizations;
   @Autowired StaffingService staffing;
@@ -171,32 +155,6 @@ class GuestTest extends PostgresIntegrationTest {
     return staffing.event(owner, event).jobs().getFirst().shifts().stream().map(s -> s.id()).toList();
   }
 
-  private boolean attempt(Runnable action) {
-    try {
-      action.run();
-      return true;
-    } catch (DomainException error) {
-      return false;
-    }
-  }
-
-  private List<Boolean> race(Callable<Boolean> one, Callable<Boolean> two) throws Exception {
-    var barrier = new CyclicBarrier(2);
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var first =
-          executor.submit(() -> {
-            barrier.await(10, TimeUnit.SECONDS);
-            return one.call();
-          });
-      var second =
-          executor.submit(() -> {
-            barrier.await(10, TimeUnit.SECONDS);
-            return two.call();
-          });
-      return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
-    }
-  }
-
   @Test
   void mySupplies_UnpublishedEvent_GuestCanWithdrawWithoutSeeingPrivateDetails() throws Exception {
     var key = guest("Chairs guest");
@@ -237,8 +195,8 @@ class GuestTest extends PostgresIntegrationTest {
     var selection = List.of(new SupplySelection(id, 0, 0, source.eventDate()));
     assertThat(
             race(
-                () -> attempt(() -> supplies.commit(first, selection, 2)),
-                () -> attempt(() -> supplies.commit(second, selection, 2))))
+                () -> attempt("INVALID_INPUT", () -> supplies.commit(first, selection, 2)),
+                () -> attempt("INVALID_INPUT", () -> supplies.commit(second, selection, 2))))
         .containsExactlyInAnyOrder(true, false);
     assertThat(supplies.list(owner, event).getFirst().remaining()).isEqualTo(1);
     assertThat(supplies.list(owner, event).getFirst().contributors()).hasSize(1);
@@ -507,8 +465,8 @@ class GuestTest extends PostgresIntegrationTest {
     String one = Accounts.secret(), two = Accounts.secret();
     assertThat(
             race(
-                () -> attempt(() -> guests.begin(invitation.token(), "First", one, "tests")),
-                () -> attempt(() -> guests.begin(invitation.token(), "Second", two, "tests"))))
+                () -> attempt("NOT_FOUND", () -> guests.begin(invitation.token(), "First", one, "tests")),
+                () -> attempt("NOT_FOUND", () -> guests.begin(invitation.token(), "Second", two, "tests"))))
         .containsExactlyInAnyOrder(true, false);
     assertThat(db.queryForObject("SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
         .isEqualTo(1);
@@ -525,8 +483,10 @@ class GuestTest extends PostgresIntegrationTest {
             .id();
     var result =
         race(
-            () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests")),
-            () -> attempt(() -> invitations.accept(new Actor(account, null, false, true), invitation.token())));
+            () -> attempt("NOT_FOUND", () -> guests.begin(invitation.token(), "Guest", key, "tests")),
+            () ->
+                attempt(
+                    "NOT_FOUND", () -> invitations.accept(new Actor(account, null, false, true), invitation.token())));
     assertThat(result).containsExactlyInAnyOrder(true, false);
     assertThat(db.queryForObject("SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
         .isEqualTo(result.getFirst() ? 1 : 0);
@@ -621,8 +581,8 @@ class GuestTest extends PostgresIntegrationTest {
     String key = Accounts.secret();
     assertThat(
             race(
-                () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests")),
-                () -> attempt(() -> guests.begin(invitation.token(), "Guest", key, "tests"))))
+                () -> attempt("NOT_FOUND", () -> guests.begin(invitation.token(), "Guest", key, "tests")),
+                () -> attempt("NOT_FOUND", () -> guests.begin(invitation.token(), "Guest", key, "tests"))))
         .containsExactly(true, true);
     assertThat(db.queryForObject("SELECT count(*) FROM guest_access WHERE event_id=?", Integer.class, event))
         .isEqualTo(1);
@@ -683,8 +643,8 @@ class GuestTest extends PostgresIntegrationTest {
     var id = link.invitation().id();
     assertThat(
             race(
-                () -> attempt(() -> invitations.share(owner, event, false, 7, id)),
-                () -> attempt(() -> invitations.share(owner, event, true, 30, id))))
+                () -> attempt("CONFLICT", () -> invitations.share(owner, event, false, 7, id)),
+                () -> attempt("CONFLICT", () -> invitations.share(owner, event, true, 30, id))))
         .containsExactlyInAnyOrder(true, false);
     assertThat(invitations.shareLink(owner, event).id()).isNotEqualTo(id);
     assertThatThrownBy(() -> invitations.guestPreview(link.token())).isInstanceOf(DomainException.class);

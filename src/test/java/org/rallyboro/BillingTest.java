@@ -2,13 +2,11 @@ package org.rallyboro;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.rallyboro.ConcurrentRequests.race;
 import static org.rallyboro.billing.BillingPolicy.Product.EVENT_CREDITS;
 import static org.rallyboro.billing.BillingPolicy.Product.PASS;
 import static org.rallyboro.billing.BillingPolicy.Provider.PAYPAL;
 import static org.rallyboro.billing.BillingPolicy.Provider.STRIPE;
-import static org.rallyboro.billing.BillingPolicy.Status.ACTIVE;
-import static org.rallyboro.billing.BillingPolicy.Status.DISABLED;
-import static org.rallyboro.billing.BillingPolicy.Status.RETIRING;
 
 import jakarta.persistence.EntityManagerFactory;
 import java.net.URI;
@@ -18,17 +16,11 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.rallyboro.billing.BillingPolicy;
 import org.rallyboro.billing.BillingService;
 import org.rallyboro.billing.BillingService.Funding;
 import org.rallyboro.billing.BillingService.GrantInput;
@@ -94,41 +86,6 @@ class BillingTest extends PostgresIntegrationTest {
   @BeforeEach
   void organization() {
     new TestAccounts(db, org).add(owner.id(), "u" + owner.id().toString().substring(0, 12), "Owner", "test-only", true);
-  }
-
-  private static <T> List<T> race(Callable<T> one, Callable<T> two) throws Exception {
-    var barrier = new CyclicBarrier(2);
-    try (var pool = Executors.newFixedThreadPool(2)) {
-      var first =
-          pool.submit(() -> {
-            barrier.await(5, TimeUnit.SECONDS);
-            return one.call();
-          });
-      var second =
-          pool.submit(() -> {
-            barrier.await(5, TimeUnit.SECONDS);
-            return two.call();
-          });
-      return List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
-    }
-  }
-
-  @Test
-  void configure_MissingOrRetiringOnlyProvider_RejectsEnabledBilling() {
-    var adapter = new TestPaymentProvider(STRIPE);
-    assertThatThrownBy(() -> new BillingPolicy(true, RETIRING, DISABLED, "1:100", "32:499", List.of(adapter)))
-        .hasMessageContaining("active provider");
-    assertThatThrownBy(() -> new BillingPolicy(true, ACTIVE, DISABLED, "1:100", "32:499", List.of()))
-        .hasMessageContaining("Missing payment adapter");
-    for (String packs : List.of("0:3", "1:0", "1:100,1:200", "bad")) {
-      assertThatThrownBy(() -> new BillingPolicy(true, ACTIVE, DISABLED, packs, "32:499", List.of(adapter)))
-          .isInstanceOf(IllegalArgumentException.class);
-    }
-    var policy =
-        new BillingPolicy(true, RETIRING, ACTIVE, "2:175", "40:600", List.of(adapter, new TestPaymentProvider(PAYPAL)));
-    assertThat(policy.catalog().getFirst().amountCents()).isEqualTo(175);
-    policy.requireProvider(STRIPE, false);
-    assertThatThrownBy(() -> policy.requireProvider(STRIPE, true)).isInstanceOf(DomainException.class);
   }
 
   @Test

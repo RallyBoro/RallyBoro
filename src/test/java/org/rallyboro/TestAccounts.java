@@ -2,7 +2,6 @@ package org.rallyboro;
 
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /** Synthetic members in the disposable integration and browser test databases. */
 final class TestAccounts {
@@ -28,6 +27,6 @@ final class TestAccounts {
         "INSERT INTO local_credential(user_id, username, password_hash) VALUES (?, ?, ?)",
         id,
         username,
-        new BCryptPasswordEncoder(4).encode(password));
+        TestPasswords.ENCODER.encode(password));
   }
 }

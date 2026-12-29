@@ -14,6 +14,10 @@ class DevelopmentFixtureTest extends PostgresIntegrationTest {
 
   @Test
   void fixture_repeatedStartup_preservesSingleSyntheticRecord() {
+    // Assert startup itself seeded the row before exercising idempotency.
+    assertThat(
+            jdbc.queryForObject("SELECT count(*) FROM foundation_probe WHERE id='development-fixture'", Integer.class))
+        .isEqualTo(1);
     fixture.run(null);
     fixture.run(null);
     assertThat(

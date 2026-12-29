@@ -11,12 +11,17 @@ import java.util.regex.Pattern;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.staffing.DomainException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Never relay processor responses, request headers or parsing exceptions to callers. */
 final class ProcessorHttp {
-  static final ObjectMapper JSON = new ObjectMapper();
+  static final ObjectMapper JSON =
+      JsonMapper.builder()
+          .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+          .build();
   private static final Pattern REFERENCE = Pattern.compile("[A-Za-z0-9_-]{1,255}");
   private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 

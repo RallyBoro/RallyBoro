@@ -689,7 +689,10 @@ test("saveEvent_OutsidePass_OnlyConfirmedPublicationSpendsOneCredit", async ({ p
 });
 
 test("approval keeps the place open until a manager confirms the application", async ({ page, browser }, info) => {
-  const date = new Date(Date.now() + 46 * 86400000).toISOString().slice(0, 10);
+  // All viewports share a volunteer whose confirmed shifts persist across runs.
+  const projectIndex = info.config.projects.findIndex((project) => project.name === info.project.name);
+  const days = 60 + projectIndex + info.repeatEachIndex * info.config.projects.length;
+  const date = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   const title = "Shift review " + info.project.name;
   await login(page, "organizer");
   await page.getByRole("link", { name: "Create event" }).click();

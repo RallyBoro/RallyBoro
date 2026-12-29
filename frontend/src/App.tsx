@@ -474,6 +474,8 @@ export function App() {
         viewer,
         organization,
         templatesEnabled: session.data?.appInfo.templatesEnabled ?? false,
+        approvalsEnabled: session.data?.appInfo.approvalsEnabled ?? false,
+        waitlistsEnabled: session.data?.appInfo.waitlistsEnabled ?? false,
         publicDiscoveryEnabled: discoveryEnabled,
         reload: (id) => {
           if (id) {

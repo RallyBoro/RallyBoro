@@ -228,6 +228,7 @@ function Schedule({ id }: { id: string }) {
       )}
       {!showCoverage && (
         <VolunteerSchedule
+          changed={refresh}
           event={event}
           guidance={load.data.signupGuidance}
           now={now}

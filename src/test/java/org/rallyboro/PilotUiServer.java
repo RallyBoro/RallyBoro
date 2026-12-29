@@ -43,6 +43,8 @@ public class PilotUiServer {
     System.setProperty(
         "rallyboro.public-discovery", System.getenv().getOrDefault("RALLYBORO_TEST_PUBLIC_DISCOVERY", "true"));
     System.setProperty("rallyboro.templates-enabled", System.getenv().getOrDefault("RALLYBORO_TEST_TEMPLATES", "true"));
+    System.setProperty("rallyboro.approvals-enabled", "true");
+    System.setProperty("rallyboro.waitlists-enabled", "true");
     System.setProperty("rallyboro.api-key-lifetimes", "7,30,90,never");
     System.setProperty("rallyboro.api-key-default-lifetime", "never");
     // All Playwright contexts share loopback. One viewport alone makes over 600

@@ -223,3 +223,13 @@ When billing is enabled, `saveEvent` checks first publication, republication and
 - `grantBilling(input)` requires a configured system administrator in a browser session. Supply the organization ID, product (`EVENT_CREDITS` or `PASS`), positive integer quantity in credits or elapsed days, a nonblank reason of up to 500 characters and a fresh request UUID. Reuse the same UUID and input on retry. The server returns current balances and recent system activity without granting twice. Changing a request's details requires a new UUID.
 
 The server provides no client mutation to declare a purchase paid, redeem a credit separately from publication or override a balance. Provider settlement and event funding are internal transaction operations.
+
+## Shift requests
+
+Check `appInfo.approvalsEnabled` and `appInfo.waitlistsEnabled`. Set `rules { approvalRequired waitlistEnabled }` on jobs and shifts. Omit the whole input to retain existing rules. Within the input, null inherits the job setting on a shift and defaults to off on a job. Omit disabled options or send null.
+
+Read `signupGuidance.queue` for effective settings, counts, the caller's status and automatic promotion availability. With space, use `signup` unless approval is required. With approval, use `joinShiftQueue`. When full, only a shift allowing waiting accepts new requests. Supply a unique request ID and reuse it on retries. Optional answers are captured at submission. Automatic promotion defaults off. For guest access use the private `returnKey` and provide `guestEmail` only when opting in.
+
+- Participants can read `myShiftRequests` and call `updateShiftRequest` with `WITHDRAW`, `OPT_IN` or `OPT_OUT`.
+- Event managers can read `shiftRequests(shiftId: ...)`, approve or decline pending requests before the event starts, or use `PROMOTE` with `contacted: true` after obtaining agreement. A direct assignment can approve a pending request. It cannot bypass manual promotion consent.
+- Both lists take a zero-based `page` of 25 rows. A waitlist position is one-based and follows original application time. Only confirmed registrations appear on calendars. Check registration status again after a mutation or a change in availability.

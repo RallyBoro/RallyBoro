@@ -35,6 +35,8 @@ input BillingGrantInput {
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  shiftRequests(shiftId: ID!, page: Int! = 0): [ShiftRequest!]!
+  myShiftRequests(returnKey: String, page: Int! = 0): [ShiftRequest!]!
   "Organizer or system administrator session only. Up to 21 purchases for a 20-row page."
   billingAccount(organizationId: ID!, offset: Int! = 0): BillingAccount!
   "System administrator session only. Returns up to 21 matches for a 20-row page."
@@ -112,6 +114,8 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  joinShiftQueue(shiftId: ID!, requestId: ID!, answers: [AnswerInput!], automatic: Boolean! = false, guestEmail: String, returnKey: String): ID!
+  updateShiftRequest(id: ID!, action: QueueAction!, contacted: Boolean! = false, guestEmail: String, returnKey: String): Boolean!
   "Organizer browser session only. Include a pending purchase ID to change payment methods."
   startCheckout(input: CheckoutInput!): HostedCheckout!
   "Configured system administrator session only. Reuse the same request ID on retry."
@@ -210,7 +214,7 @@ type Mutation {
   "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { billingEnabled: Boolean!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingEnabled: Boolean!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
@@ -225,10 +229,10 @@ type Event {
   id: ID!, organizationId: ID!, organizationName: String!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
   visibility: Visibility!, signupOpen: Boolean!, revision: Int!, canManage: Boolean!, canParticipate: Boolean!, latitude: Float, longitude: Float, discoverable: Boolean!, jobs: [Job!]!
 }
-type Job { questions: [Question!]!, revision: Int!, id: ID!, eventId: ID!, name: String!, description: String!, eligibility: String!, shifts: [Shift!]! }
-type Shift { questions: [Question!]!, revision: Int!, id: ID!, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int!, filled: Int!, remaining: Int! }
+type Job { rules: QueueRules!, questions: [Question!]!, revision: Int!, id: ID!, eventId: ID!, name: String!, description: String!, eligibility: String!, shifts: [Shift!]! }
+type Shift { rules: QueueRules!, questions: [Question!]!, revision: Int!, id: ID!, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int!, filled: Int!, remaining: Int! }
 "Personal booking and time-conflict guidance; authoritative checks still run at signup."
-type SignupGuidance { shiftId: ID!, registrationId: ID, conflict: Boolean! }
+type SignupGuidance { queue: QueueInfo, shiftId: ID!, registrationId: ID, conflict: Boolean! }
 type BookedSchedule { jobName: String!, startsAt: String!, endsAt: String!, timezone: String! }
 type Registration { answers: [Answer!]!, guest: Boolean!, booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
 type AccessOverview { items: [AccessRow!]!, total: Int!, allEvents: [String!]! }
@@ -241,9 +245,9 @@ input EventInput {
   id: ID, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!,
   visibility: Visibility!, signupOpen: Boolean!, revision: Int, latitude: Float, longitude: Float, discoverable: Boolean! = false
 }
-input JobInput { questions: [QuestionInput!], revision: Int, id: ID, eventId: ID!, name: String!, description: String!, eligibility: String! }
+input JobInput { rules: QueueRulesInput, questions: [QuestionInput!], revision: Int, id: ID, eventId: ID!, name: String!, description: String!, eligibility: String! }
 input ShiftRevisionInput { id: ID!, revision: Int! }
-input ShiftInput { questions: [QuestionInput!], revision: Int, id: ID, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int! }
+input ShiftInput { rules: QueueRulesInput, questions: [QuestionInput!], revision: Int, id: ID, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int! }
 
 type AccountCreated { id: ID!, recoveryKey: String! }
 type Organization { id: ID!, name: String! }
@@ -275,3 +279,36 @@ input AnswerInput { questionId: ID!, values: [String!]! }
 type EventTemplate { id: ID!, revision: Int!, name: String!, description: String!, dates: [TemplateDate!]! }
 type TemplateDate { offset: Int!, title: String!, timezone: String!, jobs: Int!, shifts: Int!, supplies: Int! }
 input TemplateInput { organizationId: ID!, id: ID, revision: Int, name: String!, description: String!, sourceId: ID, entireSeries: Boolean! }
+
+enum QueueAction { APPROVE DECLINE PROMOTE WITHDRAW OPT_IN OPT_OUT }
+enum QueueStatus { PENDING WAITLISTED DECLINED WITHDRAWN CONFIRMED }
+type QueueRules { approvalRequired: Boolean, waitlistEnabled: Boolean }
+input QueueRulesInput { approvalRequired: Boolean, waitlistEnabled: Boolean }
+type QueueInfo {
+  applicationsEnabled: Boolean!
+  approvalRequired: Boolean!
+  waitlistEnabled: Boolean!
+  pending: Int!
+  waiting: Int!
+  mine: ID
+  status: QueueStatus
+  automatic: Boolean!
+  autoAvailable: Boolean!
+  cutoffHours: Int!
+}
+type ShiftRequest {
+  id: ID!
+  status: QueueStatus!
+  name: String!
+  jobName: String!
+  eventTitle: String!
+  startsAt: String!
+  timezone: String!
+  position: Int
+  automatic: Boolean!
+  autoAvailable: Boolean!
+  cutoffHours: Int!
+  conflict: Boolean!
+  answers: [Answer!]!
+  emailFailed: Boolean!
+}

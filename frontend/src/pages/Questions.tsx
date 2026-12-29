@@ -108,7 +108,12 @@ export function readQuestions(form: FormData): G.QuestionInput[] {
 }
 
 type Submit = (id: string, answers: G.AnswerInput[]) => Promise<void>;
-export function useSignupQuestions(jobs: G.JobFieldsFragment[] | undefined, submit: Submit, returnKey?: string) {
+export function useSignupQuestions(
+  jobs: G.JobFieldsFragment[] | undefined,
+  submit: Submit,
+  returnKey?: string,
+  label?: string,
+) {
   const [pending, setPending] = useState<{
     id: string;
     questions: Question[];
@@ -132,6 +137,7 @@ export function useSignupQuestions(jobs: G.JobFieldsFragment[] | undefined, subm
   const dialog = pending && (
     <AnswerForm
       {...pending}
+      label={label}
       returnKey={returnKey}
       close={() => setPending(undefined)}
       confirm={(answers) => {
@@ -149,6 +155,7 @@ function AnswerForm({
   questions,
   returnKey,
   close,
+  label,
   confirm,
 }: {
   id: string;
@@ -156,6 +163,7 @@ function AnswerForm({
   questions: Question[];
   returnKey?: string;
   close: () => void;
+  label?: string;
   confirm: (answers: G.AnswerInput[]) => void;
 }) {
   const previous = useLoad(
@@ -171,7 +179,7 @@ function AnswerForm({
     [id, returnKey],
   );
   return (
-    <PlanningDialog title={"Sign up for " + name} close={close}>
+    <PlanningDialog title={label ?? "Sign up for " + name} close={close}>
       <p>These questions are optional. Event managers can see your answers.</p>
       {previous.loading ? (
         <p role="status">Checking for previous answers…</p>
@@ -200,9 +208,9 @@ function AnswerForm({
             <AnswerField key={q.id} q={q} values={previous.data?.find((a) => a.questionId === q.id)?.values ?? []} />
           ))}
           <div className="action-row">
-            <button className="primary">Confirm signup</button>
+            <button className="primary">{label ?? "Confirm signup"}</button>
             <button type="button" onClick={() => confirm([])}>
-              Sign up without answers
+              {label ? "Continue without answers" : "Sign up without answers"}
             </button>
           </div>
         </form>

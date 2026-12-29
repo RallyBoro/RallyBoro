@@ -16,6 +16,7 @@ import org.springframework.stereotype.Controller;
 public class PublicDiscoveryController {
   private final PublicDiscovery discovery;
 
+  private final ShiftQueue queue;
   private final BillingPolicy billing;
   private final Templates templates;
   private final Accounts accounts;
@@ -28,7 +29,9 @@ public class PublicDiscoveryController {
       Guests guests,
       ApiKeyPolicy policy,
       Templates templates,
-      BillingPolicy billing) {
+      BillingPolicy billing,
+      ShiftQueue queue) {
+    this.queue = queue;
     this.billing = billing;
     this.templates = templates;
     this.policy = policy;
@@ -51,7 +54,9 @@ public class PublicDiscoveryController {
         policy.neverAllowed(),
         policy.defaultDays(),
         guests.emailEnabled(),
-        accounts.minimumPasswordLength());
+        accounts.minimumPasswordLength(),
+        queue.approvals(),
+        queue.waitlists());
   }
 
   @QueryMapping

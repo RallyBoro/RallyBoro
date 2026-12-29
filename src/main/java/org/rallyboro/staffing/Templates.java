@@ -24,6 +24,7 @@ import org.rallyboro.persistence.EventTemplateEntity;
 import org.rallyboro.persistence.EventTemplateRepository;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.QueueRules;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.persistence.SupplyEntity;
 import org.rallyboro.security.Access;
@@ -69,9 +70,10 @@ public class Templates {
     }
   }
 
-  private record Slot(Wall start, Wall end, int capacity, String questions) {}
+  private record Slot(Wall start, Wall end, int capacity, String questions, QueueRules rules) {}
 
-  private record Job(String name, String description, String eligibility, String questions, List<Slot> slots) {}
+  private record Job(
+      String name, String description, String eligibility, String questions, QueueRules rules, List<Slot> slots) {}
 
   private record Item(UUID key, String name, String description, boolean durable, int quantity) {}
 
@@ -202,11 +204,15 @@ public class Templates {
                     j.getDescription(),
                     j.getEligibility(),
                     j.getQuestions(),
+                    j.getQueueRules(),
                     slots.getOrDefault(j.getId(), List.of()).stream()
                         .map(s ->
                             new Slot(
-                                Wall.from(event, s.getStartsAt()), Wall.from(event, s.getEndsAt()),
-                                s.getCapacity(), s.getQuestions()))
+                                Wall.from(event, s.getStartsAt()),
+                                Wall.from(event, s.getEndsAt()),
+                                s.getCapacity(),
+                                s.getQuestions(),
+                                s.getQueueRules()))
                         .toList()))
             .toList();
     var items =
@@ -306,12 +312,14 @@ public class Templates {
       job.setDescription(original.description());
       job.setEligibility(original.eligibility());
       job.setQuestions(original.questions());
+      job.setQueueRules(original.rules());
       data.jobs().persist(job);
       for (var slot : original.slots()) {
         var shift = new ShiftEntity(UUID.randomUUID());
         shift.setJobId(job.getId());
         shift.setCapacity(slot.capacity());
         shift.setQuestions(slot.questions());
+        shift.setQueueRules(slot.rules());
         shift.setStartsAt(slot.start().on(date, zone));
         shift.setEndsAt(slot.end().on(date, zone));
         require(

@@ -23,7 +23,9 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.rallyboro.domain.QueueStatus;
 import org.rallyboro.persistence.EventRepository;
+import org.rallyboro.persistence.QueueRules;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SystemAdministration;
@@ -37,6 +39,8 @@ import org.rallyboro.staffing.Models.QuestionKind;
 import org.rallyboro.staffing.Models.ShiftInput;
 import org.rallyboro.staffing.Models.ShiftRevision;
 import org.rallyboro.staffing.PublicDiscovery;
+import org.rallyboro.staffing.ShiftQueue;
+import org.rallyboro.staffing.ShiftQueue.Action;
 import org.rallyboro.staffing.StaffingService;
 import org.rallyboro.staffing.Supplies;
 import org.rallyboro.staffing.Supplies.SupplyInput;
@@ -57,6 +61,8 @@ import tools.jackson.databind.ObjectMapper;
     properties = {
       "rallyboro.public-discovery=true",
       "rallyboro.templates-enabled=true",
+      "rallyboro.approvals-enabled=true",
+      "rallyboro.waitlists-enabled=true",
       "rallyboro.system-administrators=42df8198-ab97-4552-9ee3-a77f07da41ab"
     })
 class StaffingTest extends PostgresIntegrationTest {
@@ -94,6 +100,8 @@ class StaffingTest extends PostgresIntegrationTest {
         "DELETE FROM supply_commitment",
         "DELETE FROM supply_request",
         "DELETE FROM mutation_receipt",
+        "DELETE FROM promotion_email",
+        "DELETE FROM shift_request",
         "DELETE FROM registration",
         "DELETE FROM event_attendee",
         "DELETE FROM shift",
@@ -1376,5 +1384,81 @@ class StaffingTest extends PostgresIntegrationTest {
                 new EventInput(
                     null, ORG, "Test", "", "", LocalDate.now().toString(), "UTC+05:30", "PRIVATE", false, null)))
         .hasMessageContaining("IANA");
+  }
+
+  @Autowired ShiftQueue queue;
+
+  private UUID reviewedShift(boolean waiting) {
+    UUID id = fixture(1, 12);
+    var job = service.event(actor(OWNER), eventForShift(id)).jobs().getFirst();
+    service.saveJob(
+        actor(OWNER),
+        new JobInput(job.id(), job.eventId(), job.name(), "", "", job.revision(), null, new QueueRules(true, waiting)));
+    return id;
+  }
+
+  @Test
+  void join_ApprovalRequired_ProtectsReviewAndAllowsReapplication() {
+    UUID id = reviewedShift(false);
+    var volunteer = actor(VOL);
+    var owner = actor(OWNER);
+    var request = UUID.randomUUID();
+    assertThatThrownBy(() -> service.signup(volunteer, id, VOL, request, false)).isInstanceOf(DomainException.class);
+    var application = queue.join(volunteer, id, request, List.of(), false, null);
+    assertThat(queue.join(volunteer, id, request, List.of(), false, null)).isEqualTo(application);
+    assertThatThrownBy(() -> queue.join(volunteer, id, UUID.randomUUID(), List.of(), false, null))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> queue.list(actor(OTHER), id, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> queue.update(volunteer, application, Action.APPROVE, false, null))
+        .isInstanceOf(DomainException.class);
+    assertThat(service.signupGuidance(volunteer, eventForShift(id)).getFirst().queue().pending()).isOne();
+    assertThatThrownBy(() -> service.deleteShift(owner, id, 0)).isInstanceOf(DomainException.class);
+    queue.update(owner, application, Action.DECLINE, false, null);
+    var next = queue.join(volunteer, id, UUID.randomUUID(), List.of(), false, null);
+    assertThat(next).isNotEqualTo(application);
+    queue.update(volunteer, next, Action.WITHDRAW, false, null);
+    var last = queue.join(volunteer, id, UUID.randomUUID(), List.of(), false, null);
+    var other = queue.join(actor(OTHER), id, UUID.randomUUID(), List.of(), false, null);
+    queue.update(owner, last, Action.APPROVE, false, null);
+    assertThatThrownBy(() -> queue.update(owner, other, Action.APPROVE, false, null))
+        .isInstanceOf(DomainException.class);
+    assertThat(queue.list(actor(OTHER), null, 0).getFirst().status()).isEqualTo(QueueStatus.PENDING);
+    assertThat(service.signupGuidance(volunteer, eventForShift(id)).getFirst().registrationId()).isNotNull();
+  }
+
+  @Test
+  void promote_FullShift_PreservesOrderAndRequiresAgreement() {
+    var owner = actor(OWNER);
+    UUID id = reviewedShift(true);
+    var booking = service.signup(owner, id, OWNER, UUID.randomUUID(), true);
+    var first = queue.join(actor(VOL), id, UUID.randomUUID(), List.of(), false, null);
+    var second = queue.join(actor(OTHER), id, UUID.randomUUID(), List.of(), false, null);
+    queue.update(owner, second, Action.APPROVE, false, null);
+    queue.update(owner, first, Action.APPROVE, false, null);
+    assertThat(queue.list(actor(OTHER), null, 0).getFirst().position()).isEqualTo(2);
+    assertThatThrownBy(() -> queue.update(actor(VOL), first, Action.OPT_IN, false, null))
+        .isInstanceOf(DomainException.class);
+    service.cancel(owner, booking.id(), false);
+    assertThatThrownBy(() -> service.signup(owner, id, VOL, UUID.randomUUID(), true))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> queue.update(owner, first, Action.PROMOTE, false, null))
+        .isInstanceOf(DomainException.class);
+    queue.update(owner, second, Action.PROMOTE, true, null);
+    assertThat(queue.list(actor(VOL), null, 0).getFirst().position()).isOne();
+    assertThat(queue.list(actor(OTHER), null, 0)).isEmpty();
+  }
+
+  @Test
+  void approve_OverlappingBooking_KeepsApplicationPending() {
+    var id = reviewedShift(false);
+    var owner = actor(OWNER);
+    var volunteer = actor(VOL);
+    var other = fixture(1, 12);
+    service.signup(volunteer, other, VOL, UUID.randomUUID(), false);
+    var application = queue.join(volunteer, id, UUID.randomUUID(), List.of(), false, null);
+    assertThat(queue.list(owner, id, 0).getFirst().conflict()).isTrue();
+    assertThatThrownBy(() -> queue.update(owner, application, Action.APPROVE, false, null))
+        .isInstanceOf(DomainException.class);
+    assertThat(queue.list(owner, id, 0).getFirst().status()).isEqualTo(QueueStatus.PENDING);
   }
 }

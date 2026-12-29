@@ -358,3 +358,19 @@ An `ACTIVE` provider accepts new attempts. A `RETIRING` provider can service exi
 Flyway V26 adds processor checkout and reversal references to payment attempts. The application accepts processor notifications at `POST /billing/webhooks/{provider}` with a 256 KiB body limit. Forward the original request bytes and signature headers unchanged. Only an enabled active or retiring adapter can verify a notification.
 
 Flyway V25 initializes organizations with zero credits and no pass. It preserves event publication state and defaults credit redemption to false. The runtime account must be a non-superuser. The migration revokes update, delete and truncate privileges on both activity ledgers from the migration user and PUBLIC. If runtime and migration roles differ, grant the runtime role only SELECT and INSERT on these ledgers and check inherited privileges. Include the organization, event, purchase, payment attempt, mutation receipt, audit and ledger tables in the same backup and restore operation.
+
+## Shift approvals and waitlists
+
+V27 adds optional signup rules, shift requests and a delivery queue. Existing shifts retain immediate signup. Set the following environment variables and recreate the app container to enable the controls.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `RALLYBORO_APPROVALS_ENABLED` | `false` | Allow applications and organizer review |
+| `RALLYBORO_WAITLISTS_ENABLED` | `false` | Allow waiting for capacity and promotion |
+| `RALLYBORO_AUTO_PROMOTION_CUTOFF_HOURS` | `24` | Minimum whole hours of notice for automatic promotion, inclusive and nonnegative |
+
+Set defaults on a job and override each option separately on individual shifts. Review requests in organizer coverage. A pending application does not reserve a place. A full shift can accept applications only with a waitlist. An organizer can promote a waiting volunteer after confirming contact and agreement. Resolve requests before moving or deleting shifts. Before disabling a feature, resolve outstanding requests and remove the associated rules. Disabling approvals leaves existing approval requirements in place to prevent unreviewed signup.
+
+Automatic promotion requires working SMTP, explicit consent for that shift and a verified email address. Guests must also have guest email verification enabled and reenter the verified address. The app stores an encrypted delivery address for the request and clears it on withdrawal, opt-out, decline, manual confirmation or completion of delivery attempts. Keep the email encryption key backed up. Manual promotion works without mail.
+
+Cancellation and capacity increases can trigger automatic promotion. The app checks eligibility against the shift start instant. Each promotion queues one confirmation in the registration transaction. The worker retries delivery up to five attempts. A delivery failure leaves the registration confirmed and appears in organizer review. Check SMTP configuration and contact the volunteer separately. As with other SMTP clients, an interruption after the mail server accepts a message but before delivery is recorded can result in a duplicate email.

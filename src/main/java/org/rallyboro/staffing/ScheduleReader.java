@@ -82,7 +82,8 @@ class ScheduleReader {
         job.getEligibility(),
         job.getRevision(),
         Questions.read(job.getQuestions()),
-        shifts.stream().map(shift -> shiftData(shift, counts.getOrDefault(shift.getId(), 0))).toList());
+        shifts.stream().map(shift -> shiftData(shift, counts.getOrDefault(shift.getId(), 0))).toList(),
+        job.getQueueRules());
   }
 
   ShiftData shiftData(ShiftEntity shift) {
@@ -101,7 +102,8 @@ class ScheduleReader {
         filled,
         shift.getCapacity() - filled,
         shift.getRevision(),
-        Questions.read(shift.getQuestions()));
+        Questions.read(shift.getQuestions()),
+        shift.getQueueRules());
   }
 
   static BookedSchedule booked(RegistrationEntity row) {

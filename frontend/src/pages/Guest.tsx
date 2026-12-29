@@ -1,3 +1,4 @@
+import { Requests } from "./ShiftQueue";
 import { useSignupQuestions } from "./Questions";
 import { MySupplies, Supplies } from "./Supplies";
 import { SeriesLinks } from "./EventActions";
@@ -578,6 +579,7 @@ function GuestPortal({
         />
       )}
       <MySupplies returnKey={returnKey} excludeEvent={event.canParticipate ? event.id : undefined} />
+      <Requests changed={refresh} version={portal} returnKey={returnKey} />
       <h2 id="guest-registrations" tabIndex={-1}>
         My registrations
       </h2>
@@ -633,6 +635,8 @@ function GuestPortal({
         </button>
       </div>
       <VolunteerSchedule
+        changed={refresh}
+        returnKey={returnKey}
         event={event}
         guidance={portal.signupGuidance}
         now={now}

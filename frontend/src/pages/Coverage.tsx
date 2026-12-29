@@ -1,3 +1,4 @@
+import { Apply, Counts, queued, Review } from "./ShiftQueue";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { UserPlus } from "lucide-react";
@@ -309,16 +310,27 @@ export function Coverage({
                         ) : (
                           !ended &&
                           open &&
-                          !!shift.remaining && (
-                            <button
-                              className="primary"
-                              disabled={updating || !!status}
-                              aria-label={status || "Sign me up for " + job + ", " + range}
-                              onClick={() => onSignup(shift.id)}
-                            >
-                              {status || "Sign me up"}
-                            </button>
-                          )
+                          (queued(guidance.get(shift.id)?.queue, shift.remaining) ? (
+                            <Apply
+                              info={guidance.get(shift.id)?.queue}
+                              shift={shift}
+                              job={event.jobs.find((item) => item.id === shift.jobId)!}
+                              started={Date.parse(event.startsAt) <= now}
+                              changed={onChanged}
+                              disabled={!!updating}
+                            />
+                          ) : (
+                            !!shift.remaining && (
+                              <button
+                                className="primary"
+                                disabled={updating || !!status}
+                                aria-label={status || "Sign me up for " + job + ", " + range}
+                                onClick={() => onSignup(shift.id)}
+                              >
+                                {status || "Sign me up"}
+                              </button>
+                            )
+                          ))
                         )}
                         {!ended && !!shift.remaining && open && (
                           <button
@@ -335,6 +347,8 @@ export function Coverage({
                           </button>
                         )}
                       </header>
+                      <Counts info={guidance.get(shift.id)?.queue} />
+                      <Review shiftId={shift.id} changed={onChanged} version={event} />
                       {feedback?.shiftId === shift.id &&
                         (feedback.error ? (
                           <Alert>{feedback.error}</Alert>

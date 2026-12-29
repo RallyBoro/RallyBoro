@@ -6,7 +6,7 @@ title: "Phase 9 — Optional extensions and later planning"
 
 ## Outcome
 
-Extend the staffing product when deployment needs and user feedback justify the work. These initiatives can proceed independently of [prepaid billing](07-prepaid-billing.md).
+No extension is scheduled. Extend the staffing product when deployment needs and user feedback justify the work. These initiatives can proceed independently of [prepaid billing](07-prepaid-billing.md).
 
 ## Committee planning
 

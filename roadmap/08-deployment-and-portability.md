@@ -8,6 +8,10 @@ title: "Phase 8 — Independent deployment and data portability"
 
 Another operator can install and maintain RallyBoro, and authorized people can move personal and organization data to a separate deployment with relationships and privacy intact.
 
+## Current status
+
+Deferred until billing and public launch. The [running guide](../docs/running.md) already covers the application container, PostgreSQL, deployment configuration and backups. The next independent-host milestone requires a second operator to verify those procedures and a separate way to transfer selected records between installations.
+
 ## Scope and sequence
 
 1. Complete reproducible installation, configuration, initial administrator setup, database migration, upgrades, backup/restore, and operational diagnostics. Document the self-hosted access model and any separately chosen public exposure. Select the open-source license before claiming licensed redistribution readiness.
@@ -18,7 +22,7 @@ Another operator can install and maintain RallyBoro, and authorized people can m
 
 ## Decisions before implementation
 
-Resolve migration consent, historical attribution for people not moving, contact key handling, retention/deletion, collision rules, and treatment of remembered organizer permissions. Phone-sharing consent does not automatically authorize export or carry across deployments. Define whether imported events remain inactive until reviewed.
+Resolve migration consent, historical attribution for people not moving, contact key handling, retention/deletion, collision rules, and treatment of remembered organizer permissions. Phone and email sharing consent does not automatically authorize export or carry across deployments. Define whether imported events remain inactive until reviewed.
 
 ## Completion evidence
 

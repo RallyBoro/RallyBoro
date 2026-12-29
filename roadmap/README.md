@@ -4,48 +4,58 @@ title: "RallyBoro implementation roadmap"
 
 # RallyBoro implementation roadmap
 
-Delivery plan · Updated December 28, 2026
+Updated December 29, 2026 · Based on `main` through [PR #62](https://github.com/RallyBoro/RallyBoro/pull/62).
 
-This roadmap translates the [design brief](../docs/design-brief.md) into ordered initiatives. It proposes release boundaries rather than declaring unresolved product choices settled. The first goal is a working application on the maintainer's infrastructure, accessible through Tailscale, followed by a small usable staffing workflow. Dates and effort estimates are intentionally omitted until each initiative is broken into implementation tasks.
-
-Java 25, Spring Boot 4.2.0, and the Maven Wrapper are the current build foundation. Docker is available. Database, frontend, authentication, and application deployment details still need decisions. Keep one application with clear business boundaries, a documented API, and equally usable mobile and desktop workflows. A later language rewrite is possible, not a prerequisite or planned milestone.
+**Proposed next feature — approval-required shifts.** Keep immediate signup as the default. Agree on the review rules in [phase 4](04-staffing-controls.md) before implementation. Further transaction processor work is deferred pending the sole proprietorship and DBA arrangements. Core staffing works with billing disabled.
 
 ## Implementation status
 
-PR #16 implements phases 1–2 as a controlled synthetic-data pilot: React/TypeScript, GraphQL, event staffing, signup/cancellation, and organizer coverage. See [initiative 2 evidence](../docs/initiative-2-verification.md). Phase 3 begins in [#20](https://github.com/RallyBoro/RallyBoro/issues/20) with local accounts, self-service organizations, scoped permissions, and manually shared invitations; see [decision 004](../docs/decisions/004-local-accounts-and-scoped-access.md). Private-event attendee invitations are implemented in [#24](https://github.com/RallyBoro/RallyBoro/issues/24), without organization membership or management grants; see [decision 007](../docs/decisions/007-private-event-attendee-invitations.md). Guest signup via saved private return links is implemented in [#25](https://github.com/RallyBoro/RallyBoro/issues/25), with [optional guest email](../docs/decisions/010-verified-email.md) enabled separately from account recovery. [Reusable group links and QR codes](../docs/decisions/009-event-group-links.md) extend the individual invitation flow. Optional public browsing and proximity discovery, disabled by default, are included in [#23](https://github.com/RallyBoro/RallyBoro/issues/23); see [decision 006](../docs/decisions/006-public-event-discovery.md). Provider-based guest recovery/linking, dependents, waitlists, approvals, standalone templates and broader deployment remain later scope. Phase 5 includes in-kind supply signups from [#26](https://github.com/RallyBoro/RallyBoro/issues/26).
+“Delivered” means merged into the application. Deployment flags, pilot verification and public availability are separate. Phase numbers group related work and do not dictate release order.
 
-Manual series dates and [personal calendar tools](../docs/api.md#personal-calendars) have shipped ahead of their original phases. The phase numbers group related work and allow independent delivery.
+| Phase | Delivered on main | Remaining work |
+| --- | --- | --- |
+| [1 · Foundation](01-runnable-foundation.md) | Containerized application, PostgreSQL migrations, health checks and pilot recovery exercises | Rehearse upgrades and recovery on the hosted configuration before launch |
+| [2 · First staffing workflow](02-first-staffing-workflow.md) | Events, jobs, shifts, signup, cancellation, organizer assignments and coverage | Retain the pilot workflow as a regression check |
+| [3 · Participation](03-broader-participation.md) | Scoped permissions, local and social accounts, invitations, guest access, optional email recovery, consent-based contact sharing and optional discovery | Dependent registration and guest-to-account booking transfers |
+| [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, revision checks and safeguards for booked schedules | Approval workflows, waitlists, cancellation and changes involving existing commitments |
+| [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions | Keep automatic recurrence and batch signup outside the current scope |
+| [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links and live coverage views | Client compatibility checks, printable rosters, reporting and significant-change Web Push |
+| [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organizer checkout and publication enforcement | Sandbox verification and commercial launch work deferred |
+| [8 · Deployment and portability](08-deployment-and-portability.md) | Hosted-site operating instructions | Independent operator support and data migration after billing and public launch |
+| [9 · Optional extensions](09-optional-extensions.md) | No scheduled release | Revisit committee planning and integrations when user feedback warrants them |
 
 ## Initiative sequence
 
-| Phase | Initiative | Deliverable |
-| --- | --- | --- |
-| 1 | [Runnable foundation](01-runnable-foundation.md) | Application and persistent storage running through Tailscale, with a minimal responsive page and health check. |
-| 2 | [First staffing workflow](02-first-staffing-workflow.md) | An organizer creates an event; a pilot volunteer signs up, reviews, and cancels; the organizer manages coverage. |
-| 3 | [Broader participation](03-broader-participation.md) | Invitations, private/public access, account-free participation, dependents, and a resolved contact/notification policy; public browsing/proximity search follows the boundary in decision 006. |
-| 4 | [Staffing controls](04-staffing-controls.md) | Approval-required roles, waitlists, and safe management of changes after signup. |
-| 5 | [Templates, series and event lifecycle](05-templates-and-series.md) | Independent occurrences within a 12-month window, event intervals and publication history, reusable templates, supply signups and custom qualification questions. |
-| 6 | [Calendars, Web Push and outputs](06-notifications-calendars-outputs.md) | Leave reminders to calendar apps, deliver significant changes by opt-in Web Push and prioritize operational reports. |
-| 7 | [Event credits, prepaid passes and payment processing](07-prepaid-billing.md) | Configured administrators, audited grants, one-time Stripe and PayPal purchases, and funding checks on publication, republication and published interval changes. |
-| 8 | [Independent deployment and portability](08-deployment-and-portability.md) | After billing and public launch, support other operators and verify personal and organization migration. |
-| 9 | [Optional extensions](09-optional-extensions.md) | Committee planning and other independently scoped additions. |
+The following order is a proposal for review with pilot users.
 
-Phases 4 and 5 build on phase 3 and can proceed in either order. Phase 7 can begin alongside phase 6 once phases 4–5 provide scheduling, publication and independent occurrences. Start phase 8 after billing is implemented and the hosted site is public. Phase 9 extensions have their own dependencies.
+1. **Approval-required shifts.** Cover application, review, withdrawal and the applicant’s status together. Pending requests reserve no places. Approval must enforce capacity and conflicts atomically.
+2. **Waitlists.** Decide how to order offers, handle expiry and distinguish a full shift from a pending qualification review. Avoid depending on delivery of an alert until that channel is available.
+3. **Changes after signup.** Define cancellation, reassignment and reconfirmation for shifts and supply commitments. Keep current timing protections until the replacement workflow is ready.
+4. **Event-day tools.** Start with printable rosters and check-in sheets. Decide which fields may be exported and how scheduled hours differ from attendance before adding CSV and hours reports.
+5. **Significant changes.** Make the current commitment status visible even without permission to send Web Push. Keep reminders in calendar apps. SMS and email event alerts remain deferred.
+6. **Broader participation.** Address dependents, authority to act for others and partial capacity. Evaluate guest booking transfers separately from linking sign-in providers.
+
+Calendar compatibility checks and hosted-site recovery rehearsals can proceed alongside these slices. Review the proposed order against pilot feedback.
 
 ## Release boundaries
 
-- **Running prototype — phase 1:** demonstrate startup, deployment, persistence, and responsive access with synthetic data. This is an infrastructure milestone, not a usable staffing product.
-- **Controlled pilot — phase 2:** one organization and invited, authenticated adult testers can complete the core staffing workflow. Account-free signup, dependents, waitlists, and approvals remain explicitly deferred. Use synthetic data until the phase-2 access and contact safeguards pass.
-- **Broader volunteer release — phases 3–6:** proposed default scope includes the requested participation, staffing, reuse, existing calendar tools and visible commitment updates. Reassess the exact release checklist after the controlled pilot; any deferred requested capability stays visible in this roadmap. Verify the hosted site’s configuration, upgrades, backups and recovery before public launch.
-- **Hosted billing — phase 7:** offer one-time purchases after verifying coverage checks, payment reconciliation and recovery. Independent hosting support can follow public launch.
-- **Independent-host release — phase 8:** another operator can install, restore, and migrate representative personal and organization records. Public source availability alone does not mean these capabilities are finished.
+### Hosted volunteer release
 
-Tailscale access does not replace application authorization and does not settle eventual public event access. Core releases require no payment system. Only deployments opting into [prepaid billing](../docs/billing.md) require at least one active payment provider. Privacy, capacity correctness, and organization isolation apply from their first relevant slice.
+- [ ] Review the core organizer, volunteer and guest flows on mobile and desktop, including denied access and revoked invitations.
+- [ ] Decide which remaining staffing controls and participation features are required for the first public release. Record explicit deferrals here.
+- [ ] Check calendar refresh, cancellation and time zone behavior in Apple Calendar, Google Calendar and Outlook.
+- [ ] Review privacy, contact consent, request limits and recovery behavior for each enabled feature.
+- [ ] Rehearse an upgrade, backup restoration and rollback using the intended hosted configuration. Confirm health checks and diagnostics.
+- [ ] Verify the core workflows with billing disabled. A volunteer release can proceed independently of payment processing.
+
+### Commercial and independent-host releases
+
+Keep production billing disabled. Resume [processor verification and payment recovery](07-prepaid-billing.md#acceptance-checks) after the business arrangements are in place. Local fixtures establish application behavior only. Independent hosting and migration remain a later release with separate [acceptance criteria](08-deployment-and-portability.md#completion-evidence).
 
 ## How to execute an initiative
 
-Before starting, resolve only the decisions blocking that initiative and record them in the product documents or a focused architecture decision record. Break the initiative into small, demonstrable API/UI/persistence slices. Add automated business-rule and authorization tests alongside those slices, then verify the user flow on mobile and desktop. Record feedback and update this roadmap before moving on. Do not implement every initiative as one change.
+Resolve the decisions blocking the next slice, record them in the product documents or a focused architecture decision, and deliver the API, persistence and responsive interface together. Test authorization, retries and concurrent changes. Update the phase status and remaining checks when work merges.
 
 ## Source coverage
 
-The [design brief](../docs/design-brief.md), [signup requirements](../docs/volunteer-signup.md), and [product direction](../docs/product-direction.md) remain authoritative. Phone disclosure is still a proposal. Web Push is planned for significant changes only. Calendar apps handle routine reminders. Event alerts by SMS or email are deferred. Optional integrations and the [historical planning design](../docs/event-planning.md) remain future work. This roadmap preserves those distinctions.
+Use the [design brief](../docs/design-brief.md), [signup requirements](../docs/volunteer-signup.md) and [product direction](../docs/product-direction.md) for intent. The [API reference](../docs/api.md) and [running guide](../docs/running.md) describe current operations and feature flags. The [historical planning design](../docs/event-planning.md) informs phase 9.

@@ -586,6 +586,12 @@ test("system administration limits organization reviews to configured accounts",
   await expect(page.getByText(/^You · /).first()).toBeVisible();
   const credits = page.getByText(/^Event credits · \d+$/);
   const initial = Number((await credits.innerText()).split("·")[1]);
+  // Earlier viewports may have pending checkouts in the shared organization.
+  const history = page
+    .locator("section.panel")
+    .filter({ has: page.getByRole("heading", { name: "Organization billing" }) })
+    .locator(".shift-row");
+  const beforeGrants = await history.allTextContents();
   await page.getByText("Grant credits or pass days", { exact: true }).click();
   for (const [kind, unit] of [
     ["EVENT_CREDITS", "event credits"],
@@ -604,7 +610,10 @@ test("system administration limits organization reviews to configured accounts",
       await expect(page.getByText(/Pass expiration ·/)).toBeVisible();
     }
   }
-  await expect(page.getByText("No purchases recorded.")).toBeVisible();
+  await expect(history).toHaveText(beforeGrants);
+  if (!beforeGrants.length) {
+    await expect(page.getByText("No purchases recorded.")).toBeVisible();
+  }
   await page.getByRole("button", { name: "Back to results" }).click();
   await page.locator(".account-menu summary").click();
   await page.getByRole("button", { name: "Sign out" }).click();

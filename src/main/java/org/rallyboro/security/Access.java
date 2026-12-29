@@ -85,6 +85,13 @@ public class Access {
         && data.memberships().existsByIdUserIdAndIdOrganizationIdAndCanManageTrue(actor.id(), org);
   }
 
+  public void requireOrganizationManagerSession(Actor actor, UUID organizationId) {
+    requireSession(actor);
+    if (!manageOrganization(actor, organizationId)) {
+      denied();
+    }
+  }
+
   public boolean manageEvent(Actor actor, UUID event, UUID org) {
     return !actor.personalKey()
         && member(actor, org)

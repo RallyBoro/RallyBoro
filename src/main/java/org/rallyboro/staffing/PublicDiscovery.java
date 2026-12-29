@@ -3,6 +3,7 @@ package org.rallyboro.staffing;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.rallyboro.RequestPages;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.EventVisibility;
 import org.rallyboro.persistence.EventEntity;
@@ -68,8 +69,7 @@ public class PublicDiscovery {
         || ChronoUnit.DAYS.between(from, through) > 365
         || first < 1
         || first > 50
-        || offset < 0
-        || offset > 10000) {
+        || !RequestPages.validOffset(offset)) {
       throw new DomainException(
           DomainErrorCode.INVALID_INPUT, "Select a date window of up to 366 days, page size 1–50, and offset 0–10000.");
     }

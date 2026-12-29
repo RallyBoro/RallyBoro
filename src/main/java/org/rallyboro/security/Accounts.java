@@ -7,6 +7,7 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.CredentialEntity;
 import org.rallyboro.persistence.ParticipantEntity;
@@ -21,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class Accounts {
+  private static final Pattern USERNAME = Pattern.compile("[a-zA-Z0-9_-]{3,40}");
+
   private final PersistenceRepositories data;
   private final PasswordEncoder encoder;
   private final boolean enabled;
@@ -92,7 +95,7 @@ public class Accounts {
   }
 
   public static String username(String value) {
-    if (value == null || !value.matches("[a-zA-Z0-9_-]{3,40}")) {
+    if (value == null || !USERNAME.matcher(value).matches()) {
       throw new DomainException(
           DomainErrorCode.INVALID_INPUT, "Username must be 3–40 letters, digits, underscores, or hyphens.");
     }
@@ -252,7 +255,7 @@ public class Accounts {
   public boolean requestReset(String name, String address) {
     throttle(address);
     var provider = mail();
-    if (name != null && name.matches("[a-zA-Z0-9_-]{3,40}")) {
+    if (name != null && USERNAME.matcher(name).matches()) {
       data.credentials().findByUsername(username(name)).ifPresent(provider::requestReset);
     }
     return true;

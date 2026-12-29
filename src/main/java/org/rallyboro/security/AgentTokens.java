@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.RequestPages;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.AgentTokenEntity;
 import org.rallyboro.persistence.AgentTokenRepository;
@@ -49,7 +50,7 @@ public class AgentTokens {
 
   public List<AgentToken> list(Actor actor, int historyOffset, int historySize) {
     access.session(actor);
-    if (historyOffset < 0 || historyOffset > 10000 || historySize < 0 || historySize > 100) {
+    if (!RequestPages.validOffset(historyOffset) || historySize < 0 || historySize > RequestPages.MAX_SIZE) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid token history page.");
     }
     var now = Instant.now();

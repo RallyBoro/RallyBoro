@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 public final class BillingPolicy {
+  private static final String CURRENCY = "USD";
   static final Instant MAX_EXPIRATION = Instant.parse("9999-12-31T23:59:59Z");
 
   public enum Product {
@@ -94,7 +95,7 @@ public final class BillingPolicy {
           || catalog.stream().anyMatch(o -> o.product() == product && o.quantity() == quantity)) {
         throw invalidOffer(product);
       }
-      catalog.add(new Offer(product, quantity, cents, "USD"));
+      catalog.add(new Offer(product, quantity, cents, CURRENCY));
     }
   }
 

@@ -21,6 +21,8 @@ import org.springframework.util.ConcurrentLruCache;
 
 @Configuration(proxyBeanMethods = false)
 public class SocialProviders {
+  private static final Pattern FACEBOOK_SUBJECT = Pattern.compile("[0-9]{1,255}");
+
   private static final String GOOGLE = "https://accounts.google.com";
   private static final String FACEBOOK = "https://www.facebook.com/";
   private static final String MICROSOFT = "https://login.microsoftonline.com/";
@@ -61,7 +63,7 @@ public class SocialProviders {
     String provider = token.getAuthorizedClientRegistrationId();
     if ("facebook".equals(provider)) {
       String subject = token.getPrincipal().getAttribute("id");
-      if (subject != null && subject.matches("[0-9]{1,255}")) {
+      if (subject != null && FACEBOOK_SUBJECT.matcher(subject).matches()) {
         return new ExternalIdentityId(FACEBOOK + clients.findByRegistrationId(provider).getClientId(), subject);
       }
     } else if (token.getPrincipal() instanceof OidcUser user) {

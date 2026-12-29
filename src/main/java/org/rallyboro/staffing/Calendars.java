@@ -13,6 +13,7 @@ import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.SecurityConfig;
+import org.rallyboro.security.TokenFormat;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,7 +58,7 @@ public class Calendars {
   }
 
   public Optional<String> feed(String token) {
-    if (!token.matches("[A-Za-z0-9_-]{43}")) {
+    if (!TokenFormat.isValid(token)) {
       return Optional.empty();
     }
     return data.users().findByCalendarHash(SecurityConfig.digest(token)).map(owner -> upcoming(owner.getId()));

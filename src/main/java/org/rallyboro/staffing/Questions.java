@@ -40,31 +40,32 @@ final class Questions {
     var old = read(existing);
     var seen = new HashSet<UUID>();
     var result = new ArrayList<Question>();
-    for (var q : input) {
-      String prompt = text(q.prompt(), 250, true);
-      boolean choice = q.kind() == QuestionKind.SINGLE_CHOICE || q.kind() == QuestionKind.MULTIPLE_CHOICE;
-      var options = q.choices().stream().map(o -> text(o, 100, true)).toList();
+    for (var question : input) {
+      String prompt = text(question.prompt(), 250, true);
+      boolean choice = question.kind() == QuestionKind.SINGLE_CHOICE || question.kind() == QuestionKind.MULTIPLE_CHOICE;
+      var options = question.choices().stream().map(o -> text(o, 100, true)).toList();
       require(
           choice
               ? options.size() >= 2 && options.size() <= 20 && Set.copyOf(options).size() == options.size()
               : options.isEmpty(),
           DomainErrorCode.INVALID_INPUT,
           "Provide 2–20 distinct options for choice questions only.");
-      require(q.id() == null || seen.add(q.id()), DomainErrorCode.INVALID_INPUT, "Duplicate question.");
+      require(question.id() == null || seen.add(question.id()), DomainErrorCode.INVALID_INPUT, "Duplicate question.");
       // An edit changes identity, so a previously submitted answer can never match a new prompt.
-      var normalized = new Question(q.id(), prompt, q.kind(), options);
-      result.add(old.contains(normalized) ? normalized : new Question(UUID.randomUUID(), prompt, q.kind(), options));
+      var normalized = new Question(question.id(), prompt, question.kind(), options);
+      result.add(
+          old.contains(normalized) ? normalized : new Question(UUID.randomUUID(), prompt, question.kind(), options));
     }
     return JSON.writeValueAsString(result);
   }
 
   static Map<UUID, Question> forShift(ShiftEntity shift) {
     var questions = new HashMap<UUID, Question>();
-    for (var q : read(shift.getJob().getQuestions())) {
-      questions.put(q.id(), q);
+    for (var question : read(shift.getJob().getQuestions())) {
+      questions.put(question.id(), question);
     }
-    for (var q : read(shift.getQuestions())) {
-      questions.put(q.id(), q);
+    for (var question : read(shift.getQuestions())) {
+      questions.put(question.id(), question);
     }
     return questions;
   }
@@ -80,34 +81,34 @@ final class Questions {
     var questions = forShift(shift);
     var result = new ArrayList<Answer>();
     for (var answer : input) {
-      var q = questions.remove(answer.questionId());
-      require(q != null, DomainErrorCode.INVALID_INPUT, "Questions changed. Reload and review the questions.");
+      var question = questions.remove(answer.questionId());
+      require(question != null, DomainErrorCode.INVALID_INPUT, "Questions changed. Reload and review the questions.");
       var values = answer.values();
       require(
           !values.isEmpty()
               && values.size() <= 20
-              && (values.size() == 1 || q.kind() == QuestionKind.MULTIPLE_CHOICE)
+              && (values.size() == 1 || question.kind() == QuestionKind.MULTIPLE_CHOICE)
               && Set.copyOf(values).size() == values.size(),
           DomainErrorCode.INVALID_INPUT,
           "Check your selections.");
       for (String value : values) {
-        require(valid(q, value), DomainErrorCode.INVALID_INPUT, "Check the format of your answer.");
+        require(valid(question, value), DomainErrorCode.INVALID_INPUT, "Check the format of your answer.");
       }
-      result.add(new Answer(q.id(), q.prompt(), values));
+      result.add(new Answer(question.id(), question.prompt(), values));
     }
     return JSON.writeValueAsString(result);
   }
 
-  private static boolean valid(Question q, String value) {
+  private static boolean valid(Question question, String value) {
     if (value.isBlank() || value.length() > 2000) {
       return false;
     }
     try {
-      return switch (q.kind()) {
+      return switch (question.kind()) {
         case YES_NO -> value.equals("Yes") || value.equals("No");
         case SHORT_TEXT -> value.length() <= 250;
         case LONG_TEXT -> true;
-        case SINGLE_CHOICE, MULTIPLE_CHOICE -> q.choices().contains(value);
+        case SINGLE_CHOICE, MULTIPLE_CHOICE -> question.choices().contains(value);
         case NUMBER -> {
           if (value.length() > 50) {
             yield false;

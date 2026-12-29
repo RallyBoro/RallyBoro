@@ -13,12 +13,12 @@ public interface AgentTokenRepository extends LockedRepository<AgentTokenEntity,
   List<AgentTokenEntity> findByUserIdAndOrganizationId(UUID user, UUID org);
 
   static Specification<AgentTokenEntity> activeFor(UUID user, Instant now) {
-    return (token, query, cb) -> {
+    return (token, query, criteriaBuilder) -> {
       var expiry = token.get(AgentTokenEntity_.expiresAt);
-      return cb.and(
-          cb.equal(token.get(AgentTokenEntity_.userId), user),
-          cb.isFalse(token.get(AgentTokenEntity_.revoked)),
-          cb.or(cb.isNull(expiry), cb.greaterThan(expiry, now)));
+      return criteriaBuilder.and(
+          criteriaBuilder.equal(token.get(AgentTokenEntity_.userId), user),
+          criteriaBuilder.isFalse(token.get(AgentTokenEntity_.revoked)),
+          criteriaBuilder.or(criteriaBuilder.isNull(expiry), criteriaBuilder.greaterThan(expiry, now)));
     };
   }
 

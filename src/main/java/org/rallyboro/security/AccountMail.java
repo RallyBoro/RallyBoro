@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.rallyboro.domain.DomainErrorCode;
@@ -27,6 +28,8 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnProperty("spring.mail.host")
 public class AccountMail {
+  private static final Pattern EMAIL_ADDRESS = Pattern.compile("[!-~]+@[a-zA-Z0-9.-]+");
+
   private final ApplicationEventPublisher events;
   private final ContactCipher key;
   private final String origin;
@@ -115,7 +118,7 @@ public class AccountMail {
     String email = input == null ? "" : input.strip();
     try {
       if (email.length() <= 254
-          && email.matches("[!-~]+@[a-zA-Z0-9.-]+")
+          && EMAIL_ADDRESS.matcher(email).matches()
           && email.equals(new InternetAddress(email, true).getAddress())) {
         int domain = email.lastIndexOf('@') + 1;
         return email.substring(0, domain) + email.substring(domain).toLowerCase(Locale.ROOT);

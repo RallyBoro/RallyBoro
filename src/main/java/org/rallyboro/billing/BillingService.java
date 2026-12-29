@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.RequestPages;
 import org.rallyboro.billing.BillingPolicy.Offer;
 import org.rallyboro.billing.BillingPolicy.Product;
 import org.rallyboro.domain.DomainErrorCode;
@@ -106,7 +107,7 @@ public class BillingService {
     if (!admins.allows(actor)) {
       access.requireOrganizer(actor, organizationId);
     }
-    if (offset < 0 || offset > 10000) {
+    if (!RequestPages.validOffset(offset)) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid purchase history offset.");
     }
     var org = data.organizations().findById(organizationId).orElseThrow(BillingService::missing);

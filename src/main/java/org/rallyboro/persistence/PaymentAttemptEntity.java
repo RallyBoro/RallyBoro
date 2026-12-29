@@ -47,13 +47,13 @@ public class PaymentAttemptEntity {
 
   protected PaymentAttemptEntity() {}
 
-  public PaymentAttemptEntity(UUID purchaseId, String provider, int expectedCents, Instant createdAt) {
+  public PaymentAttemptEntity(UUID purchaseId, String provider, int expectedCents, String currency, Instant createdAt) {
     this.id = UUID.randomUUID();
     this.purchaseId = purchaseId;
     this.provider = provider;
     this.expectedCents = expectedCents;
     this.createdAt = createdAt;
-    this.currency = "USD";
+    this.currency = currency;
     this.status = PaymentAttemptStatus.PENDING;
   }
 

@@ -16,9 +16,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.rallyboro.RequestPages;
 import org.rallyboro.domain.AccessAuditAction;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.EventVisibility;
@@ -32,7 +34,6 @@ import org.rallyboro.persistence.EventSeriesEntity;
 import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
-import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.ReceiptId;
 import org.rallyboro.persistence.RegistrationEntity;
@@ -95,14 +96,6 @@ public class StaffingService {
         DomainErrorCode.INVALID_INPUT,
         "Please check the required fields and length limits.");
     return value.strip();
-  }
-
-  private static OffsetPage page(int first, int offset, Sort sort) {
-    require(
-        first >= 1 && first <= 100 && offset >= 0 && offset <= 10000,
-        DomainErrorCode.INVALID_INPUT,
-        "Page size must be 1–100 and offset 0–10000.");
-    return new OffsetPage(first, offset, sort);
   }
 
   private EventEntity eventRow(UUID id) {
@@ -186,21 +179,23 @@ public class StaffingService {
       boolean groupSeries,
       UUID seriesId) {
     if (seriesId != null) {
-      filter = filter.and((e, q, cb) -> cb.equal(e.get(EventEntity_.seriesId), seriesId));
+      filter = filter.and((e, q, criteriaBuilder) -> criteriaBuilder.equal(e.get(EventEntity_.seriesId), seriesId));
     }
     if (past != null) {
       filter = filter.and(eventPeriod(past, Instant.now()));
     }
     if (groupSeries) {
-      var groups = data.counts().seriesPage(filter, page(first, offset, Sort.unsorted()), Boolean.TRUE.equals(past));
+      var groups =
+          data.counts()
+              .seriesPage(filter, RequestPages.page(first, offset, Sort.unsorted()), Boolean.TRUE.equals(past));
       var items = new ArrayList<EventData>();
       var series = new ArrayList<SeriesSummary>();
       for (var group : groups.rows()) {
         var match =
-            filter.and((e, q, cb) ->
-                cb.and(
-                    cb.equal(e.get(EventEntity_.seriesId), group.id()),
-                    cb.equal(e.get(EventEntity_.eventDate), group.date())));
+            filter.and((e, q, criteriaBuilder) ->
+                criteriaBuilder.and(
+                    criteriaBuilder.equal(e.get(EventEntity_.seriesId), group.id()),
+                    criteriaBuilder.equal(e.get(EventEntity_.eventDate), group.date())));
         var event = data.events().findOne(match);
         if (event.isEmpty()) {
           continue;
@@ -214,7 +209,7 @@ public class StaffingService {
       return new EventPage(items, groups.total(), series);
     }
     var date = Boolean.TRUE.equals(past) ? Sort.Order.desc("eventDate") : Sort.Order.asc("eventDate");
-    var result = data.events().findAll(filter, page(first, offset, Sort.by(date, Sort.Order.asc("id"))));
+    var result = data.events().findAll(filter, RequestPages.page(first, offset, Sort.by(date, Sort.Order.asc("id"))));
     return new EventPage(
         result.stream().map(e -> reader.eventData(actor, e)).toList(),
         Math.toIntExact(result.getTotalElements()),
@@ -227,7 +222,8 @@ public class StaffingService {
     var users =
         data.users()
             .findAll(
-                eventCandidates(eventId, event.getOrganizationId()), page(first, offset, Sort.by("displayName", "id")));
+                eventCandidates(eventId, event.getOrganizationId()),
+                RequestPages.page(first, offset, Sort.by("displayName", "id")));
     var guests = guestParticipants(users.stream().map(UserEntity::getId).toList());
     return users.stream()
         .map(user ->
@@ -256,7 +252,8 @@ public class StaffingService {
     return data
         .events()
         .findAll(
-            allowed.and((e, q, cb) -> cb.equal(e.get(EventEntity_.seriesId), source.getSeriesId())),
+            allowed.and(
+                (e, q, criteriaBuilder) -> criteriaBuilder.equal(e.get(EventEntity_.seriesId), source.getSeriesId())),
             Sort.by("eventDate"))
         .stream()
         .map(e -> new SeriesDate(e.getId(), e.getEventDate().toString()))
@@ -406,11 +403,11 @@ public class StaffingService {
     }
     for (var shift : data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(event.getId())) {
       if (moved) {
-        var a = moveTime(shift.getStartsAt(), event, day, zone);
-        var b = moveTime(shift.getEndsAt(), event, day, zone);
-        checkWindow(a, b);
-        shift.setStartsAt(a);
-        shift.setEndsAt(b);
+        var movedStart = moveTime(shift.getStartsAt(), event, day, zone);
+        var movedEnd = moveTime(shift.getEndsAt(), event, day, zone);
+        checkWindow(movedStart, movedEnd);
+        shift.setStartsAt(movedStart);
+        shift.setEndsAt(movedEnd);
         shift.advanceRevision();
       }
       withinEvent(event, shift.getStartsAt(), shift.getEndsAt());
@@ -437,8 +434,8 @@ public class StaffingService {
         "Use an IANA timezone such as America/Chicago or UTC.");
     EventVisibility visibility;
     try {
-      visibility = EventVisibility.valueOf(input.visibility());
-    } catch (IllegalArgumentException | NullPointerException invalid) {
+      visibility = EventVisibility.valueOf(Objects.requireNonNullElse(input.visibility(), ""));
+    } catch (IllegalArgumentException invalid) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Select an event visibility.");
     }
     require(
@@ -773,7 +770,10 @@ public class StaffingService {
       order = past ? Sort.Order.desc("bookedStart") : Sort.Order.asc("bookedStart");
     }
     var schedules = new HashMap<UUID, Schedule>();
-    return data.registrations().findAll(filter, page(first, offset, Sort.by(order, Sort.Order.asc("id")))).stream()
+    return data
+        .registrations()
+        .findAll(filter, RequestPages.page(first, offset, Sort.by(order, Sort.Order.asc("id"))))
+        .stream()
         .map(r -> {
           var event = r.getShift().getJob().getEvent();
           return schedules.computeIfAbsent(event.getId(), id -> new Schedule(reader.eventData(actor, event))).row(r);
@@ -782,7 +782,7 @@ public class StaffingService {
   }
 
   public List<RegistrationData> coverage(Actor actor, UUID eventId, int first, int offset) {
-    var page = page(first, offset, Sort.by("createdAt", "id"));
+    var page = RequestPages.page(first, offset, Sort.by("createdAt", "id"));
     var event = eventRow(eventId);
     access.requireEvent(actor, eventId, event.getOrganizationId());
     var rows = data.registrations().findByShiftJobEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED, page);
@@ -794,7 +794,7 @@ public class StaffingService {
   }
 
   public List<Member> members(Actor actor, UUID org, int first, int offset) {
-    var page = page(first, offset, Sort.by("user.displayName", "id.userId"));
+    var page = RequestPages.page(first, offset, Sort.by("user.displayName", "id.userId"));
     if (!access.memberList(actor, org)) {
       Access.denied();
     }

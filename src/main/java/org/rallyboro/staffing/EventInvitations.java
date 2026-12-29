@@ -5,21 +5,23 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.rallyboro.RequestPages;
 import org.rallyboro.domain.AccessAuditAction;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.EventVisibility;
+import org.rallyboro.domain.InvitationStatus;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.EventInvitationEntity;
 import org.rallyboro.persistence.EventLinkClaimEntity;
-import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.SecurityConfig;
+import org.rallyboro.security.TokenFormat;
 import org.rallyboro.staffing.Models.AssignmentCandidate;
 import org.rallyboro.staffing.Models.EventData;
 import org.springframework.data.domain.Sort;
@@ -52,7 +54,11 @@ public class EventInvitations {
       boolean allowGuests,
       boolean reusable,
       String expiresAt,
-      String status) {}
+      InvitationStatus invitationStatus) {
+    public String status() {
+      return invitationStatus.name();
+    }
+  }
 
   public record InvitationGrant(String token, Invitation invitation) {}
 
@@ -64,13 +70,6 @@ public class EventInvitations {
     if (!valid) {
       throw unavailable();
     }
-  }
-
-  private static OffsetPage page(int first, int offset, Sort sort) {
-    if (first < 1 || first > 100 || offset < 0 || offset > 10000) {
-      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Use a page size of 1–100 and offset of 0–10000.");
-    }
-    return new OffsetPage(first, offset, sort);
   }
 
   private EventEntity event(UUID id) {
@@ -95,14 +94,12 @@ public class EventInvitations {
   }
 
   private Invitation view(EventInvitationEntity invitation, EventEntity event) {
-    String status =
-        invitation.getAcceptedBy() != null
-            ? "ACCEPTED"
-            : invitation.isRevoked()
-                ? "REVOKED"
-                : invitation.getExpiresAt() != null && !invitation.getExpiresAt().isAfter(Instant.now())
-                    ? "EXPIRED"
-                    : !issuer(invitation, event) ? "ISSUER_REMOVED" : "AVAILABLE";
+    var status =
+        InvitationStatus.resolve(
+            invitation.getAcceptedBy() != null,
+            invitation.isRevoked(),
+            invitation.getExpiresAt(),
+            () -> issuer(invitation, event));
     return new Invitation(
         invitation.getId(),
         event.getId(),
@@ -120,7 +117,7 @@ public class EventInvitations {
   }
 
   private EventInvitationEntity tokenRow(String token) {
-    require(token != null && token.matches("[A-Za-z0-9_-]{43}"));
+    require(TokenFormat.isValid(token));
     return data.eventInvitations()
         .findByTokenHash(SecurityConfig.digest(token))
         .orElseThrow(EventInvitations::unavailable);
@@ -135,7 +132,7 @@ public class EventInvitations {
     boolean own =
         actor.id().equals(invitation.getAcceptedBy())
             && access.participate(actor, event.getId(), event.getOrganizationId());
-    require(result.status().equals("AVAILABLE") || (result.status().equals("ACCEPTED") && own));
+    require(result.invitationStatus().usableBy(own));
     return result;
   }
 
@@ -237,7 +234,7 @@ public class EventInvitations {
   }
 
   public List<Invitation> list(Actor actor, UUID eventId, int first, int offset) {
-    var page = page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
+    var page = RequestPages.page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
     var event = event(eventId);
     manager(actor, event);
     return data.eventInvitations().findByEventIdAndReusableFalse(eventId, page).stream()
@@ -264,7 +261,7 @@ public class EventInvitations {
   }
 
   public List<AssignmentCandidate> attendees(Actor actor, UUID eventId, int first, int offset) {
-    var page = page(first, offset, Sort.by("user.displayName", "id.userId"));
+    var page = RequestPages.page(first, offset, Sort.by("user.displayName", "id.userId"));
     manager(actor, event(eventId));
     return data.attendees().findByIdEventId(eventId, page).stream()
         .map(a ->
@@ -339,7 +336,7 @@ public class EventInvitations {
     require(
         locked.invitation().isAllowGuests()
             && locked.event().getVisibility() != EventVisibility.HIDDEN
-            && view(locked.invitation(), locked.event()).status().equals("AVAILABLE"));
+            && view(locked.invitation(), locked.event()).invitationStatus() == InvitationStatus.AVAILABLE);
   }
 
   public Invitation guestPreview(String token) {

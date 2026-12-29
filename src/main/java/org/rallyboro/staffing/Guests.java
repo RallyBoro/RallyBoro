@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.rallyboro.RequestPages;
 import org.rallyboro.domain.AccessAuditAction;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.RegistrationStatus;
@@ -14,7 +15,6 @@ import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.GuestAccessEntity;
-import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.ParticipantEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.StaffingSpecifications;
@@ -25,6 +25,7 @@ import org.rallyboro.security.AccountMail;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.MinuteLimit;
 import org.rallyboro.security.SecurityConfig;
+import org.rallyboro.security.TokenFormat;
 import org.rallyboro.staffing.Models.BookedSchedule;
 import org.rallyboro.staffing.Models.EventData;
 import org.rallyboro.staffing.Models.JobData;
@@ -99,7 +100,7 @@ public class Guests {
   }
 
   private static String digest(String key) {
-    if (key == null || !key.matches("[A-Za-z0-9_-]{43}")) {
+    if (!TokenFormat.isValid(key)) {
       throw unavailable();
     }
     return SecurityConfig.digest(key);
@@ -292,9 +293,7 @@ public class Guests {
   }
 
   public Portal portal(String returnKey, UUID eventId, int first, int offset) {
-    if (first < 1 || first > 100 || offset < 0 || offset > 10000) {
-      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Use a page size of 1–100 and offset of 0–10000.");
-    }
+    var page = RequestPages.page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
     var guest = entry(returnKey);
     var actor = actor(guest);
     var dates = dates(guest);
@@ -305,13 +304,7 @@ public class Guests {
     var event = staffing.event(actor, selected);
     var shifts = ScheduleReader.byShift(event);
     var registrations =
-        data
-            .registrations()
-            .findByParticipantUserIdAndShiftJobEventId(
-                guest.getUserId(),
-                selected,
-                new OffsetPage(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))))
-            .stream()
+        data.registrations().findByParticipantUserIdAndShiftJobEventId(guest.getUserId(), selected, page).stream()
             .map(r ->
                 new GuestRegistration(
                     r.getId(),

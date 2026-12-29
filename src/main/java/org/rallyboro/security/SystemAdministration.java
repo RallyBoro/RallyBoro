@@ -2,6 +2,8 @@ package org.rallyboro.security;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import org.rallyboro.RequestPages;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.OrganizationEntity;
@@ -17,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class SystemAdministration {
+  private static final Pattern ORGANIZATION_ID = Pattern.compile("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+
   public record OrganizationSummary(UUID id, String name) {
     OrganizationSummary(OrganizationEntity org) {
       this(org.getId(), org.getName());
@@ -41,10 +45,10 @@ public class SystemAdministration {
   public List<OrganizationSummary> search(Actor actor, String query, int offset) {
     administrators.require(actor);
     var term = query.strip();
-    if (term.isEmpty() || term.length() > 120 || offset < 0 || offset > 10000) {
+    if (term.isEmpty() || term.length() > 120 || !RequestPages.validOffset(offset)) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Check the organization name or ID and page.");
     }
-    if (term.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
+    if (ORGANIZATION_ID.matcher(term).matches()) {
       if (offset != 0) {
         return List.of();
       }

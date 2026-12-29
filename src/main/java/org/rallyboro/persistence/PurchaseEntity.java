@@ -43,6 +43,7 @@ public class PurchaseEntity {
       String productType,
       int quantity,
       int amountCents,
+      String currency,
       Integer taxCents,
       Instant createdAt) {
     this.id = UUID.randomUUID();
@@ -53,7 +54,7 @@ public class PurchaseEntity {
     this.amountCents = amountCents;
     this.taxCents = taxCents;
     this.createdAt = createdAt;
-    this.currency = "USD";
+    this.currency = currency;
     this.status = PurchaseStatus.PENDING;
   }
 

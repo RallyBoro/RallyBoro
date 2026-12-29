@@ -6,6 +6,7 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.EventEntity_;
@@ -23,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class Contacts {
+  private static final Pattern PHONE_NUMBER = Pattern.compile("[+0-9(). x-]{3,40}");
+
   private static final Consent PRIVATE = new Consent(false, false);
 
   public record Contact(String phone, String email) {}
@@ -100,7 +103,7 @@ public class Contacts {
     }
     String number = phone == null || phone.isBlank() ? null : phone.strip();
     if (number != null
-        && (!number.matches("[+0-9(). x-]{3,40}") || number.chars().filter(Character::isDigit).count() < 3)) {
+        && (!PHONE_NUMBER.matcher(number).matches() || number.chars().filter(Character::isDigit).count() < 3)) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Check your phone number.");
     }
     String address = email == null || email.isBlank() ? null : AccountMail.address(email);
@@ -113,7 +116,8 @@ public class Contacts {
     var selected = new HashSet<>(eventPhone);
     selected.addAll(eventEmail);
     if (!selected.isEmpty()) {
-      var eligible = confirmedEvents(actor.id()).and((event, query, cb) -> event.get(EventEntity_.id).in(selected));
+      var eligible =
+          confirmedEvents(actor.id()).and((event, query, criteriaBuilder) -> event.get(EventEntity_.id).in(selected));
       if (data.events().count(eligible) != selected.size()) {
         Access.denied();
       }
@@ -142,10 +146,7 @@ public class Contacts {
   }
 
   public Contact member(Actor actor, UUID org, UUID user) {
-    Access.requireSession(actor);
-    if (!access.manageOrganization(actor, org)) {
-      Access.denied();
-    }
+    access.requireOrganizationManagerSession(actor, org);
     return shared(org, user, PRIVATE);
   }
 

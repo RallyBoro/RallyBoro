@@ -1,5 +1,6 @@
 package org.rallyboro.billing;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.rallyboro.billing.BillingPolicy.Product;
 import org.rallyboro.billing.BillingPolicy.Provider;
@@ -64,7 +65,14 @@ public class Purchases {
     return purchases
         .persist(
             new PurchaseEntity(
-                org, actor.id(), product.name(), quantity, offer.amountCents(), taxCents, BillingService.now()))
+                org,
+                actor.id(),
+                product.name(),
+                quantity,
+                offer.amountCents(),
+                offer.currency(),
+                taxCents,
+                BillingService.now()))
         .getId();
   }
 
@@ -80,13 +88,26 @@ public class Purchases {
       throw new DomainException(DomainErrorCode.CONFLICT, "Purchase already completed.");
     }
     return attempts
-        .persist(new PaymentAttemptEntity(purchaseId, provider.name(), purchase.getAmountCents(), BillingService.now()))
+        .persist(
+            new PaymentAttemptEntity(
+                purchaseId, provider.name(), purchase.getAmountCents(), purchase.getCurrency(), BillingService.now()))
         .getId();
   }
 
+  private PaymentAttemptEntity findAttempt(Provider provider, UUID id) {
+    return forProvider(provider, attempts.findById(id));
+  }
+
+  private PaymentAttemptEntity lockAttempt(Provider provider, UUID id) {
+    return forProvider(provider, attempts.lockById(id));
+  }
+
+  private static PaymentAttemptEntity forProvider(Provider provider, Optional<PaymentAttemptEntity> attempt) {
+    return attempt.filter(payment -> payment.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+  }
+
   Attempt snapshot(Provider provider, UUID id) {
-    var row =
-        attempts.findById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    var row = findAttempt(provider, id);
     return new Attempt(
         id,
         row.getPurchaseId(),
@@ -97,8 +118,7 @@ public class Purchases {
   }
 
   boolean needsDuplicateCorrection(Provider provider, UUID id) {
-    var row =
-        attempts.findById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    var row = findAttempt(provider, id);
     if (row.getStatus() != PaymentAttemptStatus.DUPLICATE) {
       throw new DomainException(DomainErrorCode.CONFLICT, "Only duplicate charges can be corrected here.");
     }
@@ -106,8 +126,7 @@ public class Purchases {
   }
 
   void attach(Provider provider, UUID id, String checkoutId) {
-    var row =
-        attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    var row = lockAttempt(provider, id);
     if (row.getCheckoutId() != null && !checkoutId.equals(row.getCheckoutId())) {
       throw new DomainException(DomainErrorCode.CONFLICT, "Checkout already attached.");
     }
@@ -115,11 +134,7 @@ public class Purchases {
   }
 
   void reversed(Provider provider, Reversed update) {
-    var row =
-        attempts
-            .lockById(update.attemptId())
-            .filter(a -> a.getProvider().equals(provider.name()))
-            .orElseThrow(Purchases::missing);
+    var row = lockAttempt(provider, update.attemptId());
     if (row.getSettledAt() == null) {
       throw new DomainException(DomainErrorCode.CONFLICT, "Original payment has not been recorded.");
     }
@@ -140,8 +155,7 @@ public class Purchases {
 
   public void failed(Provider provider, UUID id, String reason) {
     policy.requireProvider(provider, false);
-    var attempt =
-        attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    var attempt = lockAttempt(provider, id);
     if (attempt.getStatus() == PaymentAttemptStatus.PENDING) {
       attempt.fail(reason);
     }
@@ -149,13 +163,12 @@ public class Purchases {
 
   public String settled(Provider provider, UUID id, String reference, int cents, String currency) {
     policy.requireProvider(provider, false);
-    var initial =
-        attempts.findById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
+    var initial = findAttempt(provider, id);
     UUID purchaseId = initial.getPurchaseId();
     UUID orgId = purchases.findById(purchaseId).orElseThrow(Purchases::missing).getOrganizationId();
     var org = organizations.lockById(orgId).orElseThrow(Purchases::missing);
     var purchase = purchases.lockById(purchaseId).orElseThrow(Purchases::missing);
-    var attempt = attempts.lockById(id).orElseThrow(Purchases::missing);
+    var attempt = lockAttempt(provider, id);
     if (reference == null
         || reference.isBlank()
         || reference.length() > 255

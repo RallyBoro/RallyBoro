@@ -25,22 +25,24 @@ public class StaffingCounts {
 
   // Apply exactly the same entitlement and period filters before grouping and counting.
   public SeriesPage seriesPage(Specification<EventEntity> visible, Pageable page, boolean past) {
-    var cb = entities.getCriteriaBuilder();
-    var count = cb.createQuery(Long.class);
+    var criteriaBuilder = entities.getCriteriaBuilder();
+    var count = criteriaBuilder.createQuery(Long.class);
     var all = count.from(EventEntity.class);
-    count.select(cb.countDistinct(all.get(EventEntity_.seriesId))).where(visible.toPredicate(all, count, cb));
+    count
+        .select(criteriaBuilder.countDistinct(all.get(EventEntity_.seriesId)))
+        .where(visible.toPredicate(all, count, criteriaBuilder));
     int total = Math.toIntExact(entities.createQuery(count).getSingleResult());
-    var query = cb.createTupleQuery();
+    var query = criteriaBuilder.createTupleQuery();
     var event = query.from(EventEntity.class);
     var series = event.get(EventEntity_.seriesId);
     var date = event.get(EventEntity_.eventDate);
-    var first = past ? cb.greatest(date) : cb.least(date);
-    var dates = cb.count(event);
+    var first = past ? criteriaBuilder.greatest(date) : criteriaBuilder.least(date);
+    var dates = criteriaBuilder.count(event);
     query
-        .select(cb.tuple(series, first, dates))
-        .where(visible.toPredicate(event, query, cb))
+        .select(criteriaBuilder.tuple(series, first, dates))
+        .where(visible.toPredicate(event, query, criteriaBuilder))
         .groupBy(series)
-        .orderBy(past ? cb.desc(first) : cb.asc(first), cb.asc(series));
+        .orderBy(past ? criteriaBuilder.desc(first) : criteriaBuilder.asc(first), criteriaBuilder.asc(series));
     return new SeriesPage(
         entities
             .createQuery(query)
@@ -57,16 +59,16 @@ public class StaffingCounts {
     if (users.isEmpty()) {
       return Map.of();
     }
-    var cb = entities.getCriteriaBuilder();
-    var query = cb.createTupleQuery();
+    var criteriaBuilder = entities.getCriteriaBuilder();
+    var query = criteriaBuilder.createTupleQuery();
     var grant = query.from(EventManagerEntity.class);
     var user = grant.get(EventManagerEntity_.id).get(EventManagerId_.userId);
-    var count = cb.count(grant);
+    var count = criteriaBuilder.count(grant);
     query
-        .select(cb.tuple(user, count))
+        .select(criteriaBuilder.tuple(user, count))
         .where(
             user.in(users),
-            cb.equal(grant.get(EventManagerEntity_.event).get(EventEntity_.organizationId), organization))
+            criteriaBuilder.equal(grant.get(EventManagerEntity_.event).get(EventEntity_.organizationId), organization))
         .groupBy(user);
     var result = new HashMap<UUID, Integer>();
     for (var row : entities.createQuery(query).getResultList()) {
@@ -76,16 +78,16 @@ public class StaffingCounts {
   }
 
   public Map<UUID, Integer> confirmed(UUID eventId) {
-    var cb = entities.getCriteriaBuilder();
-    var query = cb.createTupleQuery();
+    var criteriaBuilder = entities.getCriteriaBuilder();
+    var query = criteriaBuilder.createTupleQuery();
     var registration = query.from(RegistrationEntity.class);
     var shift = registration.get(RegistrationEntity_.shiftId);
-    var count = cb.count(registration);
+    var count = criteriaBuilder.count(registration);
     query
-        .select(cb.tuple(shift, count))
+        .select(criteriaBuilder.tuple(shift, count))
         .where(
-            cb.equal(registration.get(RegistrationEntity_.status), RegistrationStatus.CONFIRMED),
-            cb.equal(
+            criteriaBuilder.equal(registration.get(RegistrationEntity_.status), RegistrationStatus.CONFIRMED),
+            criteriaBuilder.equal(
                 registration.get(RegistrationEntity_.shift).get(ShiftEntity_.job).get(JobEntity_.eventId), eventId))
         .groupBy(shift);
     var result = new HashMap<UUID, Integer>();

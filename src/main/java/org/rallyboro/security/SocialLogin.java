@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.rallyboro.persistence.ExternalIdentityId;
 import org.rallyboro.staffing.DomainException;
 import org.slf4j.LoggerFactory;
@@ -31,6 +32,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class SocialLogin {
+  private static final Pattern INVITATION_PATH = Pattern.compile("/(?:event-)?invite/[a-zA-Z0-9_-]{1,512}");
+
   private static final String FLOW = "rallyboro.socialFlow";
   private static final String PENDING = "rallyboro.pendingEnrollment";
   private static final String START = "/auth/social/start";
@@ -64,7 +67,7 @@ public class SocialLogin {
   }
 
   static String destination(String path) {
-    return path.matches("/(?:event-)?invite/[a-zA-Z0-9_-]{1,512}") ? path : "/";
+    return INVITATION_PATH.matcher(path).matches() ? path : "/";
   }
 
   @PostMapping(START + "/{provider}")

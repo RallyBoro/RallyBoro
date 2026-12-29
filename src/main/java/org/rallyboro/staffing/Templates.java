@@ -1,7 +1,7 @@
 package org.rallyboro.staffing;
 
+import static org.rallyboro.staffing.DomainException.require;
 import static org.rallyboro.staffing.StaffingService.checkWindow;
-import static org.rallyboro.staffing.StaffingService.require;
 import static org.rallyboro.staffing.StaffingService.requireCurrentDate;
 import static org.rallyboro.staffing.StaffingService.text;
 import static org.rallyboro.staffing.StaffingService.withinEvent;
@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.EventSeriesEntity;
 import org.rallyboro.persistence.EventTemplateEntity;
@@ -62,7 +63,7 @@ public class Templates {
       var offsets = zone.getRules().getValidOffsets(local);
       require(
           offsets.size() == 1,
-          "INVALID_INPUT",
+          DomainErrorCode.INVALID_INPUT,
           "A clock change makes " + local + " ambiguous or unavailable. Choose a different date.");
       return local.toInstant(offsets.getFirst());
     }
@@ -115,7 +116,7 @@ public class Templates {
   }
 
   private void authorize(Actor actor, UUID org, boolean write) {
-    require(enabled, "FEATURE_DISABLED", "Templates are disabled.");
+    require(enabled, DomainErrorCode.FEATURE_DISABLED, "Templates are disabled.");
     access.requireOrganizer(actor, org);
     if (write) {
       access.write(actor);
@@ -131,7 +132,9 @@ public class Templates {
             .filter(t -> t.getOrganizationId().equals(org))
             .orElseThrow(StaffingService::unavailable);
     require(
-        revision != null && revision == row.getRevision(), "CONFLICT", "Template changed. Reload and review it again.");
+        revision != null && revision == row.getRevision(),
+        DomainErrorCode.CONFLICT,
+        "Template changed. Reload and review it again.");
     return row;
   }
 
@@ -178,7 +181,7 @@ public class Templates {
       var first = ordered.getFirst().getEventDate();
       snapshot = JSON.writeValueAsString(ordered.stream().map(e -> capture(e, first, keys)).toList());
     }
-    require(snapshot != null, "INVALID_INPUT", "Choose an existing event or series.");
+    require(snapshot != null, DomainErrorCode.INVALID_INPUT, "Choose an existing event or series.");
     row.revise(text(input.name(), 120, true), text(input.description(), 1000, false), snapshot);
     if (input.id() == null) {
       repository.persist(row);
@@ -252,13 +255,13 @@ public class Templates {
     var dates = plans.stream().filter(p -> selected.contains(p.offset())).toList();
     require(
         !dates.isEmpty() && dates.size() == offsets.size(),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "Choose at least one date and select each date once.");
     var start = LocalDate.parse(startDate);
     var first = start.plusDays(dates.getFirst().offset());
     require(
         start.plusDays(dates.getLast().offset()).isBefore(first.plusYears(1)),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "A series must fit within 12 months.");
     var series = new EventSeriesEntity(org);
     if (dates.size() > 1) {
@@ -311,7 +314,8 @@ public class Templates {
         shift.setQuestions(slot.questions());
         shift.setStartsAt(slot.start().on(date, zone));
         shift.setEndsAt(slot.end().on(date, zone));
-        require(shift.getEndsAt().isAfter(shift.getStartsAt()), "INVALID_INPUT", "Check shifts on " + date);
+        require(
+            shift.getEndsAt().isAfter(shift.getStartsAt()), DomainErrorCode.INVALID_INPUT, "Check shifts on " + date);
         withinEvent(event, shift.getStartsAt(), shift.getEndsAt());
         data.shifts().persist(shift);
       }

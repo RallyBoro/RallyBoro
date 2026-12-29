@@ -4,8 +4,12 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.RequestPages;
 import org.rallyboro.billing.BillingPolicy.Offer;
 import org.rallyboro.billing.BillingPolicy.Product;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.PurchaseStatus;
+import org.rallyboro.domain.SystemAdminAuditAction;
 import org.rallyboro.persistence.BillingJournal;
 import org.rallyboro.persistence.CreditLedgerEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
@@ -94,7 +98,7 @@ public class BillingService {
   }
 
   private static DomainException missing() {
-    return new DomainException("NOT_FOUND", "Billing record unavailable.");
+    return new DomainException(DomainErrorCode.NOT_FOUND, "Billing record unavailable.");
   }
 
   public Account account(Actor actor, UUID organizationId, int offset) {
@@ -103,8 +107,8 @@ public class BillingService {
     if (!admins.allows(actor)) {
       access.requireOrganizer(actor, organizationId);
     }
-    if (offset < 0 || offset > 10000) {
-      throw new DomainException("INVALID_INPUT", "Invalid purchase history offset.");
+    if (!RequestPages.validOffset(offset)) {
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid purchase history offset.");
     }
     var org = data.organizations().findById(organizationId).orElseThrow(BillingService::missing);
     var history =
@@ -119,7 +123,7 @@ public class BillingService {
                     p.getAmountCents(),
                     p.getCurrency(),
                     p.getTaxCents(),
-                    p.getStatus(),
+                    p.getStatus().name(),
                     timestamp(p.getCreatedAt()),
                     timestamp(p.getCompletedAt())))
             .toList();
@@ -133,7 +137,8 @@ public class BillingService {
     access.write(actor);
     String reason = input.reason().strip();
     if (input.quantity() < 1 || reason.isEmpty() || reason.length() > 500) {
-      throw new DomainException("INVALID_INPUT", "Enter a positive quantity and a reason up to 500 characters.");
+      throw new DomainException(
+          DomainErrorCode.INVALID_INPUT, "Enter a positive quantity and a reason up to 500 characters.");
     }
     var org = data.organizations().lockById(input.organizationId()).orElseThrow(BillingService::missing);
     var receiptId = new ReceiptId(actor.id(), input.requestId());
@@ -142,11 +147,12 @@ public class BillingService {
     var previous = data.receipts().findById(receiptId);
     if (previous.isPresent()) {
       if (!previous.get().getFingerprint().equals(fingerprint)) {
-        throw new DomainException("CONFLICT", "Request ID already used for another action.");
+        throw new DomainException(DomainErrorCode.CONFLICT, "Request ID already used for another action.");
       }
       return balance(org);
     }
-    String action = input.product() == Product.PASS ? "PASS_EXTENDED" : "CREDITS_GRANTED";
+    SystemAdminAuditAction action =
+        input.product() == Product.PASS ? SystemAdminAuditAction.PASS_EXTENDED : SystemAdminAuditAction.CREDITS_GRANTED;
     var entry = audit.save(new SystemAdminAuditEntity(org.getId(), actor.id(), action, input.quantity(), reason));
     apply(org, actor.id(), input.product(), input.quantity(), null, entry.getId(), now());
     var receipt = new MutationReceiptEntity(receiptId);
@@ -160,8 +166,8 @@ public class BillingService {
   @Transactional(propagation = Propagation.MANDATORY)
   void fulfill(OrganizationEntity org, PurchaseEntity purchase, Instant time) {
     policy.requireEnabled();
-    if (!org.getId().equals(purchase.getOrganizationId()) || !"PENDING".equals(purchase.getStatus())) {
-      throw new DomainException("CONFLICT", "Purchase unavailable for fulfillment.");
+    if (!org.getId().equals(purchase.getOrganizationId()) || purchase.getStatus() != PurchaseStatus.PENDING) {
+      throw new DomainException(DomainErrorCode.CONFLICT, "Purchase unavailable for fulfillment.");
     }
     apply(
         org,
@@ -178,7 +184,7 @@ public class BillingService {
       OrganizationEntity org, UUID actor, Product product, int quantity, UUID purchaseId, UUID grantId, Instant time) {
     if (product == Product.EVENT_CREDITS) {
       if (quantity > Integer.MAX_VALUE - org.getEventCredits()) {
-        throw new DomainException("INVALID_INPUT", "Credit balance exceeds the supported range.");
+        throw new DomainException(DomainErrorCode.INVALID_INPUT, "Credit balance exceeds the supported range.");
       }
       org.setEventCredits(org.getEventCredits() + quantity);
       journal.append(new CreditLedgerEntity(org.getId(), actor, time, quantity, purchaseId, grantId, null));
@@ -194,7 +200,7 @@ public class BillingService {
     var base = expiration != null && expiration.isAfter(time) ? expiration : time;
     var result = base.plus(days, ChronoUnit.DAYS);
     if (result.isAfter(BillingPolicy.MAX_EXPIRATION)) {
-      throw new DomainException("INVALID_INPUT", "Pass expiration exceeds the supported range.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Pass expiration exceeds the supported range.");
     }
     return result;
   }
@@ -205,7 +211,7 @@ public class BillingService {
       return Funding.FREE;
     }
     if (!end.isAfter(start) || end.isAfter(start.plus(1, ChronoUnit.DAYS))) {
-      throw new DomainException("INVALID_INPUT", "Invalid event interval.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid event interval.");
     }
     if (redeemed) {
       return Funding.REDEEMED;
@@ -234,7 +240,7 @@ public class BillingService {
     access.requireEvent(actor, eventId, orgId);
     var result = funding(org, event.isCreditRedeemed(), start, end);
     if (result == Funding.UNCOVERED || (result == Funding.CREDIT_REQUIRED && !confirmCredit)) {
-      throw new DomainException("COVERAGE_REQUIRED", "Pass coverage or a confirmed credit is required.");
+      throw new DomainException(DomainErrorCode.COVERAGE_REQUIRED, "Pass coverage or a confirmed credit is required.");
     }
     if (result != Funding.CREDIT_REQUIRED) {
       return result;

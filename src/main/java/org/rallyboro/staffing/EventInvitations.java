@@ -5,18 +5,23 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.rallyboro.RequestPages;
+import org.rallyboro.domain.AccessAuditAction;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.EventVisibility;
+import org.rallyboro.domain.InvitationStatus;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.EventInvitationEntity;
 import org.rallyboro.persistence.EventLinkClaimEntity;
-import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.SecurityConfig;
+import org.rallyboro.security.TokenFormat;
 import org.rallyboro.staffing.Models.AssignmentCandidate;
 import org.rallyboro.staffing.Models.EventData;
 import org.springframework.data.domain.Sort;
@@ -49,25 +54,22 @@ public class EventInvitations {
       boolean allowGuests,
       boolean reusable,
       String expiresAt,
-      String status) {}
+      InvitationStatus invitationStatus) {
+    public String status() {
+      return invitationStatus.name();
+    }
+  }
 
   public record InvitationGrant(String token, Invitation invitation) {}
 
   private static DomainException unavailable() {
-    return new DomainException("NOT_FOUND", "This event invitation is unavailable.");
+    return new DomainException(DomainErrorCode.NOT_FOUND, "This event invitation is unavailable.");
   }
 
   private static void require(boolean valid) {
     if (!valid) {
       throw unavailable();
     }
-  }
-
-  private static OffsetPage page(int first, int offset, Sort sort) {
-    if (first < 1 || first > 100 || offset < 0 || offset > 10000) {
-      throw new DomainException("INVALID_INPUT", "Use a page size of 1–100 and offset of 0–10000.");
-    }
-    return new OffsetPage(first, offset, sort);
   }
 
   private EventEntity event(UUID id) {
@@ -92,14 +94,12 @@ public class EventInvitations {
   }
 
   private Invitation view(EventInvitationEntity invitation, EventEntity event) {
-    String status =
-        invitation.getAcceptedBy() != null
-            ? "ACCEPTED"
-            : invitation.isRevoked()
-                ? "REVOKED"
-                : invitation.getExpiresAt() != null && !invitation.getExpiresAt().isAfter(Instant.now())
-                    ? "EXPIRED"
-                    : !issuer(invitation, event) ? "ISSUER_REMOVED" : "AVAILABLE";
+    var status =
+        InvitationStatus.resolve(
+            invitation.getAcceptedBy() != null,
+            invitation.isRevoked(),
+            invitation.getExpiresAt(),
+            () -> issuer(invitation, event));
     return new Invitation(
         invitation.getId(),
         event.getId(),
@@ -117,14 +117,14 @@ public class EventInvitations {
   }
 
   private EventInvitationEntity tokenRow(String token) {
-    require(token != null && token.matches("[A-Za-z0-9_-]{43}"));
+    require(TokenFormat.isValid(token));
     return data.eventInvitations()
         .findByTokenHash(SecurityConfig.digest(token))
         .orElseThrow(EventInvitations::unavailable);
   }
 
   private Invitation usable(Actor actor, EventInvitationEntity invitation, EventEntity event) {
-    require(!event.getVisibility().equals("HIDDEN"));
+    require(event.getVisibility() != EventVisibility.HIDDEN);
     var result = view(invitation, event);
     if (invitation.isReusable() && claimed(invitation, actor.id())) {
       require(access.participate(actor, event.getId(), event.getOrganizationId()));
@@ -132,17 +132,12 @@ public class EventInvitations {
     boolean own =
         actor.id().equals(invitation.getAcceptedBy())
             && access.participate(actor, event.getId(), event.getOrganizationId());
-    require(result.status().equals("AVAILABLE") || (result.status().equals("ACCEPTED") && own));
+    require(result.invitationStatus().usableBy(own));
     return result;
   }
 
-  private void audit(Actor actor, EventEntity event, String action, UUID target) {
-    var entry = new AccessAuditEntity(UUID.randomUUID());
-    entry.setOrganizationId(event.getOrganizationId());
-    entry.setActorId(actor.id());
-    entry.setAction(action);
-    entry.setTargetId(target);
-    data.audit().persist(entry);
+  private void audit(Actor actor, EventEntity event, AccessAuditAction action, UUID target) {
+    data.audit().persist(new AccessAuditEntity(event.getOrganizationId(), actor.id(), action, target));
   }
 
   @Transactional
@@ -167,7 +162,7 @@ public class EventInvitations {
   @Transactional
   public InvitationGrant share(Actor actor, UUID eventId, boolean allowGuests, Integer days, UUID replaceId) {
     if (days != null && (days < 1 || days > 365)) {
-      throw new DomainException("INVALID_INPUT", "Choose a lifetime of 1–365 days or no expiry.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Choose a lifetime of 1–365 days or no expiry.");
     }
     return issue(actor, eventId, allowGuests, true, days, replaceId);
   }
@@ -176,23 +171,23 @@ public class EventInvitations {
       Actor actor, UUID eventId, boolean allowGuests, boolean reusable, Integer days, UUID replaceId) {
     var event = lockEvent(eventId);
     manager(actor, event);
-    if (event.getVisibility().equals("HIDDEN")) {
-      throw new DomainException("INVALID_INPUT", "Make the event visible before inviting volunteers.");
+    if (event.getVisibility() == EventVisibility.HIDDEN) {
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Make the event visible before inviting volunteers.");
     }
     if (reusable) {
       var current = data.eventInvitations().findByEventIdAndReusableTrueAndRevokedFalse(eventId);
       if (!Objects.equals(current.map(EventInvitationEntity::getId).orElse(null), replaceId)) {
-        throw new DomainException("CONFLICT", "The group link changed. Review it before replacing it.");
+        throw new DomainException(DomainErrorCode.CONFLICT, "The group link changed. Review it before replacing it.");
       }
       current.ifPresent(old -> {
         old.setRevoked(true);
         data.eventInvitations().flush();
-        audit(actor, event, "EVENT_LINK_REVOKED", old.getId());
+        audit(actor, event, AccessAuditAction.EVENT_LINK_REVOKED, old.getId());
       });
     } else if (data.eventInvitations()
             .countByEventIdAndReusableFalseAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(eventId, Instant.now())
         >= 100) {
-      throw new DomainException("LIMIT_EXCEEDED", "Revoke an invitation before creating another.");
+      throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Revoke an invitation before creating another.");
     }
     String token = Accounts.secret();
     var invitation = new EventInvitationEntity(UUID.randomUUID());
@@ -205,7 +200,11 @@ public class EventInvitations {
       invitation.setExpiresAt(Instant.now().plus(days, ChronoUnit.DAYS));
     }
     data.eventInvitations().persist(invitation);
-    audit(actor, event, reusable ? "EVENT_LINK_CREATED" : "EVENT_INVITATION_CREATED", invitation.getId());
+    audit(
+        actor,
+        event,
+        reusable ? AccessAuditAction.EVENT_LINK_CREATED : AccessAuditAction.EVENT_INVITATION_CREATED,
+        invitation.getId());
     return new InvitationGrant(token, view(invitation, event));
   }
 
@@ -229,13 +228,13 @@ public class EventInvitations {
         data.attendees().persist(new EventAttendeeEntity(key));
       }
       claim(invitation, actor.id());
-      audit(actor, event, "EVENT_INVITATION_ACCEPTED", invitation.getId());
+      audit(actor, event, AccessAuditAction.EVENT_INVITATION_ACCEPTED, invitation.getId());
     }
     return staffing.event(actor, event.getId());
   }
 
   public List<Invitation> list(Actor actor, UUID eventId, int first, int offset) {
-    var page = page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
+    var page = RequestPages.page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
     var event = event(eventId);
     manager(actor, event);
     return data.eventInvitations().findByEventIdAndReusableFalse(eventId, page).stream()
@@ -252,13 +251,17 @@ public class EventInvitations {
         .filter(i -> i.getEventId().equals(eventId) && i.getAcceptedBy() == null && !i.isRevoked())
         .ifPresent(i -> {
           i.setRevoked(true);
-          audit(actor, event, i.isReusable() ? "EVENT_LINK_REVOKED" : "EVENT_INVITATION_REVOKED", id);
+          audit(
+              actor,
+              event,
+              i.isReusable() ? AccessAuditAction.EVENT_LINK_REVOKED : AccessAuditAction.EVENT_INVITATION_REVOKED,
+              id);
         });
     return true;
   }
 
   public List<AssignmentCandidate> attendees(Actor actor, UUID eventId, int first, int offset) {
-    var page = page(first, offset, Sort.by("user.displayName", "id.userId"));
+    var page = RequestPages.page(first, offset, Sort.by("user.displayName", "id.userId"));
     manager(actor, event(eventId));
     return data.attendees().findByIdEventId(eventId, page).stream()
         .map(a ->
@@ -284,7 +287,7 @@ public class EventInvitations {
               .filter(link -> !data.guests().existsById(userId) && !claimed(link, userId))
               .ifPresent(link -> claim(link, userId));
           data.attendees().delete(attendee);
-          audit(actor, event, "EVENT_ATTENDEE_REMOVED", userId);
+          audit(actor, event, AccessAuditAction.EVENT_ATTENDEE_REMOVED, userId);
         });
     return true;
   }
@@ -332,8 +335,8 @@ public class EventInvitations {
   void requireGuestAvailable(LockedInvitation locked) {
     require(
         locked.invitation().isAllowGuests()
-            && !locked.event().getVisibility().equals("HIDDEN")
-            && view(locked.invitation(), locked.event()).status().equals("AVAILABLE"));
+            && locked.event().getVisibility() != EventVisibility.HIDDEN
+            && view(locked.invitation(), locked.event()).invitationStatus() == InvitationStatus.AVAILABLE);
   }
 
   public Invitation guestPreview(String token) {

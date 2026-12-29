@@ -10,6 +10,12 @@ RallyBoro is a self-hostable volunteer signup and event staffing app. Keep the d
 - For UI changes, check mobile and desktop layouts. Run `scripts/test-ui.sh` for browser workflows and layout checks. See [setup and testing](docs/running.md) for prerequisites.
 - Use isolated apps, disposable PostgreSQL databases and synthetic test data. Keep credentials, private links and personal data out of commits and logs.
 
+## Java readability
+
+- Use enums for closed sets of domain values such as error codes, audit actions and lifecycle states. Preserve public codes and persist enum names explicitly with `EnumType.STRING`. Use named constants for fixed values whose meaning or units would otherwise be unclear.
+- Use descriptive names such as `criteriaBuilder` and `longitudeDeltaRadians`. Short loop indexes are fine. Precompile reusable regular expressions as `static final Pattern` fields and create a fresh matcher for each value.
+- Share validation and authorization checks when their semantics match. Keep permission checks on both sides of locking when a concurrent change could affect access.
+
 ## Application boundaries
 
 - Define business operations in [the GraphQL schema](src/main/resources/graphql/schema.graphqls). Use generated operation types in React/TypeScript. Edit the schema and operations, then regenerate through the build. See [API conventions](docs/api.md).

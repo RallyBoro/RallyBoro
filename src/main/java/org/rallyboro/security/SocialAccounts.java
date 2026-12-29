@@ -5,6 +5,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.ExternalIdentityEntity;
 import org.rallyboro.persistence.ExternalIdentityId;
 import org.rallyboro.persistence.ParticipantEntity;
@@ -51,7 +52,7 @@ public class SocialAccounts {
 
   public Session enroll(ExternalIdentityId id, String name) {
     if (name == null || name.isBlank() || name.length() > 80) {
-      throw new DomainException("INVALID_INPUT", "Enter a display name of 1–80 characters.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Enter a display name of 1–80 characters.");
     }
     if (data.identities().existsById(id)) {
       throw conflict();
@@ -75,7 +76,7 @@ public class SocialAccounts {
   }
 
   private static DomainException conflict() {
-    return new DomainException("CONFLICT", "That sign-in method is already connected.");
+    return new DomainException(DomainErrorCode.CONFLICT, "That sign-in method is already connected.");
   }
 
   public UUID owner(Authentication auth) {

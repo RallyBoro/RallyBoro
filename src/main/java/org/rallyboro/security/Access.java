@@ -2,6 +2,7 @@ package org.rallyboro.security;
 
 import java.security.Principal;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventManagerId;
 import org.rallyboro.persistence.MembershipId;
@@ -39,7 +40,7 @@ public class Access {
 
   public Actor actor(Principal principal) {
     if (principal == null || principal instanceof AnonymousAuthenticationToken) {
-      throw new DomainException("UNAUTHENTICATED", "Please sign in.");
+      throw new DomainException(DomainErrorCode.UNAUTHENTICATED, "Please sign in.");
     }
     if (principal instanceof UsernamePasswordAuthenticationToken auth && auth.getPrincipal() instanceof Actor actor) {
       return actor;
@@ -47,7 +48,7 @@ public class Access {
     if (principal instanceof Authentication auth && auth.getPrincipal() instanceof AccountUser user) {
       var stored = data.users().findById(user.id());
       if (stored.isEmpty() || stored.get().getAuthVersion() != user.version() || data.guests().existsById(user.id())) {
-        throw new DomainException("UNAUTHENTICATED", "Please sign in again.");
+        throw new DomainException(DomainErrorCode.UNAUTHENTICATED, "Please sign in again.");
       }
       return new Actor(user.id(), null, false, true, user.version());
     }
@@ -57,7 +58,7 @@ public class Access {
         return new Actor(identity.get().getUserId(), null, false, true);
       }
     }
-    throw new DomainException("UNAUTHENTICATED", "Please sign in.");
+    throw new DomainException(DomainErrorCode.UNAUTHENTICATED, "Please sign in.");
   }
 
   public boolean member(Actor actor, UUID org) {
@@ -82,6 +83,13 @@ public class Access {
     return !actor.personalKey()
         && member(actor, org)
         && data.memberships().existsByIdUserIdAndIdOrganizationIdAndCanManageTrue(actor.id(), org);
+  }
+
+  public void requireOrganizationManagerSession(Actor actor, UUID organizationId) {
+    requireSession(actor);
+    if (!manageOrganization(actor, organizationId)) {
+      denied();
+    }
   }
 
   public boolean manageEvent(Actor actor, UUID event, UUID org) {
@@ -125,6 +133,6 @@ public class Access {
   }
 
   public static void denied() {
-    throw new DomainException("FORBIDDEN", "You do not have access to this action.");
+    throw new DomainException(DomainErrorCode.FORBIDDEN, "You do not have access to this action.");
   }
 }

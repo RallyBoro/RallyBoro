@@ -9,6 +9,7 @@ import org.rallyboro.billing.PaymentProvider.Paid;
 import org.rallyboro.billing.PaymentProvider.Pending;
 import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.billing.PaymentProvider.Update;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.http.HttpHeaders;
@@ -58,14 +59,14 @@ public class Payments {
     var update = adapter.reverse(purchases.snapshot(provider, id));
     requireAttempt(id, update);
     if (!(update instanceof Reversed || update instanceof Pending)) {
-      throw new DomainException("CONFLICT", "Correction was not accepted.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "Correction was not accepted.");
     }
     apply(provider, update);
   }
 
   private static void requireAttempt(UUID id, Update update) {
     if (!id.equals(update.attemptId())) {
-      throw new DomainException("INVALID_INPUT", "Unexpected payment attempt.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Unexpected payment attempt.");
     }
   }
 

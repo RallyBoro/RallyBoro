@@ -2,6 +2,8 @@ package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -9,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.rallyboro.domain.RegistrationStatus;
 
 @Entity
 @Table(name = "registration")
@@ -70,7 +73,8 @@ public class RegistrationEntity {
   private UUID shiftId;
 
   @Column(name = "status", length = 12)
-  private String status;
+  @Enumerated(EnumType.STRING)
+  private RegistrationStatus status;
 
   @Column(name = "created_at")
   private Instant createdAt = Instant.now();
@@ -112,11 +116,11 @@ public class RegistrationEntity {
     this.shiftId = shiftId;
   }
 
-  public String getStatus() {
+  public RegistrationStatus getStatus() {
     return status;
   }
 
-  public void setStatus(String status) {
+  public void setStatus(RegistrationStatus status) {
     this.status = status;
   }
 

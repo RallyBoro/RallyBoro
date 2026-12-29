@@ -43,9 +43,9 @@ public class PaymentWebhooks {
       return ResponseEntity.badRequest().build();
     } catch (DomainException failure) {
       return ResponseEntity.status(
-              switch (failure.code()) {
-                case "FEATURE_DISABLED", "NOT_FOUND" -> 404;
-                case "INVALID_INPUT" -> 400;
+              switch (failure.errorCode()) {
+                case FEATURE_DISABLED, NOT_FOUND -> 404;
+                case INVALID_INPUT -> 400;
                 default -> 503;
               })
           .build();

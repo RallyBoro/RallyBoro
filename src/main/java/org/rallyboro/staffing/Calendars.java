@@ -5,12 +5,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.SecurityConfig;
+import org.rallyboro.security.TokenFormat;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +38,7 @@ public class Calendars {
       Access.denied();
     }
     if (!Objects.equals(expected, owner.getCalendarId())) {
-      throw new DomainException("CONFLICT", "The calendar link changed. Refresh and try again.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "The calendar link changed. Refresh and try again.");
     }
     return owner;
   }
@@ -55,7 +58,7 @@ public class Calendars {
   }
 
   public Optional<String> feed(String token) {
-    if (!token.matches("[A-Za-z0-9_-]{43}")) {
+    if (!TokenFormat.isValid(token)) {
       return Optional.empty();
     }
     return data.users().findByCalendarHash(SecurityConfig.digest(token)).map(owner -> upcoming(owner.getId()));
@@ -70,7 +73,7 @@ public class Calendars {
     return RallyCalendar.render(
         data.registrations()
             .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
-                owner, "CONFIRMED", Instant.now()));
+                owner, RegistrationStatus.CONFIRMED, Instant.now()));
   }
 
   private String single(UUID owner, UUID id) {
@@ -79,9 +82,9 @@ public class Calendars {
             .findById(id)
             .filter(r ->
                 owner.equals(r.getParticipant().getUserId())
-                    && "CONFIRMED".equals(r.getStatus())
+                    && r.getStatus() == RegistrationStatus.CONFIRMED
                     && r.getBookedEnd().isAfter(Instant.now()))
-            .orElseThrow(() -> new DomainException("NOT_FOUND", "This shift is unavailable."));
+            .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "This shift is unavailable."));
     return RallyCalendar.render(List.of(booking));
   }
 }

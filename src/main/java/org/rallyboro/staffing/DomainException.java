@@ -1,14 +1,26 @@
 package org.rallyboro.staffing;
 
-public class DomainException extends RuntimeException {
-  private final String code;
+import org.rallyboro.domain.DomainErrorCode;
 
-  public DomainException(String code, String message) {
+public class DomainException extends RuntimeException {
+  private final DomainErrorCode code;
+
+  public DomainException(DomainErrorCode code, String message) {
     super(message);
     this.code = code;
   }
 
+  public static void require(boolean valid, DomainErrorCode code, String message) {
+    if (!valid) {
+      throw new DomainException(code, message);
+    }
+  }
+
   public String code() {
+    return code.name();
+  }
+
+  public DomainErrorCode errorCode() {
     return code;
   }
 }

@@ -1,0 +1,16 @@
+package org.rallyboro.domain;
+
+public enum DomainErrorCode {
+  INVALID_INPUT,
+  CONFLICT,
+  NOT_FOUND,
+  FORBIDDEN,
+  LIMIT_EXCEEDED,
+  FEATURE_DISABLED,
+  UNAUTHENTICATED,
+  FULL,
+  OVERLAP,
+  CLOSED,
+  COVERAGE_REQUIRED,
+  INTERNAL_ERROR
+}

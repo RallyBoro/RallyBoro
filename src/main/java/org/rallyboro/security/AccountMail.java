@@ -13,8 +13,10 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.CredentialEntity;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +28,8 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnProperty("spring.mail.host")
 public class AccountMail {
+  private static final Pattern EMAIL_ADDRESS = Pattern.compile("[!-~]+@[a-zA-Z0-9.-]+");
+
   private final ApplicationEventPublisher events;
   private final ContactCipher key;
   private final String origin;
@@ -114,7 +118,7 @@ public class AccountMail {
     String email = input == null ? "" : input.strip();
     try {
       if (email.length() <= 254
-          && email.matches("[!-~]+@[a-zA-Z0-9.-]+")
+          && EMAIL_ADDRESS.matcher(email).matches()
           && email.equals(new InternetAddress(email, true).getAddress())) {
         int domain = email.lastIndexOf('@') + 1;
         return email.substring(0, domain) + email.substring(domain).toLowerCase(Locale.ROOT);
@@ -122,7 +126,7 @@ public class AccountMail {
     } catch (AddressException ignored) {
       // Never echo the address in an exception.
     }
-    throw new DomainException("INVALID_INPUT", "Enter a valid email address.");
+    throw new DomainException(DomainErrorCode.INVALID_INPUT, "Enter a valid email address.");
   }
 
   private boolean allowed(MinuteLimit sends, String email) {
@@ -136,7 +140,7 @@ public class AccountMail {
   void sendCode(String purpose, String input) {
     String email = address(input);
     if (!allowed(sends, email)) {
-      throw new DomainException("LIMIT_EXCEEDED", "Please wait a minute before requesting another code.");
+      throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Please wait a minute before requesting another code.");
     }
     byte[] bytes = new byte[8];
     random.nextBytes(bytes);
@@ -157,7 +161,8 @@ public class AccountMail {
     if (code == null
         || code.length() > 32
         || codes.asMap().remove(proof(purpose, email, code.strip().toUpperCase(Locale.ROOT))) == null) {
-      throw new DomainException("INVALID_INPUT", "That verification code is invalid or expired. Request a new code.");
+      throw new DomainException(
+          DomainErrorCode.INVALID_INPUT, "That verification code is invalid or expired. Request a new code.");
     }
   }
 
@@ -204,7 +209,8 @@ public class AccountMail {
   }
 
   static DomainException invalidLink() {
-    return new DomainException("FORBIDDEN", "This reset link is invalid or expired. Request another link.");
+    return new DomainException(
+        DomainErrorCode.FORBIDDEN, "This reset link is invalid or expired. Request another link.");
   }
 
   Reset consume(String token) {

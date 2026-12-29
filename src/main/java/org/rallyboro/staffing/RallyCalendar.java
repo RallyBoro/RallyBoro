@@ -5,10 +5,13 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.rallyboro.persistence.RegistrationEntity;
 
 /** RFC 5545 text, UTC times and UTF-8 line folding. Never include participant or access details. */
 final class RallyCalendar {
+  private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\p{Cntrl}&&[^\\t]]");
+
   private static final DateTimeFormatter UTC =
       DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", Locale.ROOT).withZone(ZoneOffset.UTC);
 
@@ -61,13 +64,14 @@ final class RallyCalendar {
   }
 
   private static String escape(String text) {
-    return text.replace("\\", "\\\\")
-        .replace("\r\n", "\n")
-        .replace('\r', '\n')
-        .replace("\n", "\\n")
-        .replace(",", "\\,")
-        .replace(";", "\\;")
-        .replaceAll("[\\p{Cntrl}&&[^\\t]]", " ");
+    String escaped =
+        text.replace("\\", "\\\\")
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .replace("\n", "\\n")
+            .replace(",", "\\,")
+            .replace(";", "\\;");
+    return CONTROL_CHARACTERS.matcher(escaped).replaceAll(" ");
   }
 
   private static void line(StringBuilder out, String value) {

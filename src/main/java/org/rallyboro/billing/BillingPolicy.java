@@ -5,12 +5,14 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public final class BillingPolicy {
+  private static final String CURRENCY = "USD";
   static final Instant MAX_EXPIRATION = Instant.parse("9999-12-31T23:59:59Z");
 
   public enum Product {
@@ -93,7 +95,7 @@ public final class BillingPolicy {
           || catalog.stream().anyMatch(o -> o.product() == product && o.quantity() == quantity)) {
         throw invalidOffer(product);
       }
-      catalog.add(new Offer(product, quantity, cents, "USD"));
+      catalog.add(new Offer(product, quantity, cents, CURRENCY));
     }
   }
 
@@ -107,7 +109,7 @@ public final class BillingPolicy {
 
   public void requireEnabled() {
     if (!enabled) {
-      throw new DomainException("FEATURE_DISABLED", "Billing is disabled.");
+      throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "Billing is disabled.");
     }
   }
 
@@ -120,7 +122,7 @@ public final class BillingPolicy {
     requireEnabled();
     var state = states.get(provider);
     if (state == Status.DISABLED || (newAttempt && state != Status.ACTIVE)) {
-      throw new DomainException("FEATURE_DISABLED", "Payment method unavailable.");
+      throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "Payment method unavailable.");
     }
     return installed.get(provider);
   }

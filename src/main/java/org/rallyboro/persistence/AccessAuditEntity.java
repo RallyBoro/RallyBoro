@@ -2,6 +2,8 @@ package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -9,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.rallyboro.domain.AccessAuditAction;
 
 @Entity
 @Table(name = "access_audit")
@@ -24,7 +27,8 @@ public class AccessAuditEntity {
   private UUID actorId;
 
   @Column(name = "action", length = 50)
-  private String action;
+  @Enumerated(EnumType.STRING)
+  private AccessAuditAction action;
 
   @Column(name = "target_id")
   private UUID targetId;
@@ -38,8 +42,12 @@ public class AccessAuditEntity {
 
   protected AccessAuditEntity() {}
 
-  public AccessAuditEntity(UUID id) {
-    this.id = id;
+  public AccessAuditEntity(UUID organizationId, UUID actorId, AccessAuditAction action, UUID targetId) {
+    this.id = UUID.randomUUID();
+    this.organizationId = organizationId;
+    this.actorId = actorId;
+    this.action = action;
+    this.targetId = targetId;
   }
 
   public UUID getId() {
@@ -50,40 +58,20 @@ public class AccessAuditEntity {
     return organizationId;
   }
 
-  public void setOrganizationId(UUID organizationId) {
-    this.organizationId = organizationId;
-  }
-
   public UUID getActorId() {
     return actorId;
   }
 
-  public void setActorId(UUID actorId) {
-    this.actorId = actorId;
-  }
-
-  public String getAction() {
+  public AccessAuditAction getAction() {
     return action;
-  }
-
-  public void setAction(String action) {
-    this.action = action;
   }
 
   public UUID getTargetId() {
     return targetId;
   }
 
-  public void setTargetId(UUID targetId) {
-    this.targetId = targetId;
-  }
-
   public Instant getCreatedAt() {
     return createdAt;
-  }
-
-  public void setCreatedAt(Instant createdAt) {
-    this.createdAt = createdAt;
   }
 
   public UserEntity getActor() {

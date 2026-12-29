@@ -11,6 +11,7 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.rallyboro.domain.DomainErrorCode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessException;
@@ -46,25 +47,26 @@ public class GraphqlConfig {
   static class Errors extends DataFetcherExceptionResolverAdapter {
     @Override
     protected GraphQLError resolveToSingleError(Throwable exception, DataFetchingEnvironment environment) {
-      String code = "INTERNAL_ERROR", message = "The request could not be completed.";
+      DomainErrorCode code = DomainErrorCode.INTERNAL_ERROR;
+      String message = "The request could not be completed.";
       ErrorType type = ErrorType.INTERNAL_ERROR;
       if (exception instanceof DomainException error) {
-        code = error.code();
+        code = error.errorCode();
         message = error.getMessage();
-        type = code.equals("FORBIDDEN") ? ErrorType.FORBIDDEN : ErrorType.BAD_REQUEST;
+        type = code == DomainErrorCode.FORBIDDEN ? ErrorType.FORBIDDEN : ErrorType.BAD_REQUEST;
       } else if (exception instanceof IllegalArgumentException || exception instanceof DateTimeException) {
-        code = "INVALID_INPUT";
+        code = DomainErrorCode.INVALID_INPUT;
         message = "Please check the supplied values.";
         type = ErrorType.BAD_REQUEST;
       } else if (exception instanceof DataAccessException) {
-        code = "CONFLICT";
+        code = DomainErrorCode.CONFLICT;
         message = "The data changed or is unavailable. Reload and try again.";
         type = ErrorType.BAD_REQUEST;
       }
       return GraphqlErrorBuilder.newError(environment)
           .errorType(type)
           .message(message)
-          .extensions(Map.of("code", code))
+          .extensions(Map.of("code", code.name()))
           .build();
     }
   }

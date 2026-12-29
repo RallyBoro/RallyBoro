@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.CommitmentEntity;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
@@ -55,18 +56,18 @@ public class Supplies {
   }
 
   private static DomainException unavailable() {
-    return new DomainException("NOT_FOUND", "Supply request unavailable.");
+    return new DomainException(DomainErrorCode.NOT_FOUND, "Supply request unavailable.");
   }
 
   private static void check(boolean valid, String message) {
     if (!valid) {
-      throw new DomainException("INVALID_INPUT", message);
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, message);
     }
   }
 
   private static void current(boolean valid) {
     if (!valid) {
-      throw new DomainException("CONFLICT", "Supplies changed. Refresh and try again.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "Supplies changed. Refresh and try again.");
     }
   }
 

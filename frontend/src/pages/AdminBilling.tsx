@@ -45,18 +45,7 @@ export function AdminBilling({
       setError("Enter a reason for the grant.");
       return;
     }
-    if (
-      !confirm(
-        "Grant " +
-          quantity +
-          " " +
-          unit +
-          " to " +
-          organization.name +
-          " without payment?",
-      )
-    )
-      return;
+    if (!confirm("Grant " + quantity + " " + unit + " to " + organization.name + " without payment?")) return;
     const input = {
       organizationId: organization.id,
       product,
@@ -98,8 +87,7 @@ export function AdminBilling({
             <strong>Event credits · {balance.credits}</strong>
             <br />
             {balance.passExpiresAt
-              ? "Pass expiration · " +
-                new Date(balance.passExpiresAt).toLocaleString()
+              ? "Pass expiration · " + new Date(balance.passExpiresAt).toLocaleString()
               : "No pass"}
           </p>
           <details className="admin-grant">
@@ -107,30 +95,19 @@ export function AdminBilling({
             <form onSubmit={grant}>
               <fieldset disabled={busy || load.refreshing}>
                 <p>
-                  Complimentary grants are recorded in administrator history.
-                  Pass days extend active coverage or start now.
+                  Complimentary grants are recorded in administrator history. Pass days extend active coverage or start
+                  now.
                 </p>
                 <label>
                   Grant type
-                  <select
-                    value={product}
-                    onChange={(e) =>
-                      setProduct(e.target.value as G.BillingProduct)
-                    }
-                  >
+                  <select value={product} onChange={(e) => setProduct(e.target.value as G.BillingProduct)}>
                     <option value="EVENT_CREDITS">Event credits</option>
                     <option value="PASS">Pass days</option>
                   </select>
                 </label>
                 <label>
                   Number of {unit}
-                  <input
-                    type="number"
-                    min={1}
-                    max={2147483647}
-                    name="quantity"
-                    required
-                  />
+                  <input type="number" min={1} max={2147483647} name="quantity" required />
                 </label>
                 <label>
                   Reason for grant
@@ -154,13 +131,11 @@ export function AdminBilling({
             <div className="shift-row" key={p.id}>
               <div>
                 <strong>
-                  {p.quantity}{" "}
-                  {p.product === "PASS" ? "pass days" : "event credits"}
+                  {p.quantity} {p.product === "PASS" ? "pass days" : "event credits"}
                 </strong>
                 <br />
                 <small>
-                  {new Date(p.completedAt ?? p.createdAt).toLocaleString()} ·{" "}
-                  {p.status}
+                  {new Date(p.completedAt ?? p.createdAt).toLocaleString()} · {p.status}
                 </small>
               </div>
               <span>

@@ -29,10 +29,7 @@ export default function SystemAdministration({
     setError("");
     setReview(undefined);
     try {
-      const { systemOrganizations: rows } = await client.request(
-        G.SystemOrganizationsDocument,
-        { query, offset },
-      );
+      const { systemOrganizations: rows } = await client.request(G.SystemOrganizationsDocument, { query, offset });
       setResults({ query, offset, rows });
     } catch (e) {
       setResults(undefined);
@@ -68,32 +65,20 @@ export default function SystemAdministration({
             <h2>{review.organization.name}</h2>
             <p>Organization ID · {review.organization.id}</p>
             <div className="action-row">
-              <button onClick={() => setReview(undefined)}>
-                Back to results
-              </button>
-              <CopyButton
-                value={review.organization.id}
-                label="Copy organization ID"
-              />
+              <button onClick={() => setReview(undefined)}>Back to results</button>
+              <CopyButton value={review.organization.id} label="Copy organization ID" />
             </div>
           </section>
           {billingEnabled && (
             <AdminBilling
               key={review.organization.id}
               organization={review.organization}
-              onGranted={(activity) =>
-                setReview((current) =>
-                  current === review ? { ...review, activity } : current,
-                )
-              }
+              onGranted={(activity) => setReview((current) => (current === review ? { ...review, activity } : current))}
             />
           )}
           <section className="panel">
             <h2>Recent administrator activity</h2>
-            <p className="muted">
-              Up to 25 recent actions for this organization. Times are local to
-              this device.
-            </p>
+            <p className="muted">Up to 25 recent actions for this organization. Times are local to this device.</p>
             {review.activity.map((item) => (
               <div className="shift-row" key={item.id}>
                 <div>
@@ -109,13 +94,10 @@ export default function SystemAdministration({
                   {item.reason && <p>{item.reason}</p>}
                   <br />
                   <small>
-                    {item.actorId === viewerId ? "You" : "Administrator"} ·{" "}
-                    {item.actorId}
+                    {item.actorId === viewerId ? "You" : "Administrator"} · {item.actorId}
                   </small>
                 </div>
-                <time dateTime={item.createdAt}>
-                  {new Date(item.createdAt).toLocaleString()}
-                </time>
+                <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
               </div>
             ))}
           </section>
@@ -154,8 +136,7 @@ export default function SystemAdministration({
               ) : (
                 <>
                   <p className="muted">
-                    Reviewing an organization records your account ID and the
-                    time in its administrator history.
+                    Reviewing an organization records your account ID and the time in its administrator history.
                   </p>
                   {results.rows.slice(0, pageSize).map((org) => (
                     <div key={org.id} className="shift-row">
@@ -177,23 +158,13 @@ export default function SystemAdministration({
               )}
               <div className="action-row">
                 {results.offset > 0 && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      search(results.query, results.offset - pageSize)
-                    }
-                  >
+                  <button disabled={busy} onClick={() => search(results.query, results.offset - pageSize)}>
                     Previous
                   </button>
                 )}
                 {results.rows.length > pageSize &&
                   (results.offset < 10000 ? (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        search(results.query, results.offset + pageSize)
-                      }
-                    >
+                    <button disabled={busy} onClick={() => search(results.query, results.offset + pageSize)}>
                       Next
                     </button>
                   ) : (

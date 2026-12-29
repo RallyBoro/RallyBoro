@@ -1,9 +1,7 @@
 import { defineConfig } from "@playwright/test";
 const baseURL = process.env.RALLYBORO_TEST_BASE_URL ?? "http://127.0.0.1:18080";
 if (baseURL !== "http://127.0.0.1:18080") {
-  throw new Error(
-    "Browser tests require the disposable local host. Run scripts/test-ui.sh.",
-  );
+  throw new Error("Browser tests require the disposable local host. Run scripts/test-ui.sh.");
 }
 export default defineConfig({
   testDir: "./e2e",

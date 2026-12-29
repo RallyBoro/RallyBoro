@@ -42,13 +42,7 @@ export function EmailRequest({
       {error && <Alert>{error}</Alert>}
       <label>
         Email address
-        <input
-          name="email"
-          type="email"
-          autoComplete="email"
-          maxLength={254}
-          required
-        />
+        <input name="email" type="email" autoComplete="email" maxLength={254} required />
       </label>
       <button disabled={busy} className="primary">
         {busy ? "Requesting…" : "Send verification code"}
@@ -61,8 +55,8 @@ export function EmailCode({ email }: { email: string }) {
   return (
     <>
       <p className="small">
-        Check <strong>{email}</strong> for a code. It expires in 15 minutes. If
-        it doesn’t arrive, check your spam folder or request another code.
+        Check <strong>{email}</strong> for a code. It expires in 15 minutes. If it doesn’t arrive, check your spam
+        folder or request another code.
       </p>
       <label>
         Verification code
@@ -110,12 +104,7 @@ export function RecoveryEmail({ required }: { required: boolean }) {
   return (
     <section className="panel">
       <h2>Recovery email</h2>
-      {required && (
-        <p>
-          This site requires a verified email to reset your password. Recovery
-          keys are disabled.
-        </p>
-      )}
+      {required && <p>This site requires a verified email to reset your password. Recovery keys are disabled.</p>}
       {current.loading ? (
         <Loader />
       ) : current.error ? (
@@ -124,8 +113,7 @@ export function RecoveryEmail({ required }: { required: boolean }) {
         <>
           <p role="status">
             {saved && "Email verified. "}
-            {current.data?.recoveryEmail ||
-              "Add a verified email to reset a forgotten password."}
+            {current.data?.recoveryEmail || "Add a verified email to reset a forgotten password."}
           </p>
           <button
             onClick={() => {
@@ -143,12 +131,7 @@ export function RecoveryEmail({ required }: { required: boolean }) {
               <EmailCode email={email} />
               <label>
                 Current password to verify email
-                <input
-                  type="password"
-                  name="current"
-                  autoComplete="current-password"
-                  required
-                />
+                <input type="password" name="current" autoComplete="current-password" required />
               </label>
               {error && <Alert>{error}</Alert>}
               <div className="action-row">

@@ -2,15 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { UserPlus } from "lucide-react";
 import { client, message } from "../api";
-import {
-  Alert,
-  availability,
-  count,
-  useLoad,
-  shiftRange,
-  shiftOpen,
-  useBookingRequests,
-} from "../ui";
+import { Alert, availability, count, useLoad, shiftRange, shiftOpen, useBookingRequests } from "../ui";
 import { SharedContact } from "./Contacts";
 import { shiftStatus, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
@@ -32,19 +24,11 @@ function Pager({
   if (offset === 0 && size <= pageSize) return null;
   return (
     <div className="pagination">
-      <button
-        type="button"
-        disabled={offset === 0}
-        onClick={() => change(offset - pageSize)}
-      >
+      <button type="button" disabled={offset === 0} onClick={() => change(offset - pageSize)}>
         Previous {label}
       </button>
       <span>Page {offset / pageSize + 1}</span>
-      <button
-        type="button"
-        disabled={size <= pageSize || offset >= 10000}
-        onClick={() => change(offset + pageSize)}
-      >
+      <button type="button" disabled={size <= pageSize || offset >= 10000} onClick={() => change(offset + pageSize)}>
         Next {label}
       </button>
     </div>
@@ -158,13 +142,9 @@ export function Coverage({
         }),
       );
       if (result.assignVolunteer.status === "CANCELLED")
-        setError(
-          "The earlier assignment was cancelled. Assign again to make a new booking.",
-        );
+        setError("The earlier assignment was cancelled. Assign again to make a new booking.");
       else {
-        setNotice(
-          `${person.displayName} assigned to ${selected.job} · ${selected.range}.`,
-        );
+        setNotice(`${person.displayName} assigned to ${selected.job} · ${selected.range}.`);
         setPersonId("");
         setShiftId("");
       }
@@ -177,12 +157,7 @@ export function Coverage({
   }
 
   async function remove(row: Assignment, shift: string) {
-    if (
-      !confirm(
-        `Remove ${row.participantName} (${row.reference}) from ${shift}?`,
-      )
-    )
-      return;
+    if (!confirm(`Remove ${row.participantName} (${row.reference}) from ${shift}?`)) return;
     setBusy(true);
     clearFeedback();
     try {
@@ -205,9 +180,7 @@ export function Coverage({
           <strong>
             {filled}/{capacity} filled
           </strong>
-          {active.length > 0 && (
-            <span>{count(openings, "place")} unfilled on remaining shifts</span>
-          )}
+          {active.length > 0 && <span>{count(openings, "place")} unfilled on remaining shifts</span>}
         </div>
       </div>
       {!shifts.length ? (
@@ -217,16 +190,10 @@ export function Coverage({
       ) : (
         <>
           {active.length > 0 && !event.signupOpen && (
-            <p className="info">
-              Open signups to volunteer or assign people to shifts.
-            </p>
+            <p className="info">Open signups to volunteer or assign people to shifts.</p>
           )}
           {open && (
-            <form
-              className="assign-form"
-              onSubmit={assign}
-              onChange={clearFeedback}
-            >
+            <form className="assign-form" onSubmit={assign} onChange={clearFeedback}>
               <label>
                 Shift
                 <select
@@ -254,11 +221,7 @@ export function Coverage({
                   required
                   disabled={updating || people.loading || !!people.error}
                 >
-                  <option value="">
-                    {people.loading
-                      ? "Loading volunteers…"
-                      : "Choose a volunteer"}
-                  </option>
+                  <option value="">{people.loading ? "Loading volunteers…" : "Choose a volunteer"}</option>
                   {candidates.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.displayName}
@@ -267,10 +230,7 @@ export function Coverage({
                   ))}
                 </select>
               </label>
-              <button
-                className="primary"
-                disabled={updating || !person || !selected}
-              >
+              <button className="primary" disabled={updating || !person || !selected}>
                 Assign volunteer
               </button>
               {selected && (
@@ -282,9 +242,7 @@ export function Coverage({
                       · {person.displayName} ({person.reference})
                     </>
                   )}
-                  {selected.eligibility && (
-                    <div>Please note · {selected.eligibility}</div>
-                  )}
+                  {selected.eligibility && <div>Please note · {selected.eligibility}</div>}
                 </div>
               )}
               <Pager
@@ -305,150 +263,108 @@ export function Coverage({
               {notice}
             </p>
           )}
-          {people.error && (
-            <Alert>
-              Could not load volunteers. Refresh availability to try again.{" "}
-              {people.error}
-            </Alert>
-          )}
-          {roster.error && (
-            <Alert>
-              Could not load assignments. Refresh availability to try again.{" "}
-              {roster.error}
-            </Alert>
-          )}
+          {people.error && <Alert>Could not load volunteers. Refresh availability to try again. {people.error}</Alert>}
+          {roster.error && <Alert>Could not load assignments. Refresh availability to try again. {roster.error}</Alert>}
           {roster.loading ? (
             <p role="status">Loading assignments…</p>
           ) : (
             roster.data && (
               <>
-                {!filled && !assignments.length && (
-                  <p className="muted">No confirmed assignments yet.</p>
-                )}
+                {!filled && !assignments.length && <p className="muted">No confirmed assignments yet.</p>}
                 {(offset > 0 || assignments.length > pageSize) && (
-                  <p className="muted">
-                    Showing names on this page only. Counts include all
-                    assignments.
-                  </p>
+                  <p className="muted">Showing names on this page only. Counts include all assignments.</p>
                 )}
-                <Pager
-                  label="assignments"
-                  offset={offset}
-                  size={assignments.length}
-                  change={setOffset}
-                />
+                <Pager label="assignments" offset={offset} size={assignments.length} change={setOffset} />
                 <div className="coverage-slots">
-                  {ordered.map(
-                    ({
-                      job,
-                      shift,
-                      range,
-                      ended,
-                      status,
-                      own,
-                      eligibility,
-                      description,
-                    }) => (
-                      <section key={shift.id} className="coverage-slot">
-                        <header>
+                  {ordered.map(({ job, shift, range, ended, status, own, eligibility, description }) => (
+                    <section key={shift.id} className="coverage-slot">
+                      <header>
+                        <div>
+                          <h3>{job}</h3>
+                          <span className="muted">{range}</span>
+                          {description && <p>{description}</p>}
+                          {eligibility && <p>Please note · {eligibility}</p>}
+                        </div>
+                        <span>
+                          {ended && "Ended · "}
+                          {shift.filled}/{shift.capacity} filled
+                        </span>
+                        {own && shiftOpen(shift, now) ? (
+                          <button disabled={updating} onClick={() => onCancel(own, job, range)}>
+                            Cancel my shift
+                          </button>
+                        ) : (
+                          !ended &&
+                          open &&
+                          !!shift.remaining && (
+                            <button
+                              className="primary"
+                              disabled={updating || !!status}
+                              aria-label={status || "Sign me up for " + job + ", " + range}
+                              onClick={() => onSignup(shift.id)}
+                            >
+                              {status || "Sign me up"}
+                            </button>
+                          )
+                        )}
+                        {!ended && !!shift.remaining && open && (
+                          <button
+                            type="button"
+                            aria-label={`Assign to ${job}, ${range}`}
+                            disabled={updating || people.loading || !!people.error}
+                            onClick={() => {
+                              setShiftId(shift.id);
+                              clearFeedback();
+                              personSelect.current?.focus();
+                            }}
+                          >
+                            <UserPlus size={16} aria-hidden /> Assign
+                          </button>
+                        )}
+                      </header>
+                      {feedback?.shiftId === shift.id &&
+                        (feedback.error ? (
+                          <Alert>{feedback.error}</Alert>
+                        ) : (
+                          <p className="success" role="status">
+                            You’re confirmed for {job} · {range}.
+                          </p>
+                        ))}
+                      {grouped.get(shift.id)?.map((row) => (
+                        <div className="shift-row" key={row.id}>
                           <div>
-                            <h3>{job}</h3>
-                            <span className="muted">{range}</span>
-                            {description && <p>{description}</p>}
-                            {eligibility && <p>Please note · {eligibility}</p>}
-                          </div>
-                          <span>
-                            {ended && "Ended · "}
-                            {shift.filled}/{shift.capacity} filled
-                          </span>
-                          {own && shiftOpen(shift, now) ? (
-                            <button
-                              disabled={updating}
-                              onClick={() => onCancel(own, job, range)}
-                            >
-                              Cancel my shift
-                            </button>
-                          ) : (
-                            !ended &&
-                            open &&
-                            !!shift.remaining && (
-                              <button
-                                className="primary"
-                                disabled={updating || !!status}
-                                aria-label={
-                                  status ||
-                                  "Sign me up for " + job + ", " + range
-                                }
-                                onClick={() => onSignup(shift.id)}
-                              >
-                                {status || "Sign me up"}
-                              </button>
-                            )
-                          )}
-                          {!ended && !!shift.remaining && open && (
-                            <button
-                              type="button"
-                              aria-label={`Assign to ${job}, ${range}`}
-                              disabled={
-                                updating || people.loading || !!people.error
-                              }
-                              onClick={() => {
-                                setShiftId(shift.id);
-                                clearFeedback();
-                                personSelect.current?.focus();
-                              }}
-                            >
-                              <UserPlus size={16} aria-hidden /> Assign
-                            </button>
-                          )}
-                        </header>
-                        {feedback?.shiftId === shift.id &&
-                          (feedback.error ? (
-                            <Alert>{feedback.error}</Alert>
-                          ) : (
-                            <p className="success" role="status">
-                              You’re confirmed for {job} · {range}.
-                            </p>
-                          ))}
-                        {grouped.get(shift.id)?.map((row) => (
-                          <div className="shift-row" key={row.id}>
-                            <div>
-                              {row.guest ? (
-                                <strong>{row.participantName} · Guest</strong>
-                              ) : (
-                                <SharedContact
-                                  name={row.participantName}
-                                  target={{ registrationId: row.id }}
-                                />
-                              )}{" "}
-                              <small className="muted">· {row.reference}</small>
-                              {!!row.answers?.length && (
-                                <details>
-                                  <summary>Signup answers</summary>
-                                  {row.answers.map((answer) => (
-                                    <p key={answer.questionId}>
-                                      <strong>{answer.prompt}</strong>
-                                      <br />
-                                      {answer.values.join(", ")}
-                                    </p>
-                                  ))}
-                                </details>
-                              )}
-                            </div>
-                            {row.id !== own && (
-                              <button
-                                disabled={updating}
-                                onClick={() => remove(row, job + " · " + range)}
-                                aria-label={`Remove assignment for ${row.participantName} · ${job}, ${range}`}
-                              >
-                                Remove
-                              </button>
+                            {row.guest ? (
+                              <strong>{row.participantName} · Guest</strong>
+                            ) : (
+                              <SharedContact name={row.participantName} target={{ registrationId: row.id }} />
+                            )}{" "}
+                            <small className="muted">· {row.reference}</small>
+                            {!!row.answers?.length && (
+                              <details>
+                                <summary>Signup answers</summary>
+                                {row.answers.map((answer) => (
+                                  <p key={answer.questionId}>
+                                    <strong>{answer.prompt}</strong>
+                                    <br />
+                                    {answer.values.join(", ")}
+                                  </p>
+                                ))}
+                              </details>
                             )}
                           </div>
-                        ))}
-                      </section>
-                    ),
-                  )}
+                          {row.id !== own && (
+                            <button
+                              disabled={updating}
+                              onClick={() => remove(row, job + " · " + range)}
+                              aria-label={`Remove assignment for ${row.participantName} · ${job}, ${range}`}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                  ))}
                 </div>
               </>
             )

@@ -33,10 +33,7 @@ function RequestForm({
       durable: locked ? item!.durable : f.get("kind") === "durable",
       quantity: Number(f.get("quantity")),
     };
-    save(
-      () => client.request(G.SaveSupplyDocument, { input }),
-      "Supply request saved.",
-    );
+    save(() => client.request(G.SaveSupplyDocument, { input }), "Supply request saved.");
   }
   return (
     <form onSubmit={submit} className="supply-form">
@@ -65,11 +62,7 @@ function RequestForm({
         </label>
         <label>
           Item type
-          <select
-            name="kind"
-            disabled={locked}
-            defaultValue={item?.durable ? "durable" : "consumable"}
-          >
+          <select name="kind" disabled={locked} defaultValue={item?.durable ? "durable" : "consumable"}>
             <option value="consumable">Consumable · one date</option>
             <option value="durable">Durable · reusable</option>
           </select>
@@ -77,18 +70,9 @@ function RequestForm({
       </div>
       <label>
         Requirements (optional)
-        <textarea
-          name="description"
-          maxLength={1000}
-          readOnly={locked}
-          defaultValue={item?.description}
-        />
+        <textarea name="description" maxLength={1000} readOnly={locked} defaultValue={item?.description} />
       </label>
-      {locked && (
-        <p className="small muted">
-          Only quantity can change while people have committed.
-        </p>
-      )}
+      {locked && <p className="small muted">Only quantity can change while people have committed.</p>}
       <div className="action-row">
         <button className="primary">Save request</button>
         <button type="button" onClick={cancel}>
@@ -128,24 +112,13 @@ function CommitmentForm({
   cancel: () => void;
   returnKey?: string;
 }) {
-  const [mode, setMode] = useState(
-    item.dates.some((d) => d.id === item.id) ? "one" : "some",
-  );
+  const [mode, setMode] = useState(item.dates.some((d) => d.id === item.id) ? "one" : "some");
   const [selected, setSelected] = useState([item.id]);
   const [amount, setAmount] = useState(String(item.mine || 1));
-  const [withdraw, setWithdraw] = useState(
-    item.mine > 0 && !item.dates.some((d) => d.id === item.id && d.open),
-  );
+  const [withdraw, setWithdraw] = useState(item.mine > 0 && !item.dates.some((d) => d.id === item.id && d.open));
   const eligible = item.dates.filter((d) => (withdraw ? d.mine > 0 : d.open));
-  const dates = eligible.filter((d) =>
-    mode === "one"
-      ? d.id === item.id
-      : mode === "all" || selected.includes(d.id),
-  );
-  const max = dates.reduce(
-    (limit, d) => Math.min(limit, d.mine + d.remaining),
-    2147483647,
-  );
+  const dates = eligible.filter((d) => (mode === "one" ? d.id === item.id : mode === "all" || selected.includes(d.id)));
+  const max = dates.reduce((limit, d) => Math.min(limit, d.mine + d.remaining), 2147483647);
   const quantity = withdraw ? 0 : Number(amount);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -183,39 +156,25 @@ function CommitmentForm({
           </select>
         </label>
       )}
-      {item.durable &&
-        (item.dates.length > 1 ||
-          !item.dates.some((d) => d.id === item.id)) && (
-          <label>
-            Apply to
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="one">This event only</option>
-              <option value="all">
-                All remaining {withdraw ? "committed" : "open"} dates
-              </option>
-              <option value="some">Select specific dates</option>
-            </select>
-          </label>
-        )}
+      {item.durable && (item.dates.length > 1 || !item.dates.some((d) => d.id === item.id)) && (
+        <label>
+          Apply to
+          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="one">This event only</option>
+            <option value="all">All remaining {withdraw ? "committed" : "open"} dates</option>
+            <option value="some">Select specific dates</option>
+          </select>
+        </label>
+      )}
       {(mode === "some" ? eligible : dates).map((d) => {
-        const label =
-          dateLabel(d.eventDate) +
-          " · " +
-          d.remaining +
-          " needed · " +
-          d.mine +
-          " from you";
+        const label = dateLabel(d.eventDate) + " · " + d.remaining + " needed · " + d.mine + " from you";
         return mode === "some" ? (
           <label className="check" key={d.id}>
             <input
               type="checkbox"
               checked={selected.includes(d.id)}
               onChange={(e) =>
-                setSelected(
-                  e.target.checked
-                    ? [...selected, d.id]
-                    : selected.filter((id) => id !== d.id),
-                )
+                setSelected(e.target.checked ? [...selected, d.id] : selected.filter((id) => id !== d.id))
               }
             />
             {label}
@@ -245,10 +204,7 @@ function CommitmentForm({
           <p>A selected date is full. Choose other dates.</p>
         ))}
       <div className="action-row">
-        <button
-          className="primary"
-          disabled={!dates.length || (!withdraw && !max)}
-        >
+        <button className="primary" disabled={!dates.length || (!withdraw && !max)}>
           {withdraw ? "Confirm withdrawal" : "Confirm quantity"}
         </button>
         <button type="button" onClick={cancel}>
@@ -329,32 +285,21 @@ export function Supplies({
       )}
       {error && <Alert>{error}</Alert>}
       <fieldset disabled={busy || load.refreshing}>
-        {edit === "new" && (
-          <RequestForm eventId={eventId} save={save} cancel={cancel} />
-        )}
+        {edit === "new" && <RequestForm eventId={eventId} save={save} cancel={cancel} />}
         {items.map((item) => (
           <div className="supply-item" key={item.id}>
             <div className="schedule-toolbar">
               <h3>{item.name}</h3>
-              <span className="small muted">
-                {item.durable ? "Durable" : "Consumable"}
-              </span>
+              <span className="small muted">{item.durable ? "Durable" : "Consumable"}</span>
             </div>
             {item.description && <p>{item.description}</p>}
             <div className="supply-progress">
-              <progress
-                value={item.quantity - item.remaining}
-                max={item.quantity}
-                aria-label={item.name}
-              />
+              <progress value={item.quantity - item.remaining} max={item.quantity} aria-label={item.name} />
               <span>
-                {item.quantity - item.remaining} of {item.quantity} committed ·{" "}
-                {item.remaining} needed
+                {item.quantity - item.remaining} of {item.quantity} committed · {item.remaining} needed
               </span>
             </div>
-            {item.mine > 0 && (
-              <p className="success">You’re bringing {item.mine}.</p>
-            )}
+            {item.mine > 0 && <p className="success">You’re bringing {item.mine}.</p>}
             {manager && item.contributors.length > 0 && (
               <details>
                 <summary>Contributors ({item.contributors.length})</summary>
@@ -374,28 +319,12 @@ export function Supplies({
                     {item.mine ? "Manage commitment" : "Provide supplies"}
                   </button>
                 )}
-                {manager && (
-                  <button onClick={() => show("edit" + item.id)}>
-                    Edit request
-                  </button>
-                )}
+                {manager && <button onClick={() => show("edit" + item.id)}>Edit request</button>}
               </div>
             )}
-            {edit === "edit" + item.id && (
-              <RequestForm
-                eventId={eventId}
-                item={item}
-                save={save}
-                cancel={cancel}
-              />
-            )}
+            {edit === "edit" + item.id && <RequestForm eventId={eventId} item={item} save={save} cancel={cancel} />}
             {edit === "commit" + item.id && (
-              <CommitmentForm
-                item={item}
-                save={save}
-                cancel={cancel}
-                returnKey={returnKey}
-              />
+              <CommitmentForm item={item} save={save} cancel={cancel} returnKey={returnKey} />
             )}
           </div>
         ))}
@@ -404,13 +333,7 @@ export function Supplies({
   );
 }
 
-export function MySupplies({
-  returnKey,
-  excludeEvent,
-}: {
-  returnKey?: string;
-  excludeEvent?: string;
-}) {
+export function MySupplies({ returnKey, excludeEvent }: { returnKey?: string; excludeEvent?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useLoad(
@@ -419,23 +342,10 @@ export function MySupplies({
     true,
     !busy,
   );
-  const rows = load.data?.mySupplies.filter(
-    (item) => item.eventId !== excludeEvent,
-  );
+  const rows = load.data?.mySupplies.filter((item) => item.eventId !== excludeEvent);
   if (!rows?.length) return null;
   async function withdraw(item: G.MySuppliesQuery["mySupplies"][number]) {
-    if (
-      !confirm(
-        "Withdraw " +
-          item.quantity +
-          " × " +
-          item.name +
-          " for " +
-          dateLabel(item.eventDate) +
-          "?",
-      )
-    )
-      return;
+    if (!confirm("Withdraw " + item.quantity + " × " + item.name + " for " + dateLabel(item.eventDate) + "?")) return;
     setBusy(true);
     setError("");
     try {
@@ -474,11 +384,7 @@ export function MySupplies({
           </div>
           {item.eventId &&
             item.title &&
-            (returnKey ? (
-              <span>{item.title}</span>
-            ) : (
-              <Link to={"/events/" + item.eventId}>{item.title}</Link>
-            ))}
+            (returnKey ? <span>{item.title}</span> : <Link to={"/events/" + item.eventId}>{item.title}</Link>)}
         </div>
       ))}
     </section>

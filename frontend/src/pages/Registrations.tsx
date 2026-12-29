@@ -3,17 +3,7 @@ import { CalendarTools, ShiftCalendar } from "./Calendar";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { client, message } from "../api";
-import {
-  Alert,
-  Empty,
-  useLoad,
-  Loader,
-  LoadError,
-  BookingTime,
-  shiftRange,
-  useNow,
-  shiftOpen,
-} from "../ui";
+import { Alert, Empty, useLoad, Loader, LoadError, BookingTime, shiftRange, useNow, shiftOpen } from "../ui";
 import * as G from "../generated";
 import { useListing } from "./EventList";
 
@@ -21,10 +11,7 @@ export function Registrations() {
   const { offset, change } = useListing(25);
   const location = useLocation();
   const now = useNow();
-  const load = useLoad(
-    () => client.request(G.RegistrationsDocument, { offset, past: false }),
-    [offset],
-  );
+  const load = useLoad(() => client.request(G.RegistrationsDocument, { offset, past: false }), [offset]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
@@ -47,8 +34,7 @@ export function Registrations() {
     try {
       await client.request(G.CancelDocument, { id: r.id });
       setNotice("Cancelled · " + r.booked.jobName + " at " + r.event.title);
-      if (offset && load.data?.myRegistrations.length === 1)
-        change(false, offset - 25);
+      if (offset && load.data?.myRegistrations.length === 1) change(false, offset - 25);
       else load.refresh();
     } catch (e) {
       setError(message(e));
@@ -82,23 +68,15 @@ export function Registrations() {
               </Empty>
             )}
             {load.data.myRegistrations.slice(0, 25).map((r) => {
-              const active =
-                r.status === "CONFIRMED" && shiftOpen(r.booked, now);
+              const active = r.status === "CONFIRMED" && shiftOpen(r.booked, now);
               return (
                 <article className="registration-card" key={r.id}>
                   <div>
                     <span className={"badge " + (active ? "open" : "closed")}>
-                      {r.status === "CANCELLED"
-                        ? "Cancelled"
-                        : active
-                          ? "Confirmed"
-                          : "Ended"}
+                      {r.status === "CANCELLED" ? "Cancelled" : active ? "Confirmed" : "Ended"}
                     </span>
                     <h2>
-                      <Link
-                        to={"/events/" + r.event.id}
-                        state={{ from: location.pathname + location.search }}
-                      >
+                      <Link to={"/events/" + r.event.id} state={{ from: location.pathname + location.search }}>
                         {r.event.title}
                       </Link>
                     </h2>
@@ -126,16 +104,10 @@ export function Registrations() {
             })}
             {!!(offset || load.data.myRegistrations.length > 25) && (
               <div className="pagination">
-                <button
-                  disabled={!offset}
-                  onClick={() => change(false, offset - 25)}
-                >
+                <button disabled={!offset} onClick={() => change(false, offset - 25)}>
                   Previous
                 </button>
-                <button
-                  disabled={load.data.myRegistrations.length <= 25}
-                  onClick={() => change(false, offset + 25)}
-                >
+                <button disabled={load.data.myRegistrations.length <= 25} onClick={() => change(false, offset + 25)}>
                   Next
                 </button>
               </div>

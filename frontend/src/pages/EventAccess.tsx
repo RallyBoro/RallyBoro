@@ -2,26 +2,12 @@ import { GroupLink, invitationUrl, signupSummary } from "./GroupLink";
 import { Activity, useId, useState } from "react";
 import { client, message } from "../api";
 import * as G from "../generated";
-import {
-  CopyButton,
-  Alert,
-  useLoad,
-  Loader,
-  LoadError,
-  dateLabel,
-} from "../ui";
+import { CopyButton, Alert, useLoad, Loader, LoadError, dateLabel } from "../ui";
 import { Link, useParams } from "react-router-dom";
 
-export function EventInvite({
-  onAccepted,
-}: {
-  onAccepted: (id: string) => void;
-}) {
+export function EventInvite({ onAccepted }: { onAccepted: (id: string) => void }) {
   const { token = "" } = useParams();
-  const load = useLoad(
-    () => client.request(G.EventInvitationDocument, { token }),
-    [token],
-  );
+  const load = useLoad(() => client.request(G.EventInvitationDocument, { token }), [token]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function accept() {
@@ -43,10 +29,7 @@ export function EventInvite({
   if (load.error || !load.data)
     return (
       <>
-        <Alert>
-          This event invitation is unavailable. It may have expired, been
-          withdrawn, or already been used.
-        </Alert>
+        <Alert>This event invitation is unavailable. It may have expired, been withdrawn, or already been used.</Alert>
         <Link to="/">Back to workspace</Link>
       </>
     );
@@ -64,18 +47,11 @@ export function EventInvite({
         </p>
         <p>{invitation.location || "Location to be confirmed"}</p>
         <p>{invitation.description}</p>
-        {!invitation.signupOpen && (
-          <p>Signup is closed. You can still join the event.</p>
-        )}
-        <p>
-          Accept to view the schedule. This won’t join the organization or
-          reserve a place.
-        </p>
+        {!invitation.signupOpen && <p>Signup is closed. You can still join the event.</p>}
+        <p>Accept to view the schedule. This won’t join the organization or reserve a place.</p>
         <p className="small muted">
           {invitation.expiresAt
-            ? "Invitation expires " +
-              new Date(invitation.expiresAt).toLocaleString() +
-              "."
+            ? "Invitation expires " + new Date(invitation.expiresAt).toLocaleString() + "."
             : "This link has no expiry."}
         </p>
         {error && <Alert>{error}</Alert>}
@@ -87,13 +63,7 @@ export function EventInvite({
   );
 }
 
-export function EventAccess({
-  event,
-  onChanged,
-}: {
-  event: G.EventFieldsFragment;
-  onChanged: () => void;
-}) {
+export function EventAccess({ event, onChanged }: { event: G.EventFieldsFragment; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [groupPending, setGroupPending] = useState(false);
   const [individualPending, setIndividualPending] = useState(false);
@@ -105,9 +75,7 @@ export function EventAccess({
           if (
             open &&
             (groupPending || individualPending) &&
-            !confirm(
-              "Close invitations? Copy any unsaved links first. You can’t retrieve them after closing.",
-            )
+            !confirm("Close invitations? Copy any unsaved links first. You can’t retrieve them after closing.")
           )
             return;
           setGroupPending(false);
@@ -150,11 +118,7 @@ function EventAccessDetails({
   return (
     <div className="event-access-details">
       <h2>Event invitations</h2>
-      <div
-        className="tabs invite-tabs"
-        role="tablist"
-        aria-label="Event invitations"
-      >
+      <div className="tabs invite-tabs" role="tablist" aria-label="Event invitations">
         {sections.map((name, i) => (
           <button
             key={name}
@@ -195,11 +159,7 @@ function EventAccessDetails({
             {name === "Group link" ? (
               <GroupLink event={event} onLinkChanged={onGroupChanged} />
             ) : name === "Individual invites" ? (
-              <IndividualInvites
-                event={event}
-                pending={individualPending}
-                onLinkChanged={onIndividualChanged}
-              />
+              <IndividualInvites event={event} pending={individualPending} onLinkChanged={onIndividualChanged} />
             ) : (
               <Attendees event={event} onChanged={onChanged} />
             )}
@@ -221,22 +181,18 @@ function IndividualInvites({
 }) {
   const [offset, setOffset] = useState(0);
   const invites = useLoad(
-    () =>
-      client.request(G.EventInvitationsDocument, { eventId: event.id, offset }),
+    () => client.request(G.EventInvitationsDocument, { eventId: event.id, offset }),
     [event.id, offset],
   );
   const [allowGuests, setAllowGuests] = useState(false);
-  const [grant, setGrant] =
-    useState<G.CreateEventInvitationMutation["createEventInvitation"]>();
+  const [grant, setGrant] = useState<G.CreateEventInvitationMutation["createEventInvitation"]>();
   const link = grant ? invitationUrl(grant) : "";
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function create() {
     if (
       pending &&
-      !confirm(
-        "Create another invite? Copy the previous link first. It will still work, but you won’t see it again.",
-      )
+      !confirm("Create another invite? Copy the previous link first. It will still work, but you won’t see it again.")
     )
       return;
     setBusy(true);
@@ -257,10 +213,7 @@ function IndividualInvites({
     }
   }
   async function revoke(id: string) {
-    if (
-      !confirm(`Revoke invite ${id.slice(0, 8)}? The link will stop working.`)
-    )
-      return;
+    if (!confirm(`Revoke invite ${id.slice(0, 8)}? The link will stop working.`)) return;
     setBusy(true);
     setError("");
     try {
@@ -283,8 +236,8 @@ function IndividualInvites({
     <>
       {error && <Alert>{error}</Alert>}
       <p>
-        Create a separate link for each person. Only the first person to accept
-        can use it. The link expires in seven days.
+        Create a separate link for each person. Only the first person to accept can use it. The link expires in seven
+        days.
       </p>
       <label className="check">
         <input
@@ -301,51 +254,34 @@ function IndividualInvites({
             {event.title} · {dateLabel(event.eventDate)} · {event.timezone}
           </strong>
           <p>
-            {allowGuests
-              ? "Guests or signed-in volunteers can join."
-              : "Sign-in required."}{" "}
-            Single use, expires in seven days.
+            {allowGuests ? "Guests or signed-in volunteers can join." : "Sign-in required."} Single use, expires in
+            seven days.
           </p>
           <p>{signupSummary(event)} Availability updates automatically.</p>
         </section>
       )}
       {allowGuests && (
         <p className="small muted">
-          Anyone holding a guest-enabled link can preview this event before
-          accepting.{" "}
+          Anyone holding a guest-enabled link can preview this event before accepting.{" "}
           {event.canAddDates
             ? "Guests can join all visible dates in this series, including dates added later."
             : "This invitation covers only this date."}
         </p>
       )}
-      <button
-        className="primary"
-        disabled={busy || event.visibility === "HIDDEN"}
-        onClick={create}
-      >
+      <button className="primary" disabled={busy || event.visibility === "HIDDEN"} onClick={create}>
         Create individual invite
       </button>
-      {event.visibility === "HIDDEN" && (
-        <p>Make the event private or public before inviting volunteers.</p>
-      )}
+      {event.visibility === "HIDDEN" && <p>Make the event private or public before inviting volunteers.</p>}
       {grant && event.visibility !== "HIDDEN" && (
         <div className="info">
           <strong>Invite {grant.invitation.id.slice(0, 8)}</strong> ·{" "}
-          {grant.invitation.allowGuests
-            ? "Guest or account"
-            : "Account required"}
+          {grant.invitation.allowGuests ? "Guest or account" : "Account required"}
           <label>
             Individual invitation link
-            <input
-              readOnly
-              value={link}
-              onFocus={(e) => e.currentTarget.select()}
-            />
+            <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
           </label>
           <CopyButton value={link} onCopied={() => onLinkChanged(false)} />
-          <p className="small">
-            Share privately. Copy this link before closing invitations.
-          </p>
+          <p className="small">Share privately. Copy this link before closing invitations.</p>
         </div>
       )}
       <h3>Individual invites</h3>
@@ -355,23 +291,14 @@ function IndividualInvites({
         <LoadError error={invites.error} retry={invites.refresh} />
       ) : (
         <>
-          {invites.data?.eventInvitations.length === 0 && (
-            <p>No individual invites yet.</p>
-          )}
+          {invites.data?.eventInvitations.length === 0 && <p>No individual invites yet.</p>}
           {invites.data?.eventInvitations.map((invitation) => (
             <div className="member-row" key={invitation.id}>
               <span>
                 <strong>Invite {invitation.id.slice(0, 8)}</strong> ·{" "}
-                {invitation.status === "ISSUER_REMOVED"
-                  ? "issuer lost access"
-                  : invitation.status.toLowerCase()}{" "}
-                ·{" "}
-                {invitation.allowGuests
-                  ? "Guest or account"
-                  : "Account required"}{" "}
-                {invitation.expiresAt &&
-                  "· Expires " +
-                    new Date(invitation.expiresAt).toLocaleString()}
+                {invitation.status === "ISSUER_REMOVED" ? "issuer lost access" : invitation.status.toLowerCase()} ·{" "}
+                {invitation.allowGuests ? "Guest or account" : "Account required"}{" "}
+                {invitation.expiresAt && "· Expires " + new Date(invitation.expiresAt).toLocaleString()}
               </span>
               {invitation.status === "AVAILABLE" && (
                 <button disabled={busy} onClick={() => revoke(invitation.id)}>
@@ -382,10 +309,7 @@ function IndividualInvites({
           ))}
           {(offset > 0 || invites.data?.eventInvitations.length === 25) && (
             <div className="pagination">
-              <button
-                disabled={!offset}
-                onClick={() => setOffset(Math.max(0, offset - 25))}
-              >
+              <button disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 25))}>
                 Previous invitations
               </button>
               <button
@@ -440,10 +364,8 @@ function Attendees({ event, onChanged }: EventProps) {
       {error && <Alert>{error}</Alert>}
       <h3>Invited attendees</h3>
       <p className="small muted">
-        Manage access granted by group links and individual invites here.
-        Removing event access blocks new signups. It preserves existing
-        registrations and cancellation access. Organization membership is
-        independent.
+        Manage access granted by group links and individual invites here. Removing event access blocks new signups. It
+        preserves existing registrations and cancellation access. Organization membership is independent.
       </p>
       {people.loading ? (
         <Loader />
@@ -451,31 +373,20 @@ function Attendees({ event, onChanged }: EventProps) {
         <LoadError error={people.error} retry={people.refresh} />
       ) : (
         <>
-          {people.data?.eventAttendees.length === 0 && (
-            <p>No invited attendees yet.</p>
-          )}
+          {people.data?.eventAttendees.length === 0 && <p>No invited attendees yet.</p>}
           {people.data?.eventAttendees.map((person) => (
             <div className="member-row" key={person.id}>
               <strong>{person.displayName}</strong>
               <small>Event reference · {person.reference}</small>
               {person.guest && <span>Guest</span>}
-              <button
-                disabled={busy}
-                onClick={() => remove(person.id, person.reference)}
-              >
+              <button disabled={busy} onClick={() => remove(person.id, person.reference)}>
                 Remove event access
               </button>
             </div>
           ))}
-          {(attendeeOffset > 0 ||
-            people.data?.eventAttendees.length === 25) && (
+          {(attendeeOffset > 0 || people.data?.eventAttendees.length === 25) && (
             <div className="pagination">
-              <button
-                disabled={!attendeeOffset}
-                onClick={() =>
-                  setAttendeeOffset(Math.max(0, attendeeOffset - 25))
-                }
-              >
+              <button disabled={!attendeeOffset} onClick={() => setAttendeeOffset(Math.max(0, attendeeOffset - 25))}>
                 Previous attendees
               </button>
               <button

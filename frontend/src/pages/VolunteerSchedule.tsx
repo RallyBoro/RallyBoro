@@ -8,12 +8,7 @@ type Schedule = G.GuestPortalQuery["guestPortal"]["event"];
 type Guidance = G.EventQuery["signupGuidance"];
 export type SignupFeedback = { shiftId: string; error?: string };
 
-export function shiftStatus(
-  event: Schedule,
-  shift: G.SlotFragment,
-  own: Guidance[number] | undefined,
-  now: number,
-) {
+export function shiftStatus(event: Schedule, shift: G.SlotFragment, own: Guidance[number] | undefined, now: number) {
   if (own?.registrationId) return "Registered";
   if (!shiftOpen(shift, now)) return "Ended";
   if (!event.signupOpen) return "Closed";
@@ -54,12 +49,7 @@ export function VolunteerSchedule({
 
   const { shifts, active } = availability(event, now);
   const byShift = new Map(guidance.map((item) => [item.shiftId, item]));
-  if (!shifts.length)
-    return (
-      <Empty title="No shifts scheduled">
-        This event has no volunteer shifts.
-      </Empty>
-    );
+  if (!shifts.length) return <Empty title="No shifts scheduled">This event has no volunteer shifts.</Empty>;
   return (
     <div className="volunteer-schedule">
       {!event.canParticipate && (
@@ -74,19 +64,11 @@ export function VolunteerSchedule({
         <p className="info">All shifts have ended.</p>
       ) : (
         !event.signupOpen && (
-          <p className="info">
-            Signup is currently closed. Your existing commitments remain in My
-            registrations.
-          </p>
+          <p className="info">Signup is currently closed. Your existing commitments remain in My registrations.</p>
         )
       )}
       {event.jobs.map((job) => (
-        <section
-          className="job-panel"
-          key={job.id}
-          id={"job-" + job.id}
-          tabIndex={-1}
-        >
+        <section className="job-panel" key={job.id} id={"job-" + job.id} tabIndex={-1}>
           <h3>{job.name}</h3>
           {job.description && <p>{job.description}</p>}
           {job.eligibility && (
@@ -96,44 +78,28 @@ export function VolunteerSchedule({
           )}
           {job.shifts.map((shift) => {
             const registrationId = byShift.get(shift.id)?.registrationId;
-            const status = shiftStatus(
-              event,
-              shift,
-              byShift.get(shift.id),
-              now,
-            );
+            const status = shiftStatus(event, shift, byShift.get(shift.id), now);
             const range = shiftRange(shift, event.timezone);
-            const personal =
-              status === "Registered" || status === "Time conflict";
-            const response =
-              feedback?.shiftId === shift.id ? feedback : undefined;
+            const personal = status === "Registered" || status === "Time conflict";
+            const response = feedback?.shiftId === shift.id ? feedback : undefined;
             // A lost response may still be followed by a confirmed booking.
             const problem = status !== "Registered" && response?.error;
             return (
               <div className="shift-row" key={shift.id}>
                 <div className="slot-details">
                   <strong>{range}</strong>
-                  {event.signupOpen &&
-                    event.canParticipate &&
-                    active.includes(shift) && (
-                      <span className="muted">
-                        {shift.remaining} of {shift.capacity}{" "}
-                        {shift.capacity === 1 ? "place" : "places"} available
-                      </span>
-                    )}
+                  {event.signupOpen && event.canParticipate && active.includes(shift) && (
+                    <span className="muted">
+                      {shift.remaining} of {shift.capacity} {shift.capacity === 1 ? "place" : "places"} available
+                    </span>
+                  )}
                   {personal && (
-                    <span
-                      className="signup-guidance"
-                      id={"guidance-" + shift.id}
-                    >
-                      {status === "Time conflict" &&
-                        "You already have a shift at this time. "}
+                    <span className="signup-guidance" id={"guidance-" + shift.id}>
+                      {status === "Time conflict" && "You already have a shift at this time. "}
                       {guest ? (
                         <a href="#guest-registrations">View My registrations</a>
                       ) : (
-                        <Link to="/my-registrations">
-                          View My registrations
-                        </Link>
+                        <Link to="/my-registrations">View My registrations</Link>
                       )}
                     </span>
                   )}
@@ -141,9 +107,7 @@ export function VolunteerSchedule({
                 <button
                   className={status ? "shift-status" : "primary"}
                   aria-label={status || `Sign up for ${job.name}, ${range}`}
-                  aria-describedby={
-                    personal ? "guidance-" + shift.id : undefined
-                  }
+                  aria-describedby={personal ? "guidance-" + shift.id : undefined}
                   disabled={!!status || !!busy || refreshing}
                   onClick={() => onSignup(shift.id)}
                 >
@@ -168,8 +132,7 @@ export function VolunteerSchedule({
                     {problem || (
                       <>
                         You’re confirmed! {job.name} · {range}
-                        {guest &&
-                          " Keep your private return link to manage this registration."}
+                        {guest && " Keep your private return link to manage this registration."}
                       </>
                     )}
                   </div>

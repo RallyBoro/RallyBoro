@@ -2,15 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { SharedContact } from "./Contacts";
 import { client, message } from "../api";
-import {
-  Alert,
-  CopyButton,
-  dateLabel,
-  Loader,
-  LoadError,
-  useLoad,
-  useSession,
-} from "../ui";
+import { Alert, CopyButton, dateLabel, Loader, LoadError, useLoad, useSession } from "../ui";
 import * as G from "../generated";
 function Pager({
   offset,
@@ -26,10 +18,7 @@ function Pager({
   if (!offset && count < 25) return null;
   return (
     <div className="pagination">
-      <button
-        disabled={!offset}
-        onClick={() => onChange(Math.max(0, offset - 25))}
-      >
+      <button disabled={!offset} onClick={() => onChange(Math.max(0, offset - 25))}>
         Previous {label}
       </button>
       <button disabled={count < 25} onClick={() => onChange(offset + 25)}>
@@ -38,31 +27,17 @@ function Pager({
     </div>
   );
 }
-function PermissionFields({
-  person,
-}: {
-  person: G.OrganizationMembersQuery["members"][number];
-}) {
+function PermissionFields({ person }: { person: G.OrganizationMembersQuery["members"][number] }) {
   const [manage, setManage] = useState(person.canManage);
   const [organize, setOrganize] = useState(person.directOrganizer);
   return (
     <>
       <label className="check">
-        <input
-          type="checkbox"
-          name="manage"
-          checked={manage}
-          onChange={(e) => setManage(e.target.checked)}
-        />
+        <input type="checkbox" name="manage" checked={manage} onChange={(e) => setManage(e.target.checked)} />
         Manage organization and permissions
       </label>
       <label className="check">
-        <input
-          type="checkbox"
-          name="organize"
-          checked={organize}
-          onChange={(e) => setOrganize(e.target.checked)}
-        />
+        <input type="checkbox" name="organize" checked={organize} onChange={(e) => setOrganize(e.target.checked)} />
         Create and manage all events independently of organization management
       </label>
       <p aria-live="polite">
@@ -117,11 +92,8 @@ export function Organization() {
         : Promise.resolve(null),
     [org, eventOffset, showEvents],
   );
-  const selected = events.data?.events.items.find(
-    (event) => event.id === eventId,
-  );
-  const eventLabel =
-    selected && `${selected.title} · ${dateLabel(selected.eventDate)}`;
+  const selected = events.data?.events.items.find((event) => event.id === eventId);
+  const eventLabel = selected && `${selected.title} · ${dateLabel(selected.eventDate)}`;
   const audit = useLoad(
     () =>
       tab === tabs[2]
@@ -178,12 +150,7 @@ export function Organization() {
         canOrganize: scope === "organize",
         eventId: scope === "event" ? selected!.id : null,
       });
-      setLink(
-        new URL(
-          "/invite/" + result.createInvitation.token,
-          window.location.origin,
-        ).href,
-      );
+      setLink(new URL("/invite/" + result.createInvitation.token, window.location.origin).href);
     }, "Invitation created.");
   }
   async function permissions(e: FormEvent<HTMLFormElement>, userId: string) {
@@ -199,8 +166,7 @@ export function Organization() {
       if (userId === viewer.id) reload();
     }, "Permissions saved.");
   }
-  if (!organization.canManage)
-    return <Alert>Organization management permission is required.</Alert>;
+  if (!organization.canManage) return <Alert>Organization management permission is required.</Alert>;
   return (
     <>
       <div className="page-heading">
@@ -209,11 +175,7 @@ export function Organization() {
           <p className="muted">{organization.organizationName}</p>
         </div>
       </div>
-      <div
-        className="tabs org-tabs"
-        role="group"
-        aria-label="Organization sections"
-      >
+      <div className="tabs org-tabs" role="group" aria-label="Organization sections">
         {tabs.map((name) => (
           <button
             key={name}
@@ -243,10 +205,7 @@ export function Organization() {
         <>
           <section className="panel">
             <h2>Members</h2>
-            <p className="small muted">
-              Select a name to see contact details shared with this
-              organization.
-            </p>
+            <p className="small muted">Select a name to see contact details shared with this organization.</p>
             {members.loading ? (
               <Loader />
             ) : members.error ? (
@@ -260,10 +219,7 @@ export function Organization() {
                 >
                   <SharedContact
                     heading
-                    name={
-                      person.displayName +
-                      (person.id === viewer.id ? " (you)" : "")
-                    }
+                    name={person.displayName + (person.id === viewer.id ? " (you)" : "")}
                     target={{ organizationId: org, userId: person.id }}
                   />
                   <small>Member reference · {person.reference}</small>
@@ -275,11 +231,7 @@ export function Organization() {
                         : person.canOrganize
                           ? "Event organizer"
                           : "Volunteer"}
-                    {person.eventGrantCount
-                      ? " · " +
-                        person.eventGrantCount +
-                        " individual event grants"
-                      : ""}
+                    {person.eventGrantCount ? " · " + person.eventGrantCount + " individual event grants" : ""}
                   </p>
                   <details className="permission-editor">
                     <summary>Edit permissions</summary>
@@ -334,8 +286,8 @@ export function Organization() {
               <section className="info">
                 <h2>Share invitation</h2>
                 <p>
-                  This single-use link expires in seven days. Share it only with
-                  the intended recipient. It is shown once.
+                  This single-use link expires in seven days. Share it only with the intended recipient. It is shown
+                  once.
                 </p>
                 <textarea
                   aria-label="Invitation link"
@@ -344,30 +296,22 @@ export function Organization() {
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <CopyButton value={link} label="Copy invitation link" />
-                <button onClick={() => setLink("")}>
-                  Dismiss invitation link
-                </button>
+                <button onClick={() => setLink("")}>Dismiss invitation link</button>
               </section>
             )}
             <form className="invitation-form" onSubmit={invite}>
               <h3>Invite to this organization</h3>
               <p>
-                Each link adds one member with the permissions you choose. To
-                invite volunteers to an event without adding members, open the
-                event and choose <strong>Invite volunteers</strong>.
+                Each link adds one member with the permissions you choose. To invite volunteers to an event without
+                adding members, open the event and choose <strong>Invite volunteers</strong>.
               </p>
               <label>
                 Invitation permissions
-                <select
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value)}
-                >
+                <select value={scope} onChange={(e) => setScope(e.target.value)}>
                   <option value="volunteer">Participate as a volunteer</option>
                   <option value="organize">Create and manage all events</option>
                   <option value="event">Manage one event</option>
-                  <option value="manage">
-                    Manage organization, members, and events
-                  </option>
+                  <option value="manage">Manage organization, members, and events</option>
                 </select>
               </label>
               {scope === "event" && (
@@ -402,23 +346,15 @@ export function Organization() {
                   />
                 </>
               )}
-              <button
-                className="primary"
-                disabled={busy || (scope === "event" && !selected)}
-              >
+              <button className="primary" disabled={busy || (scope === "event" && !selected)}>
                 Create invitation
               </button>
             </form>
-            {invitations.data?.organizationInvitations.length === 0 && (
-              <p className="muted">No invitations yet.</p>
-            )}
+            {invitations.data?.organizationInvitations.length === 0 && <p className="muted">No invitations yet.</p>}
             {invitations.loading ? (
               <Loader />
             ) : invitations.error ? (
-              <LoadError
-                error={invitations.error}
-                retry={invitations.refresh}
-              />
+              <LoadError error={invitations.error} retry={invitations.refresh} />
             ) : (
               invitations.data?.organizationInvitations.map((invitation) => (
                 <div className="shift-row invitation-row" key={invitation.id}>
@@ -433,8 +369,7 @@ export function Organization() {
                             : "Volunteer"}
                     </strong>
                     <span className="small muted">
-                      {invitation.status} · Expires{" "}
-                      {new Date(invitation.expiresAt).toLocaleString()}
+                      {invitation.status} · Expires {new Date(invitation.expiresAt).toLocaleString()}
                     </span>
                   </div>
                   {invitation.status === "AVAILABLE" && (
@@ -474,17 +409,14 @@ export function Organization() {
           {events.data && (
             <>
               <p>
-                <strong>All events</strong> ·{" "}
-                {events.data.events.allEvents.join(", ")}
+                <strong>All events</strong> · {events.data.events.allEvents.join(", ")}
               </p>
               {!events.data.events.items.length && <p>No events yet.</p>}
               {events.data.events.items.map((event) => (
                 <div key={event.id} className="shift-row access-row">
                   <div>
                     <Link to={"/events/" + event.id}>{event.title}</Link>
-                    <span className="small muted">
-                      {dateLabel(event.eventDate)}
-                    </span>
+                    <span className="small muted">{dateLabel(event.eventDate)}</span>
                     <span>
                       {event.managers.length
                         ? "Individual grants · " + event.managers.join(", ")
@@ -534,17 +466,11 @@ export function Organization() {
                               </select>
                             </label>
                             <p className="small muted">
-                              This grant applies only to this event. The
-                              organization owner already has access.
+                              This grant applies only to this event. The organization owner already has access.
                             </p>
                             <button disabled={busy}>Grant event access</button>
                           </form>
-                          {members.error && (
-                            <LoadError
-                              error={members.error}
-                              retry={members.refresh}
-                            />
-                          )}
+                          {members.error && <LoadError error={members.error} retry={members.refresh} />}
                           <Pager
                             offset={memberOffset}
                             count={members.data?.members.length ?? 0}
@@ -554,10 +480,7 @@ export function Organization() {
                           {managers.loading ? (
                             <Loader />
                           ) : managers.error ? (
-                            <LoadError
-                              error={managers.error}
-                              retry={managers.refresh}
-                            />
+                            <LoadError error={managers.error} retry={managers.refresh} />
                           ) : (
                             managers.data?.eventManagers.map((p) => (
                               <div className="shift-row" key={p.id}>
@@ -568,14 +491,11 @@ export function Organization() {
                                     onClick={() =>
                                       void run(
                                         () =>
-                                          client.request(
-                                            G.SetEventManagerDocument,
-                                            {
-                                              eventId: selected.id,
-                                              userId: p.id,
-                                              enabled: false,
-                                            },
-                                          ),
+                                          client.request(G.SetEventManagerDocument, {
+                                            eventId: selected.id,
+                                            userId: p.id,
+                                            enabled: false,
+                                          }),
                                         "Event grant removed.",
                                       )
                                     }
@@ -587,8 +507,7 @@ export function Organization() {
                             ))
                           )}
                           <p className="small muted">
-                            Organization managers and all-event organizers
-                            retain their organization-wide access.
+                            Organization managers and all-event organizers retain their organization-wide access.
                           </p>
                           <Pager
                             offset={managerOffset}
@@ -626,12 +545,9 @@ export function Organization() {
           ) : (
             audit.data?.organizationAudit.map((entry) => (
               <div className="member-row" key={entry.id}>
-                <strong>
-                  {entry.action.toLowerCase().replaceAll("_", " ")}
-                </strong>
+                <strong>{entry.action.toLowerCase().replaceAll("_", " ")}</strong>
                 <p className="small muted">
-                  {entry.actorName} ·{" "}
-                  {new Date(entry.createdAt).toLocaleString()}
+                  {entry.actorName} · {new Date(entry.createdAt).toLocaleString()}
                 </p>
               </div>
             ))

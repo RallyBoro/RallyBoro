@@ -4,27 +4,12 @@ import { SeriesLinks } from "./EventActions";
 import { CalendarDownload, ShiftCalendar } from "./Calendar";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowDown,
-  CalendarDays,
-  Clock3,
-  MapPin,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowDown, CalendarDays, Clock3, MapPin, RefreshCw } from "lucide-react";
 import { EmailRequest, EmailCode } from "./RecoveryEmail";
 import { client, message } from "../api";
 import { VolunteerSchedule, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
-import {
-  Alert,
-  CopyButton,
-  dateLabel,
-  Loader,
-  shiftRange,
-  shiftOpen,
-  useNow,
-  useLoad,
-} from "../ui";
+import { Alert, CopyButton, dateLabel, Loader, shiftRange, shiftOpen, useNow, useLoad } from "../ui";
 
 const storedKey = "rallyboro.guestReturnKey";
 function remember(key: string) {
@@ -43,9 +28,7 @@ function remembered() {
   }
 }
 function randomKey() {
-  return btoa(
-    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
-  )
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
@@ -54,22 +37,9 @@ function returnLink(key: string) {
   return new URL(`/guest#key=${key}`, window.location.origin).href;
 }
 
-export function GuestInvitation({
-  viewer,
-  emailEnabled,
-}: {
-  emailEnabled: boolean;
-  viewer?: G.ViewerQuery["viewer"];
-}) {
+export function GuestInvitation({ viewer, emailEnabled }: { emailEnabled: boolean; viewer?: G.ViewerQuery["viewer"] }) {
   const { token = "" } = useParams();
-  return (
-    <Invitation
-      emailEnabled={emailEnabled}
-      key={token}
-      token={token}
-      viewer={viewer}
-    />
-  );
+  return <Invitation emailEnabled={emailEnabled} key={token} token={token} viewer={viewer} />;
 }
 
 function Invitation({
@@ -82,10 +52,7 @@ function Invitation({
   viewer?: G.ViewerQuery["viewer"];
 }) {
   const navigate = useNavigate();
-  const load = useLoad(
-    () => client.request(G.GuestInvitationDocument, { token }),
-    [token],
-  );
+  const load = useLoad(() => client.request(G.GuestInvitationDocument, { token }), [token]);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
@@ -95,9 +62,7 @@ function Invitation({
   function prepare(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (emailEnabled) {
-      void accept(
-        String(new FormData(e.currentTarget).get("verificationCode")),
-      );
+      void accept(String(new FormData(e.currentTarget).get("verificationCode")));
       return;
     }
     setKey(randomKey());
@@ -131,13 +96,10 @@ function Invitation({
     return (
       <>
         <Alert>
-          This guest invitation is unavailable. It may require an account, have
-          expired, or already have been used.
+          This guest invitation is unavailable. It may require an account, have expired, or already have been used.
         </Alert>
         <Link to="/guest">
-          {emailEnabled
-            ? "Return to guest access"
-            : "Open guest access with your private return link"}
+          {emailEnabled ? "Return to guest access" : "Open guest access with your private return link"}
         </Link>
       </>
     );
@@ -145,9 +107,7 @@ function Invitation({
   return (
     <>
       <div className="page-heading">
-        <h1>
-          {key ? "Save your private return link" : "Guest event invitation"}
-        </h1>
+        <h1>{key ? "Save your private return link" : "Guest event invitation"}</h1>
       </div>
       <section className="panel">
         <h2>{invitation.title}</h2>
@@ -157,16 +117,12 @@ function Invitation({
         </p>
         <p>{invitation.location || "Location to be confirmed"}</p>
         {invitation.description && !key && <p>{invitation.description}</p>}
-        {!invitation.signupOpen && (
-          <p>Signup is closed. You can still join the event.</p>
-        )}
+        {!invitation.signupOpen && <p>Signup is closed. You can still join the event.</p>}
         {invitation.reusable && !key && (
           <p>
             Already joined as a guest?{" "}
-            <Link to="/guest">
-              {emailEnabled ? "Open guest access" : "Open your saved link"}
-            </Link>{" "}
-            to manage your shifts. Joining again creates a separate guest.
+            <Link to="/guest">{emailEnabled ? "Open guest access" : "Open your saved link"}</Link> to manage your
+            shifts. Joining again creates a separate guest.
           </p>
         )}
         {viewer ? (
@@ -179,44 +135,29 @@ function Invitation({
         ) : key ? (
           <>
             <p>
-              Keep this link private. Anyone holding it can manage your
-              registrations for this event and any included series dates.
+              Keep this link private. Anyone holding it can manage your registrations for this event and any included
+              series dates.
             </p>
             <label>
               Private return link
-              <input
-                readOnly
-                value={returnLink(key)}
-                onFocus={(e) => e.currentTarget.select()}
-              />
+              <input readOnly value={returnLink(key)} onFocus={(e) => e.currentTarget.select()} />
             </label>
             <CopyButton value={returnLink(key)} label="Copy private link" />
             <p className="small muted">
-              No email or text will be sent. If you lose the link, ask the
-              organizer to cancel and invite you again. They cannot retrieve
-              your key.
+              No email or text will be sent. If you lose the link, ask the organizer to cancel and invite you again.
+              They cannot retrieve your key.
             </p>
             <label className="check">
-              <input
-                type="checkbox"
-                checked={saved}
-                onChange={(e) => setSaved(e.target.checked)}
-              />
-              I saved my private return link
+              <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />I saved my private
+              return link
             </label>
             {error && <Alert>{error}</Alert>}
-            <button
-              className="primary"
-              disabled={!saved || busy}
-              onClick={() => accept()}
-            >
+            <button className="primary" disabled={!saved || busy} onClick={() => accept()}>
               {busy ? "Accepting…" : "Accept guest invitation"}
             </button>
             {error && (
               <p>
-                <Link to={`/guest#key=${key}`}>
-                  Check guest access with this return link
-                </Link>
+                <Link to={`/guest#key=${key}`}>Check guest access with this return link</Link>
               </p>
             )}
           </>
@@ -224,10 +165,7 @@ function Invitation({
           <>
             {emailEnabled && !email ? (
               <>
-                <p>
-                  Verify your email to join. We’ll send a private link to manage
-                  your shifts for 24 hours.
-                </p>
+                <p>Verify your email to join. We’ll send a private link to manage your shifts for 24 hours.</p>
                 <EmailRequest guestInvitation={token} onSent={setEmail} />
               </>
             ) : (
@@ -244,16 +182,13 @@ function Invitation({
                   />
                 </label>
                 <p>
-                  {!emailEnabled &&
-                    "Continue without an account. No email or phone number is collected. "}
+                  {!emailEnabled && "Continue without an account. No email or phone number is collected. "}
                   Accepting access does not reserve a shift.
                 </p>
                 {error && <Alert>{error}</Alert>}
                 <div className="action-row">
                   <button className="primary" disabled={busy || !name.trim()}>
-                    {emailEnabled
-                      ? "Verify and join as guest"
-                      : "Continue as guest"}
+                    {emailEnabled ? "Verify and join as guest" : "Continue as guest"}
                   </button>
                   {emailEnabled && (
                     <button
@@ -271,9 +206,7 @@ function Invitation({
               </form>
             )}
             <p>
-              <Link to={`/event-invite/${token}`}>
-                Sign in or create an account instead
-              </Link>
+              <Link to={`/event-invite/${token}`}>Sign in or create an account instead</Link>
             </p>
           </>
         )}
@@ -284,15 +217,12 @@ function Invitation({
 
 function GuestReturn({ onOpen }: { onOpen: (key: string) => void }) {
   const [email, setEmail] = useState("");
-  const [choices, setChoices] =
-    useState<G.GuestChoicesMutation["guestChoices"]>();
+  const [choices, setChoices] = useState<G.GuestChoicesMutation["guestChoices"]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function find(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const verificationCode = String(
-      new FormData(e.currentTarget).get("verificationCode"),
-    );
+    const verificationCode = String(new FormData(e.currentTarget).get("verificationCode"));
     setBusy(true);
     setError("");
     try {
@@ -333,26 +263,15 @@ function GuestReturn({ onOpen }: { onOpen: (key: string) => void }) {
           {choices ? (
             choices.length ? (
               <>
-                <p>
-                  Choose an event to open it here and end its previous guest
-                  session.
-                </p>
+                <p>Choose an event to open it here and end its previous guest session.</p>
                 {choices.map((c) => (
-                  <button
-                    key={c.ticket}
-                    disabled={busy}
-                    onClick={() => open(c.ticket)}
-                  >
-                    {c.title} · {dateLabel(c.eventDate)} · {c.displayName} ·{" "}
-                    {c.reference}
+                  <button key={c.ticket} disabled={busy} onClick={() => open(c.ticket)}>
+                    {c.title} · {dateLabel(c.eventDate)} · {c.displayName} · {c.reference}
                   </button>
                 ))}
               </>
             ) : (
-              <p>
-                No guest events found. Use your original invitation or private
-                return link.
-              </p>
+              <p>No guest events found. Use your original invitation or private return link.</p>
             )
           ) : (
             <form onSubmit={find}>
@@ -424,14 +343,9 @@ function GuestPortal({
   const [busy, setBusy] = useState("");
   const [feedback, setFeedback] = useState<SignupFeedback>();
   const cancellation = useRef<HTMLParagraphElement>(null);
-  const intents = useRef(
-    new Map<string, { requestId: string; payload: string }>(),
-  );
+  const intents = useRef(new Map<string, { requestId: string; payload: string }>());
   const load = useLoad(
-    () =>
-      returnKey
-        ? client.request(G.GuestPortalDocument, { returnKey, eventId })
-        : Promise.resolve(null),
+    () => (returnKey ? client.request(G.GuestPortalDocument, { returnKey, eventId }) : Promise.resolve(null)),
     [returnKey, eventId],
     true,
     !!returnKey && !busy,
@@ -440,8 +354,7 @@ function GuestPortal({
   useEffect(() => {
     // A refresh can establish that a signup succeeded even when the response was lost.
     for (const item of portal?.signupGuidance ?? []) {
-      if (item.registrationId && intents.current.delete(item.shiftId))
-        setFeedback({ shiftId: item.shiftId });
+      if (item.registrationId && intents.current.delete(item.shiftId)) setFeedback({ shiftId: item.shiftId });
     }
   }, [portal]);
   useEffect(() => {
@@ -464,13 +377,10 @@ function GuestPortal({
     if (!valid.test(next)) {
       try {
         const url = new URL(value);
-        if (url.origin !== window.location.origin || url.pathname !== "/guest")
-          throw new Error();
+        if (url.origin !== window.location.origin || url.pathname !== "/guest") throw new Error();
         next = new URLSearchParams(url.hash.slice(1)).get("key") ?? "";
       } catch {
-        setError(
-          "Enter a private return link for this site, or its return key.",
-        );
+        setError("Enter a private return link for this site, or its return key.");
         return;
       }
     }
@@ -482,11 +392,7 @@ function GuestPortal({
     else changeKey(next);
   }
 
-  const { signup, dialog } = useSignupQuestions(
-    portal?.event.jobs,
-    book,
-    returnKey,
-  );
+  const { signup, dialog } = useSignupQuestions(portal?.event.jobs, book, returnKey);
   async function book(shiftId: string, answers: G.AnswerInput[]) {
     setBusy(shiftId);
     setError("");
@@ -494,8 +400,7 @@ function GuestPortal({
     setFeedback(undefined);
     const payload = JSON.stringify(answers);
     const prior = intents.current.get(shiftId);
-    const requestId =
-      prior?.payload === payload ? prior.requestId : crypto.randomUUID();
+    const requestId = prior?.payload === payload ? prior.requestId : crypto.randomUUID();
     intents.current.set(shiftId, { requestId, payload });
     try {
       const result = await client.request(G.GuestSignupDocument, {
@@ -510,8 +415,7 @@ function GuestPortal({
           ? { shiftId }
           : {
               shiftId,
-              error:
-                "This earlier signup was cancelled. Choose Sign up again to make a new registration.",
+              error: "This earlier signup was cancelled. Choose Sign up again to make a new registration.",
             },
       );
     } catch (error) {
@@ -522,8 +426,7 @@ function GuestPortal({
     }
   }
   async function cancel(id: string, job: string, range: string) {
-    if (!confirm("Cancel " + job + " on " + range + " and free your place?"))
-      return;
+    if (!confirm("Cancel " + job + " on " + range + " and free your place?")) return;
     setBusy(id);
     setError("");
     setNotice("");
@@ -539,11 +442,7 @@ function GuestPortal({
     }
   }
 
-  const clearLink = returnKey && (
-    <button onClick={() => changeKey("")}>
-      Clear guest link from this tab
-    </button>
-  );
+  const clearLink = returnKey && <button onClick={() => changeKey("")}>Clear guest link from this tab</button>;
   if (!returnKey || load.error)
     return (
       <>
@@ -564,26 +463,17 @@ function GuestPortal({
           )}
           {returnKey && <MySupplies returnKey={returnKey} />}
           {eventId && <Link to="/guest">Return to my guest event</Link>}
-          {returnKey && load.error && (
-            <button onClick={refresh}>Try again</button>
-          )}
+          {returnKey && load.error && <button onClick={refresh}>Try again</button>}
           <form onSubmit={open}>
             <label>
               Private return link or key
-              <input
-                name="key"
-                type="password"
-                autoComplete="off"
-                maxLength={2000}
-                required
-              />
+              <input name="key" type="password" autoComplete="off" maxLength={2000} required />
             </label>
             <button className="primary">Open guest access</button>
           </form>
           <p className="small muted">
-            New to the event? Open the organizer’s invitation. If you lost a
-            saved link, ask the organizer to cancel your old booking and invite
-            you again.
+            New to the event? Open the organizer’s invitation. If you lost a saved link, ask the organizer to cancel
+            your old booking and invite you again.
           </p>
         </section>
       </>
@@ -591,28 +481,20 @@ function GuestPortal({
   if (load.loading || !portal) return <Loader />;
   const event = portal.event;
   // Guidance covers every shift without paging through registration history.
-  const guidance = new Map(
-    portal.signupGuidance.map((item) => [item.shiftId, item]),
-  );
+  const guidance = new Map(portal.signupGuidance.map((item) => [item.shiftId, item]));
   const active = event.jobs
     .flatMap((job) =>
       job.shifts.flatMap((shift) => {
         const id = guidance.get(shift.id)?.registrationId;
-        return id && shiftOpen(shift, now)
-          ? [{ id, job: job.name, shift }]
-          : [];
+        return id && shiftOpen(shift, now) ? [{ id, job: job.name, shift }] : [];
       }),
     )
-    .sort(
-      (a, b) => Date.parse(a.shift.startsAt) - Date.parse(b.shift.startsAt),
-    );
+    .sort((a, b) => Date.parse(a.shift.startsAt) - Date.parse(b.shift.startsAt));
   return (
     <article className="event-schedule">
       {dialog}
       <header className="schedule-heading">
-        <div className="schedule-owner">
-          {event.organizationName} · Guest access
-        </div>
+        <div className="schedule-owner">{event.organizationName} · Guest access</div>
         <h1>{event.title}</h1>
         <div className="schedule-meta">
           <span>
@@ -652,20 +534,14 @@ function GuestPortal({
       </p>
       <details className="guest-calendar">
         <summary>Import a calendar</summary>
-        <p>
-          Download a one-time copy for Apple Calendar, Google Calendar or
-          Outlook.
-        </p>
+        <p>Download a one-time copy for Apple Calendar, Google Calendar or Outlook.</p>
         <div className="action-row">
-          {event.canParticipate && (
-            <CalendarDownload guestKey={returnKey} eventId={event.id} />
-          )}
+          {event.canParticipate && <CalendarDownload guestKey={returnKey} eventId={event.id} />}
           <CalendarDownload guestKey={returnKey} />
         </div>
         <p className="small muted">
-          The event schedule includes every shift on this date, marked as free
-          time. The personal file includes confirmed bookings across dates on
-          this link.
+          The event schedule includes every shift on this date, marked as free time. The personal file includes
+          confirmed bookings across dates on this link.
         </p>
       </details>
       {event.canParticipate && (
@@ -676,20 +552,12 @@ function GuestPortal({
           returnKey={returnKey}
         />
       )}
-      <MySupplies
-        returnKey={returnKey}
-        excludeEvent={event.canParticipate ? event.id : undefined}
-      />
+      <MySupplies returnKey={returnKey} excludeEvent={event.canParticipate ? event.id : undefined} />
       <h2 id="guest-registrations" tabIndex={-1}>
         My registrations
       </h2>
       {(error || notice) && (
-        <p
-          ref={cancellation}
-          tabIndex={-1}
-          className={error ? "alert" : "success"}
-          role={error ? "alert" : "status"}
-        >
+        <p ref={cancellation} tabIndex={-1} className={error ? "alert" : "success"} role={error ? "alert" : "status"}>
           {error || notice}
         </p>
       )}

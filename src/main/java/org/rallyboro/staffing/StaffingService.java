@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.rallyboro.RequestPages;
+import org.rallyboro.billing.BillingService;
 import org.rallyboro.domain.AccessAuditAction;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.EventVisibility;
@@ -73,13 +74,19 @@ public class StaffingService {
   private static final Set<String> ZONES = ZoneId.getAvailableZoneIds();
   private final PersistenceRepositories data;
   private final Access access;
+  private final BillingService billing;
 
   private final ScheduleReader reader;
 
   private final SystemAdministrators administrators;
 
   public StaffingService(
-      PersistenceRepositories data, Access access, ScheduleReader reader, SystemAdministrators administrators) {
+      PersistenceRepositories data,
+      Access access,
+      ScheduleReader reader,
+      SystemAdministrators administrators,
+      BillingService billing) {
+    this.billing = billing;
     this.administrators = administrators;
     this.reader = reader;
     this.data = data;
@@ -416,6 +423,11 @@ public class StaffingService {
 
   @Transactional
   public EventData saveEvent(Actor actor, EventInput input) {
+    return saveEvent(actor, input, false);
+  }
+
+  @Transactional
+  public EventData saveEvent(Actor actor, EventInput input, boolean confirmCredit) {
     access.write(actor);
     if (input.id() == null) {
       access.requireOrganizer(actor, input.organizationId());
@@ -447,8 +459,15 @@ public class StaffingService {
         !input.discoverable() || visibility == EventVisibility.PUBLIC,
         DomainErrorCode.INVALID_INPUT,
         "Only public events can be listed in discovery.");
+    boolean publish = visibility != EventVisibility.HIDDEN;
+    // Acquire locks in the same order as settlement. Never refresh the event after applying edits.
+    var fundingOrg =
+        publish && billing.enabled()
+            ? data.organizations().lockById(input.organizationId()).orElseThrow(StaffingService::unavailable)
+            : null;
     EventEntity event;
     if (input.id() == null) {
+      access.requireOrganizer(actor, input.organizationId());
       requireCurrentDate(date, input.timezone());
       require(!input.signupOpen(), DomainErrorCode.INVALID_INPUT, "New events start with signup closed.");
       event = new EventEntity(UUID.randomUUID());
@@ -473,11 +492,18 @@ public class StaffingService {
       }
       event.setRevision(event.getRevision() + 1);
     }
+    Instant previousStart = event.getStartsAt();
+    Instant previousEnd = event.getEndsAt();
     setWindow(event, input, date);
     if (input.signupOpen() && !event.isSignupOpen()) {
       require(event.getEndsAt().isAfter(Instant.now()), DomainErrorCode.INVALID_INPUT, "The event has ended.");
     }
-    boolean publish = visibility != EventVisibility.HIDDEN;
+    if (fundingOrg != null
+        && (!event.isPublished()
+            || !event.getStartsAt().equals(previousStart)
+            || !event.getEndsAt().equals(previousEnd))) {
+      billing.fundOccurrence(actor, fundingOrg, event, confirmCredit);
+    }
     if (publish != event.isPublished()) {
       data.audit()
           .persist(

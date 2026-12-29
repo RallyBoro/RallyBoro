@@ -653,3 +653,37 @@ test("startCheckout_OrganizerReturnsAndChangesMethod_KeepsOnePendingPurchase", a
   await expect(page.getByRole("status").filter({ hasText: "Payment not confirmed yet" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("purchase")).toBe(purchase);
 });
+
+test("saveEvent_OutsidePass_OnlyConfirmedPublicationSpendsOneCredit", async ({ page }) => {
+  await login(page, "organizer");
+  const billing = page.getByRole("link", { name: "Billing", exact: true });
+  await billing.click();
+  const balance = page.getByText(/^Event credits · \d+$/);
+  const before = Number((await balance.innerText()).split("·")[1]);
+  await page.getByRole("link", { name: "Events", exact: true }).first().click();
+  await page.getByRole("link", { name: "Create event" }).click();
+  await page.getByLabel("Event title").fill("Beyond the current pass");
+  await page.getByLabel("Date", { exact: true }).fill(new Date(Date.now() + 730 * 86400000).toISOString().slice(0, 10));
+  await page.getByLabel("Timezone", { exact: true }).fill("UTC");
+  await page.getByLabel("Visibility").selectOption("PRIVATE");
+  const save = page.getByRole("button", { name: "Save event", exact: true });
+  for (const accept of [false, true]) {
+    const prompt = page.waitForEvent("dialog");
+    const click = save.click();
+    const dialog = await prompt;
+    const question = dialog.message();
+    if (accept) {
+      await dialog.accept();
+    } else {
+      await dialog.dismiss();
+    }
+    await click;
+    expect(question).toContain("one organization event credit");
+    if (!accept) {
+      await expect(page.getByLabel("Event title")).toHaveValue("Beyond the current pass");
+    }
+  }
+  await expect(page.getByRole("heading", { name: "Edit event", exact: true })).toBeVisible();
+  await billing.click();
+  await expect(balance).toHaveText("Event credits · " + (before - 1));
+});

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { client, message } from "../api";
+import { client, errorCode, message } from "../api";
 import * as G from "../generated";
-import { Alert, dateLabel } from "../ui";
+import { Alert, dateLabel, useSession } from "../ui";
 
 export function SeriesLinks({
   dates,
@@ -41,9 +41,35 @@ export function SeriesLinks({
   );
 }
 
+export async function saveWithFunding(input: G.EventInput) {
+  try {
+    return await client.request(G.SaveEventDocument, { input });
+  } catch (error) {
+    if (errorCode(error) !== "CREDIT_CONFIRMATION_REQUIRED") {
+      throw error;
+    }
+    if (!confirm(message(error))) {
+      return;
+    }
+    return client.request(G.SaveEventDocument, { input, confirmCredit: true });
+  }
+}
+
+export function FundingHelp({ organizationId }: { organizationId: string }) {
+  const { viewer } = useSession();
+  return viewer.memberships.some((m) => m.organizationId === organizationId && m.canOrganize) ? (
+    <a href={"/organizations/billing?organization=" + organizationId} target="_blank" rel="noopener noreferrer">
+      Buy credits or a pass in a new tab
+    </a>
+  ) : (
+    <>Ask an organizer to add coverage.</>
+  );
+}
+
 export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [uncovered, setUncovered] = useState(false);
   if (!event.canManage || event.signupOpen || Date.parse(event.endsAt) <= Date.now()) {
     return null;
   }
@@ -58,6 +84,7 @@ export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment
       return;
     }
     setBusy(true);
+    setUncovered(false);
     setError("");
     const {
       id,
@@ -73,27 +100,28 @@ export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment
       discoverable,
     } = event;
     try {
-      await client.request(G.SaveEventDocument, {
-        input: {
-          id,
-          organizationId,
-          title,
-          description,
-          location,
-          eventDate,
-          startsAt: event.startsAt,
-          endsAt: event.endsAt,
-          timezone,
-          revision,
-          latitude,
-          longitude,
-          discoverable,
-          visibility: hidden ? "PRIVATE" : event.visibility,
-          signupOpen: true,
-        },
+      const result = await saveWithFunding({
+        id,
+        organizationId,
+        title,
+        description,
+        location,
+        eventDate,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        timezone,
+        revision,
+        latitude,
+        longitude,
+        discoverable,
+        visibility: hidden ? "PRIVATE" : event.visibility,
+        signupOpen: true,
       });
-      onChanged();
+      if (result) {
+        onChanged();
+      }
     } catch (e) {
+      setUncovered(errorCode(e) === "COVERAGE_REQUIRED");
       setError(message(e));
     } finally {
       setBusy(false);
@@ -104,7 +132,11 @@ export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment
       <button type="button" className="primary open-signups" disabled={busy} onClick={open}>
         {busy ? "Opening…" : "Open signups"}
       </button>
-      {error && <Alert>{error}</Alert>}
+      {error && (
+        <Alert>
+          {error} {uncovered && <FundingHelp organizationId={event.organizationId} />}
+        </Alert>
+      )}
     </>
   );
 }

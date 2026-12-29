@@ -13,6 +13,7 @@ import org.rallyboro.domain.PurchaseStatus;
 import org.rallyboro.domain.SystemAdminAuditAction;
 import org.rallyboro.persistence.BillingJournal;
 import org.rallyboro.persistence.CreditLedgerEntity;
+import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
 import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.OrganizationEntity;
@@ -226,31 +227,35 @@ public class BillingService {
     return org.getEventCredits() > 0 ? Funding.CREDIT_REQUIRED : Funding.UNCOVERED;
   }
 
-  // The publication transaction must call this before changing the event. Never a standalone API.
+  public boolean enabled() {
+    return policy.enabled();
+  }
+
+  /** Caller locks the organization before the existing occurrence, or creates a new occurrence in this transaction. */
   @Transactional(propagation = Propagation.MANDATORY)
-  public Funding fundOccurrence(
-      Actor actor, UUID orgId, UUID eventId, Instant start, Instant end, boolean confirmCredit) {
+  public void fundOccurrence(Actor actor, OrganizationEntity org, EventEntity event, boolean confirmCredit) {
     if (!policy.enabled()) {
-      return Funding.FREE;
+      return;
     }
-    access.write(actor);
-    access.requireEvent(actor, eventId, orgId);
-    var org = data.organizations().lockById(orgId).orElseThrow(BillingService::missing);
-    var event = data.events().lockById(eventId).orElseThrow(BillingService::missing);
-    if (!event.getOrganizationId().equals(orgId)) {
+    if (!event.getOrganizationId().equals(org.getId())) {
       throw missing();
     }
-    access.requireEvent(actor, eventId, orgId);
-    var result = funding(org, event.isCreditRedeemed(), start, end);
-    if (result == Funding.UNCOVERED || (result == Funding.CREDIT_REQUIRED && !confirmCredit)) {
-      throw new DomainException(DomainErrorCode.COVERAGE_REQUIRED, "Pass coverage or a confirmed credit is required.");
+    var result = funding(org, event.isCreditRedeemed(), event.getStartsAt(), event.getEndsAt());
+    if (result == Funding.UNCOVERED) {
+      throw new DomainException(
+          DomainErrorCode.COVERAGE_REQUIRED,
+          "This event needs one event credit or a pass covering its entire schedule.");
     }
     if (result != Funding.CREDIT_REQUIRED) {
-      return result;
+      return;
+    }
+    if (!confirmCredit) {
+      throw new DomainException(
+          DomainErrorCode.CREDIT_CONFIRMATION_REQUIRED,
+          "Use one organization event credit for this event? Credit redemption is final.");
     }
     org.setEventCredits(org.getEventCredits() - 1);
     event.markCreditRedeemed();
-    journal.append(new CreditLedgerEntity(orgId, actor.id(), now(), -1, null, null, eventId));
-    return Funding.REDEEMED;
+    journal.append(new CreditLedgerEntity(org.getId(), actor.id(), now(), -1, null, null, event.getId()));
   }
 }

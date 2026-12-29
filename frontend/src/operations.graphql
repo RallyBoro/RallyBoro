@@ -163,8 +163,8 @@ mutation AddEventDates($sourceId: ID!, $revision: Int!, $dates: [String!]!) {
     eventDate
   }
 }
-mutation SaveEvent($input: EventInput!) {
-  saveEvent(input: $input) {
+mutation SaveEvent($input: EventInput!, $confirmCredit: Boolean! = false) {
+  saveEvent(input: $input, confirmCredit: $confirmCredit) {
     ...EventFields
   }
 }

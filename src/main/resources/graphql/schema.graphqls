@@ -184,7 +184,7 @@ type Mutation {
   "Browser session only. API keys cannot perform this operation."
   removeEventAttendee(eventId: ID!, userId: ID!): Boolean!
   "Organization write key or browser. Omit id to create as an organizer. Edits require management rights and the current revision."
-  saveEvent(input: EventInput!): Event!
+  saveEvent(input: EventInput!, confirmCredit: Boolean! = false): Event!
   "Organizers with write permission only. Copy a source schedule to up to 12 distinct dates (YYYY-MM-DD) as closed drafts."
   addEventDates(sourceId: ID!, revision: Int!, dates: [String!]!): [Event!]!
   "Event managers with write access. Supply the current revision when editing."

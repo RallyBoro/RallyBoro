@@ -4,6 +4,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Root;
 import java.time.LocalDate;
+import org.rallyboro.domain.EventVisibility;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class PublicEventSpecifications {
@@ -14,7 +15,7 @@ public final class PublicEventSpecifications {
     return (event, query, cb) -> {
       var visible =
           cb.and(
-              cb.equal(event.get(EventEntity_.visibility), "PUBLIC"),
+              cb.equal(event.get(EventEntity_.visibility), EventVisibility.PUBLIC),
               cb.isTrue(event.get(EventEntity_.discoverable)),
               cb.between(event.get(EventEntity_.eventDate), from, through));
       if (latitude != null) {

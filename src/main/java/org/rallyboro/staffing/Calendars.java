@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.security.Access;
@@ -35,7 +37,7 @@ public class Calendars {
       Access.denied();
     }
     if (!Objects.equals(expected, owner.getCalendarId())) {
-      throw new DomainException("CONFLICT", "The calendar link changed. Refresh and try again.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "The calendar link changed. Refresh and try again.");
     }
     return owner;
   }
@@ -70,7 +72,7 @@ public class Calendars {
     return RallyCalendar.render(
         data.registrations()
             .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
-                owner, "CONFIRMED", Instant.now()));
+                owner, RegistrationStatus.CONFIRMED, Instant.now()));
   }
 
   private String single(UUID owner, UUID id) {
@@ -79,9 +81,9 @@ public class Calendars {
             .findById(id)
             .filter(r ->
                 owner.equals(r.getParticipant().getUserId())
-                    && "CONFIRMED".equals(r.getStatus())
+                    && r.getStatus() == RegistrationStatus.CONFIRMED
                     && r.getBookedEnd().isAfter(Instant.now()))
-            .orElseThrow(() -> new DomainException("NOT_FOUND", "This shift is unavailable."));
+            .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "This shift is unavailable."));
     return RallyCalendar.render(List.of(booking));
   }
 }

@@ -6,6 +6,8 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.EventEntity_;
 import org.rallyboro.persistence.MembershipEntity;
 import org.rallyboro.persistence.MembershipId;
@@ -94,17 +96,17 @@ public class Contacts {
       List<UUID> eventEmail) {
     Access.requireSession(actor);
     if (phones == null) {
-      throw new DomainException("FEATURE_DISABLED", "Contact storage is disabled.");
+      throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "Contact storage is disabled.");
     }
     String number = phone == null || phone.isBlank() ? null : phone.strip();
     if (number != null
         && (!number.matches("[+0-9(). x-]{3,40}") || number.chars().filter(Character::isDigit).count() < 3)) {
-      throw new DomainException("INVALID_INPUT", "Check your phone number.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Check your phone number.");
     }
     String address = email == null || email.isBlank() ? null : AccountMail.address(email);
     var user = data.users().lockById(actor.id()).orElseThrow();
     if (user.getContactRevision() != revision) {
-      throw new DomainException("CONFLICT", "Your contact details changed. Reload before saving.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "Your contact details changed. Reload before saving.");
     }
     var participant = data.participants().findByUserId(actor.id()).orElseThrow();
     participant = data.participants().lockById(participant.getId()).orElseThrow();
@@ -152,8 +154,8 @@ public class Contacts {
     var row =
         data.registrations()
             .findById(registrationId)
-            .filter(r -> r.getStatus().equals("CONFIRMED"))
-            .orElseThrow(() -> new DomainException("NOT_FOUND", "Assignment unavailable."));
+            .filter(r -> r.getStatus() == RegistrationStatus.CONFIRMED)
+            .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "Assignment unavailable."));
     var event = row.getShift().getJob().getEvent();
     access.requireEvent(actor, event.getId(), event.getOrganizationId());
     var participant = row.getParticipant();

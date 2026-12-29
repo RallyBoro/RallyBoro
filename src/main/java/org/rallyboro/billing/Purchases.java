@@ -5,6 +5,9 @@ import org.rallyboro.billing.BillingPolicy.Product;
 import org.rallyboro.billing.BillingPolicy.Provider;
 import org.rallyboro.billing.PaymentProvider.Attempt;
 import org.rallyboro.billing.PaymentProvider.Reversed;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.PaymentAttemptStatus;
+import org.rallyboro.domain.PurchaseStatus;
 import org.rallyboro.persistence.OrganizationRepository;
 import org.rallyboro.persistence.PaymentAttemptEntity;
 import org.rallyboro.persistence.PaymentAttemptRepository;
@@ -43,7 +46,7 @@ public class Purchases {
   }
 
   private static DomainException missing() {
-    return new DomainException("NOT_FOUND", "Purchase unavailable.");
+    return new DomainException(DomainErrorCode.NOT_FOUND, "Purchase unavailable.");
   }
 
   public UUID create(Actor actor, UUID org, Product product, int quantity, Integer taxCents) {
@@ -54,9 +57,9 @@ public class Purchases {
         policy.catalog().stream()
             .filter(o -> o.product() == product && o.quantity() == quantity)
             .findFirst()
-            .orElseThrow(() -> new DomainException("INVALID_INPUT", "Unknown offer."));
+            .orElseThrow(() -> new DomainException(DomainErrorCode.INVALID_INPUT, "Unknown offer."));
     if (taxCents != null && (taxCents < 0 || taxCents > offer.amountCents())) {
-      throw new DomainException("INVALID_INPUT", "Invalid included tax.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid included tax.");
     }
     return purchases
         .persist(
@@ -73,8 +76,8 @@ public class Purchases {
       throw missing();
     }
     access.requireOrganizer(actor, purchase.getOrganizationId());
-    if (!"PENDING".equals(purchase.getStatus())) {
-      throw new DomainException("CONFLICT", "Purchase already completed.");
+    if (purchase.getStatus() != PurchaseStatus.PENDING) {
+      throw new DomainException(DomainErrorCode.CONFLICT, "Purchase already completed.");
     }
     return attempts
         .persist(new PaymentAttemptEntity(purchaseId, provider.name(), purchase.getAmountCents(), BillingService.now()))
@@ -96,8 +99,8 @@ public class Purchases {
   boolean needsDuplicateCorrection(Provider provider, UUID id) {
     var row =
         attempts.findById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
-    if (!"DUPLICATE".equals(row.getStatus())) {
-      throw new DomainException("CONFLICT", "Only duplicate charges can be corrected here.");
+    if (row.getStatus() != PaymentAttemptStatus.DUPLICATE) {
+      throw new DomainException(DomainErrorCode.CONFLICT, "Only duplicate charges can be corrected here.");
     }
     return row.getReversalId() == null;
   }
@@ -106,7 +109,7 @@ public class Purchases {
     var row =
         attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
     if (row.getCheckoutId() != null && !checkoutId.equals(row.getCheckoutId())) {
-      throw new DomainException("CONFLICT", "Checkout already attached.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "Checkout already attached.");
     }
     row.attachCheckout(checkoutId);
   }
@@ -118,7 +121,7 @@ public class Purchases {
             .filter(a -> a.getProvider().equals(provider.name()))
             .orElseThrow(Purchases::missing);
     if (row.getSettledAt() == null) {
-      throw new DomainException("CONFLICT", "Original payment has not been recorded.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "Original payment has not been recorded.");
     }
     if (!row.getTransactionId().equals(update.transactionId())
         || row.getCollectedCents() != update.cents()
@@ -126,12 +129,12 @@ public class Purchases {
         || update.reversalId() == null
         || update.reversalId().isBlank()
         || update.reversalId().length() > 255) {
-      throw new DomainException("INVALID_INPUT", "Correction does not match the payment.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Correction does not match the payment.");
     }
     if (row.getReversalId() == null) {
       row.reverse(update.reversalId(), BillingService.now());
     } else if (!row.getReversalId().equals(update.reversalId())) {
-      throw new DomainException("CONFLICT", "Payment already reversed.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "Payment already reversed.");
     }
   }
 
@@ -139,7 +142,7 @@ public class Purchases {
     policy.requireProvider(provider, false);
     var attempt =
         attempts.lockById(id).filter(a -> a.getProvider().equals(provider.name())).orElseThrow(Purchases::missing);
-    if ("PENDING".equals(attempt.getStatus())) {
+    if (attempt.getStatus() == PaymentAttemptStatus.PENDING) {
       attempt.fail(reason);
     }
   }
@@ -160,13 +163,13 @@ public class Purchases {
         || cents != attempt.getExpectedCents()
         || cents != purchase.getAmountCents()
         || !purchase.getCurrency().equals(currency)) {
-      throw new DomainException("INVALID_INPUT", "Payment does not match the purchase.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Payment does not match the purchase.");
     }
     if (attempt.getSettledAt() != null) {
       if (!reference.equals(attempt.getTransactionId())) {
-        throw new DomainException("CONFLICT", "Attempt already settled with a different payment.");
+        throw new DomainException(DomainErrorCode.CONFLICT, "Attempt already settled with a different payment.");
       }
-      return attempt.getStatus();
+      return attempt.getStatus().name();
     }
     var time = BillingService.now();
     boolean duplicate = purchase.getCompletedAt() != null;
@@ -174,6 +177,6 @@ public class Purchases {
     if (!duplicate) {
       billing.fulfill(org, purchase, time);
     }
-    return attempt.getStatus();
+    return attempt.getStatus().name();
   }
 }

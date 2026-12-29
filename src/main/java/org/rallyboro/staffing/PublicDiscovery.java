@@ -3,6 +3,8 @@ package org.rallyboro.staffing;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.EventVisibility;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.PersistenceRepositories;
@@ -44,19 +46,22 @@ public class PublicDiscovery {
                 || !Double.isFinite(longitude)
                 || Math.abs(longitude) > 180))) {
       throw new DomainException(
-          "INVALID_INPUT", "Provide both latitude (−90 to 90) and longitude (−180 to 180), or leave both empty.");
+          DomainErrorCode.INVALID_INPUT,
+          "Provide both latitude (−90 to 90) and longitude (−180 to 180), or leave both empty.");
     }
   }
 
   public PublicEventPage search(PublicSearchInput input, int first, int offset) {
     if (!enabled) {
-      throw new DomainException("FEATURE_DISABLED", "Public event discovery is disabled on this deployment.");
+      throw new DomainException(
+          DomainErrorCode.FEATURE_DISABLED, "Public event discovery is disabled on this deployment.");
     }
     validateCoordinates(input.latitude(), input.longitude());
     if ((input.latitude() == null) != (input.radiusKm() == null)
         || (input.radiusKm() != null
             && (!Double.isFinite(input.radiusKm()) || input.radiusKm() < 0.1 || input.radiusKm() > 500))) {
-      throw new DomainException("INVALID_INPUT", "A nearby search needs coordinates and a radius of 0.1–500 km.");
+      throw new DomainException(
+          DomainErrorCode.INVALID_INPUT, "A nearby search needs coordinates and a radius of 0.1–500 km.");
     }
     LocalDate from = LocalDate.parse(input.fromDate()), through = LocalDate.parse(input.throughDate());
     if (through.isBefore(from)
@@ -66,7 +71,7 @@ public class PublicDiscovery {
         || offset < 0
         || offset > 10000) {
       throw new DomainException(
-          "INVALID_INPUT", "Select a date window of up to 366 days, page size 1–50, and offset 0–10000.");
+          DomainErrorCode.INVALID_INPUT, "Select a date window of up to 366 days, page size 1–50, and offset 0–10000.");
     }
     var events =
         data.events()
@@ -96,8 +101,8 @@ public class PublicDiscovery {
     EventEntity event =
         data.events()
             .findById(id)
-            .filter(e -> e.getVisibility().equals("PUBLIC"))
-            .orElseThrow(() -> new DomainException("NOT_FOUND", "This event is unavailable."));
+            .filter(e -> e.getVisibility() == EventVisibility.PUBLIC)
+            .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "This event is unavailable."));
     return new PublicEventData(
         event.getId(),
         event.getOrganizationId(),

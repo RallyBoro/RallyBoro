@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.CredentialEntity;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
@@ -122,7 +123,7 @@ public class AccountMail {
     } catch (AddressException ignored) {
       // Never echo the address in an exception.
     }
-    throw new DomainException("INVALID_INPUT", "Enter a valid email address.");
+    throw new DomainException(DomainErrorCode.INVALID_INPUT, "Enter a valid email address.");
   }
 
   private boolean allowed(MinuteLimit sends, String email) {
@@ -136,7 +137,7 @@ public class AccountMail {
   void sendCode(String purpose, String input) {
     String email = address(input);
     if (!allowed(sends, email)) {
-      throw new DomainException("LIMIT_EXCEEDED", "Please wait a minute before requesting another code.");
+      throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Please wait a minute before requesting another code.");
     }
     byte[] bytes = new byte[8];
     random.nextBytes(bytes);
@@ -157,7 +158,8 @@ public class AccountMail {
     if (code == null
         || code.length() > 32
         || codes.asMap().remove(proof(purpose, email, code.strip().toUpperCase(Locale.ROOT))) == null) {
-      throw new DomainException("INVALID_INPUT", "That verification code is invalid or expired. Request a new code.");
+      throw new DomainException(
+          DomainErrorCode.INVALID_INPUT, "That verification code is invalid or expired. Request a new code.");
     }
   }
 
@@ -204,7 +206,8 @@ public class AccountMail {
   }
 
   static DomainException invalidLink() {
-    return new DomainException("FORBIDDEN", "This reset link is invalid or expired. Request another link.");
+    return new DomainException(
+        DomainErrorCode.FORBIDDEN, "This reset link is invalid or expired. Request another link.");
   }
 
   Reset consume(String token) {

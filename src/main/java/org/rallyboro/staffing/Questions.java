@@ -1,6 +1,6 @@
 package org.rallyboro.staffing;
 
-import static org.rallyboro.staffing.StaffingService.require;
+import static org.rallyboro.staffing.DomainException.require;
 import static org.rallyboro.staffing.StaffingService.text;
 
 import java.math.BigDecimal;
@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.staffing.Models.Answer;
 import org.rallyboro.staffing.Models.AnswerInput;
@@ -35,7 +36,7 @@ final class Questions {
     if (input == null) {
       return existing;
     }
-    require(input.size() <= 10, "INVALID_INPUT", "Use up to ten questions per job or shift.");
+    require(input.size() <= 10, DomainErrorCode.INVALID_INPUT, "Use up to ten questions per job or shift.");
     var old = read(existing);
     var seen = new HashSet<UUID>();
     var result = new ArrayList<Question>();
@@ -47,9 +48,9 @@ final class Questions {
           choice
               ? options.size() >= 2 && options.size() <= 20 && Set.copyOf(options).size() == options.size()
               : options.isEmpty(),
-          "INVALID_INPUT",
+          DomainErrorCode.INVALID_INPUT,
           "Provide 2–20 distinct options for choice questions only.");
-      require(q.id() == null || seen.add(q.id()), "INVALID_INPUT", "Duplicate question.");
+      require(q.id() == null || seen.add(q.id()), DomainErrorCode.INVALID_INPUT, "Duplicate question.");
       // An edit changes identity, so a previously submitted answer can never match a new prompt.
       var normalized = new Question(q.id(), prompt, q.kind(), options);
       result.add(old.contains(normalized) ? normalized : new Question(UUID.randomUUID(), prompt, q.kind(), options));
@@ -80,17 +81,17 @@ final class Questions {
     var result = new ArrayList<Answer>();
     for (var answer : input) {
       var q = questions.remove(answer.questionId());
-      require(q != null, "INVALID_INPUT", "Questions changed. Reload and review the questions.");
+      require(q != null, DomainErrorCode.INVALID_INPUT, "Questions changed. Reload and review the questions.");
       var values = answer.values();
       require(
           !values.isEmpty()
               && values.size() <= 20
               && (values.size() == 1 || q.kind() == QuestionKind.MULTIPLE_CHOICE)
               && Set.copyOf(values).size() == values.size(),
-          "INVALID_INPUT",
+          DomainErrorCode.INVALID_INPUT,
           "Check your selections.");
       for (String value : values) {
-        require(valid(q, value), "INVALID_INPUT", "Check the format of your answer.");
+        require(valid(q, value), DomainErrorCode.INVALID_INPUT, "Check the format of your answer.");
       }
       result.add(new Answer(q.id(), q.prompt(), values));
     }

@@ -2,10 +2,13 @@ package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.rallyboro.domain.PaymentAttemptStatus;
 
 @Entity
 @Table(name = "payment_attempt")
@@ -33,7 +36,8 @@ public class PaymentAttemptEntity {
   private String currency;
 
   @Column(length = 20)
-  private String status;
+  @Enumerated(EnumType.STRING)
+  private PaymentAttemptStatus status;
 
   private Instant createdAt;
   private Instant settledAt;
@@ -50,7 +54,7 @@ public class PaymentAttemptEntity {
     this.expectedCents = expectedCents;
     this.createdAt = createdAt;
     this.currency = "USD";
-    this.status = "PENDING";
+    this.status = PaymentAttemptStatus.PENDING;
   }
 
   public String getCheckoutId() {
@@ -71,7 +75,7 @@ public class PaymentAttemptEntity {
   }
 
   public void fail(String reason) {
-    status = "FAILED";
+    status = PaymentAttemptStatus.FAILED;
     failureReason = reason;
   }
 
@@ -79,7 +83,7 @@ public class PaymentAttemptEntity {
     transactionId = reference;
     collectedCents = cents;
     settledAt = time;
-    status = duplicate ? "DUPLICATE" : "SETTLED";
+    status = duplicate ? PaymentAttemptStatus.DUPLICATE : PaymentAttemptStatus.SETTLED;
   }
 
   public UUID getId() {
@@ -110,7 +114,7 @@ public class PaymentAttemptEntity {
     return currency;
   }
 
-  public String getStatus() {
+  public PaymentAttemptStatus getStatus() {
     return status;
   }
 

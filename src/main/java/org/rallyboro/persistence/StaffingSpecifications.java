@@ -2,6 +2,8 @@ package org.rallyboro.persistence;
 
 import java.time.Instant;
 import java.util.UUID;
+import org.rallyboro.domain.EventVisibility;
+import org.rallyboro.domain.RegistrationStatus;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class StaffingSpecifications {
@@ -18,7 +20,7 @@ public final class StaffingSpecifications {
     return (registration, query, cb) -> {
       var upcoming =
           cb.and(
-              cb.equal(registration.get(RegistrationEntity_.status), "CONFIRMED"),
+              cb.equal(registration.get(RegistrationEntity_.status), RegistrationStatus.CONFIRMED),
               cb.greaterThan(registration.get(RegistrationEntity_.bookedEnd), now));
       return past ? cb.not(upcoming) : upcoming;
     };
@@ -31,7 +33,7 @@ public final class StaffingSpecifications {
         return inOrganization;
       }
       if (user == null) {
-        return cb.and(inOrganization, cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"));
+        return cb.and(inOrganization, cb.notEqual(event.get(EventEntity_.visibility), EventVisibility.HIDDEN));
       }
       var grants = query.subquery(Integer.class);
       var grant = grants.from(EventManagerEntity.class);
@@ -41,7 +43,8 @@ public final class StaffingSpecifications {
               cb.equal(grant.get(EventManagerEntity_.id).get(EventManagerId_.eventId), event.get(EventEntity_.id)),
               cb.equal(grant.get(EventManagerEntity_.id).get(EventManagerId_.userId), user));
       return cb.and(
-          inOrganization, cb.or(cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"), cb.exists(grants)));
+          inOrganization,
+          cb.or(cb.notEqual(event.get(EventEntity_.visibility), EventVisibility.HIDDEN), cb.exists(grants)));
     };
   }
 
@@ -53,7 +56,7 @@ public final class StaffingSpecifications {
           .select(row.get(RegistrationEntity_.shift).get(ShiftEntity_.job).get(JobEntity_.eventId))
           .where(
               cb.equal(row.get(RegistrationEntity_.participant).get(ParticipantEntity_.userId), user),
-              cb.equal(row.get(RegistrationEntity_.status), "CONFIRMED"));
+              cb.equal(row.get(RegistrationEntity_.status), RegistrationStatus.CONFIRMED));
       return event.get(EventEntity_.id).in(bookings);
     };
   }
@@ -84,7 +87,7 @@ public final class StaffingSpecifications {
           .where(
               cb.equal(grant.get(EventAttendeeEntity_.id).get(EventAttendeeId_.eventId), event.get(EventEntity_.id)),
               cb.equal(grant.get(EventAttendeeEntity_.id).get(EventAttendeeId_.userId), user));
-      var visible = cb.and(cb.notEqual(event.get(EventEntity_.visibility), "HIDDEN"), cb.exists(grants));
+      var visible = cb.and(cb.notEqual(event.get(EventEntity_.visibility), EventVisibility.HIDDEN), cb.exists(grants));
       return organization == null
           ? visible
           : cb.and(visible, cb.equal(event.get(EventEntity_.organizationId), organization));

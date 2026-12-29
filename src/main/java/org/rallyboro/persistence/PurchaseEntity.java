@@ -2,10 +2,13 @@ package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.rallyboro.domain.PurchaseStatus;
 
 @Entity
 @Table(name = "purchase")
@@ -26,7 +29,8 @@ public class PurchaseEntity {
   private Integer taxCents;
 
   @Column(length = 20)
-  private String status;
+  @Enumerated(EnumType.STRING)
+  private PurchaseStatus status;
 
   private Instant createdAt;
   private Instant completedAt;
@@ -50,11 +54,11 @@ public class PurchaseEntity {
     this.taxCents = taxCents;
     this.createdAt = createdAt;
     this.currency = "USD";
-    this.status = "PENDING";
+    this.status = PurchaseStatus.PENDING;
   }
 
   public void complete(Instant time) {
-    status = "COMPLETED";
+    status = PurchaseStatus.COMPLETED;
     completedAt = time;
   }
 
@@ -90,7 +94,7 @@ public class PurchaseEntity {
     return taxCents;
   }
 
-  public String getStatus() {
+  public PurchaseStatus getStatus() {
     return status;
   }
 

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -107,7 +108,7 @@ public final class BillingPolicy {
 
   public void requireEnabled() {
     if (!enabled) {
-      throw new DomainException("FEATURE_DISABLED", "Billing is disabled.");
+      throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "Billing is disabled.");
     }
   }
 
@@ -120,7 +121,7 @@ public final class BillingPolicy {
     requireEnabled();
     var state = states.get(provider);
     if (state == Status.DISABLED || (newAttempt && state != Status.ACTIVE)) {
-      throw new DomainException("FEATURE_DISABLED", "Payment method unavailable.");
+      throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "Payment method unavailable.");
     }
     return installed.get(provider);
   }

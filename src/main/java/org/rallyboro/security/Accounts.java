@@ -7,6 +7,7 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.CredentialEntity;
 import org.rallyboro.persistence.ParticipantEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
@@ -34,7 +35,7 @@ public class Accounts {
 
   private void requireKeyRecoveryEnabled() {
     if (externalMessagingRequired) {
-      throw new DomainException("FEATURE_DISABLED", "This site requires email for password recovery.");
+      throw new DomainException(DomainErrorCode.FEATURE_DISABLED, "This site requires email for password recovery.");
     }
   }
 
@@ -44,7 +45,7 @@ public class Accounts {
 
   private AccountMail mail() {
     return mail.filter(m -> enabled)
-        .orElseThrow(() -> new DomainException("FEATURE_DISABLED", "Email recovery is disabled."));
+        .orElseThrow(() -> new DomainException(DomainErrorCode.FEATURE_DISABLED, "Email recovery is disabled."));
   }
 
   public int minimumPasswordLength() {
@@ -83,16 +84,17 @@ public class Accounts {
 
   private void throttle(String address) {
     if (!enabled) {
-      throw new DomainException("FORBIDDEN", "Local account creation and recovery are disabled.");
+      throw new DomainException(DomainErrorCode.FORBIDDEN, "Local account creation and recovery are disabled.");
     }
     if (!attempts.allow(address, limit)) {
-      throw new DomainException("LIMIT_EXCEEDED", "Too many account requests. Please try again later.");
+      throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Too many account requests. Please try again later.");
     }
   }
 
   public static String username(String value) {
     if (value == null || !value.matches("[a-zA-Z0-9_-]{3,40}")) {
-      throw new DomainException("INVALID_INPUT", "Username must be 3–40 letters, digits, underscores, or hyphens.");
+      throw new DomainException(
+          DomainErrorCode.INVALID_INPUT, "Username must be 3–40 letters, digits, underscores, or hyphens.");
     }
     return value.toLowerCase(Locale.ROOT);
   }
@@ -100,10 +102,10 @@ public class Accounts {
   private String hash(String password) {
     int bytes = password == null ? 0 : password.getBytes(StandardCharsets.UTF_8).length;
     if (password == null || password.codePointCount(0, password.length()) < minimum) {
-      throw new DomainException("INVALID_INPUT", "Use at least " + minimum + " characters.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Use at least " + minimum + " characters.");
     }
     if (bytes > 72) {
-      throw new DomainException("INVALID_INPUT", "That password is too long. Try a shorter one.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "That password is too long. Try a shorter one.");
     }
     return encoder.encode(password);
   }
@@ -119,10 +121,10 @@ public class Accounts {
     throttle(address);
     String normalized = username(name);
     if (displayName == null || displayName.isBlank() || displayName.length() > 80) {
-      throw new DomainException("INVALID_INPUT", "Display name must be 1–80 characters.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Display name must be 1–80 characters.");
     }
     if (data.credentials().existsByUsername(normalized)) {
-      throw new DomainException("CONFLICT", "This username is unavailable.");
+      throw new DomainException(DomainErrorCode.CONFLICT, "This username is unavailable.");
     }
     String passwordHash = hash(password), key = secret();
     UUID id = UUID.randomUUID();
@@ -148,12 +150,12 @@ public class Accounts {
     throttle(address);
     requireKeyRecoveryEnabled();
     if (key == null || key.length() > 100) {
-      throw new DomainException("FORBIDDEN", "Invalid username or recovery key.");
+      throw new DomainException(DomainErrorCode.FORBIDDEN, "Invalid username or recovery key.");
     }
     var found = data.credentials().findByUsername(username(name));
     var credential = found.isEmpty() ? null : data.credentials().lockById(found.get().getId()).orElse(null);
     if (credential == null || !SecurityConfig.digest(key).equals(credential.getRecoveryHash())) {
-      throw new DomainException("FORBIDDEN", "Invalid username or recovery key.");
+      throw new DomainException(DomainErrorCode.FORBIDDEN, "Invalid username or recovery key.");
     }
     return replacePassword(credential, hash(password));
   }
@@ -198,7 +200,7 @@ public class Accounts {
         || current == null
         || current.length() > 100
         || !encoder.matches(current, credential.getPasswordHash())) {
-      throw new DomainException("FORBIDDEN", "The current password is incorrect.");
+      throw new DomainException(DomainErrorCode.FORBIDDEN, "The current password is incorrect.");
     }
     return credential;
   }
@@ -221,7 +223,7 @@ public class Accounts {
   private CredentialEntity local(Actor actor) {
     return data.credentials()
         .findById(actor.id())
-        .orElseThrow(() -> new DomainException("FORBIDDEN", "A local account is required."));
+        .orElseThrow(() -> new DomainException(DomainErrorCode.FORBIDDEN, "A local account is required."));
   }
 
   private String verificationPurpose(CredentialEntity credential) {

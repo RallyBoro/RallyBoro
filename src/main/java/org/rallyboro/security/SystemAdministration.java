@@ -2,6 +2,7 @@ package org.rallyboro.security;
 
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.OffsetPage;
 import org.rallyboro.persistence.OrganizationEntity;
 import org.rallyboro.persistence.OrganizationRepository;
@@ -41,7 +42,7 @@ public class SystemAdministration {
     administrators.require(actor);
     var term = query.strip();
     if (term.isEmpty() || term.length() > 120 || offset < 0 || offset > 10000) {
-      throw new DomainException("INVALID_INPUT", "Check the organization name or ID and page.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Check the organization name or ID and page.");
     }
     if (term.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
       if (offset != 0) {
@@ -59,7 +60,7 @@ public class SystemAdministration {
     var org =
         organizations
             .findById(organizationId)
-            .orElseThrow(() -> new DomainException("NOT_FOUND", "Organization unavailable."));
+            .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "Organization unavailable."));
     audit.save(new SystemAdminAuditEntity(org.getId(), actor.id()));
     return new Review(new OrganizationSummary(org), recent(actor, organizationId));
   }
@@ -71,7 +72,7 @@ public class SystemAdministration {
             new Activity(
                 entry.getId(),
                 entry.getActorId(),
-                entry.getAction(),
+                entry.getAction().name(),
                 entry.getCreatedAt().toString(),
                 entry.getQuantity(),
                 entry.getReason()))

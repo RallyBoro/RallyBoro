@@ -3,6 +3,7 @@ package org.rallyboro.organization;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.organization.Organizations.AuditEntry;
 import org.rallyboro.organization.Organizations.Invitation;
 import org.rallyboro.organization.Organizations.InvitationGrant;
@@ -33,7 +34,7 @@ public class OrganizationController {
 
   private void signedOut(Principal principal) {
     if (principal != null && !(principal instanceof AnonymousAuthenticationToken)) {
-      throw new DomainException("FORBIDDEN", "Sign out before creating or recovering another account.");
+      throw new DomainException(DomainErrorCode.FORBIDDEN, "Sign out before creating or recovering another account.");
     }
   }
 

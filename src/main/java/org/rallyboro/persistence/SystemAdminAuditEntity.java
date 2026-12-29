@@ -2,12 +2,15 @@ package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
+import org.rallyboro.domain.SystemAdminAuditAction;
 
 @Entity
 @Immutable
@@ -18,7 +21,8 @@ public class SystemAdminAuditEntity {
   private UUID actorId;
 
   @Column(length = 50)
-  private String action;
+  @Enumerated(EnumType.STRING)
+  private SystemAdminAuditAction action;
 
   private Instant createdAt;
 
@@ -27,7 +31,8 @@ public class SystemAdminAuditEntity {
 
   private Integer quantity;
 
-  public SystemAdminAuditEntity(UUID organizationId, UUID actorId, String action, int quantity, String reason) {
+  public SystemAdminAuditEntity(
+      UUID organizationId, UUID actorId, SystemAdminAuditAction action, int quantity, String reason) {
     this(organizationId, actorId);
     this.action = action;
     this.quantity = quantity;
@@ -47,7 +52,7 @@ public class SystemAdminAuditEntity {
   public SystemAdminAuditEntity(UUID organizationId, UUID actorId) {
     this.organizationId = organizationId;
     this.actorId = actorId;
-    this.action = "ORGANIZATION_REVIEWED";
+    this.action = SystemAdminAuditAction.ORGANIZATION_REVIEWED;
     this.createdAt = Instant.now();
   }
 
@@ -59,7 +64,7 @@ public class SystemAdminAuditEntity {
     return actorId;
   }
 
-  public String getAction() {
+  public SystemAdminAuditAction getAction() {
     return action;
   }
 

@@ -2,6 +2,8 @@ package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -11,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.rallyboro.domain.EventVisibility;
 
 @Entity
 @Table(name = "event")
@@ -86,7 +89,7 @@ public class EventEntity {
   }
 
   public boolean isPublished() {
-    return publishedAt != null && !"HIDDEN".equals(visibility);
+    return publishedAt != null && visibility != EventVisibility.HIDDEN;
   }
 
   public void setWindow(Instant start, Instant end) {
@@ -109,7 +112,8 @@ public class EventEntity {
   private String timezone;
 
   @Column(name = "visibility", length = 10)
-  private String visibility = "HIDDEN";
+  @Enumerated(EnumType.STRING)
+  private EventVisibility visibility = EventVisibility.HIDDEN;
 
   @Column(name = "signup_open")
   private boolean signupOpen;
@@ -206,11 +210,11 @@ public class EventEntity {
     this.timezone = timezone;
   }
 
-  public String getVisibility() {
+  public EventVisibility getVisibility() {
     return visibility;
   }
 
-  public void setVisibility(String visibility) {
+  public void setVisibility(EventVisibility visibility) {
     this.visibility = visibility;
   }
 

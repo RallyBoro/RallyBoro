@@ -7,6 +7,7 @@ import static org.rallyboro.persistence.StaffingSpecifications.invitedEventFilte
 import static org.rallyboro.persistence.StaffingSpecifications.ownRegistrations;
 import static org.rallyboro.persistence.StaffingSpecifications.registrationPeriod;
 import static org.rallyboro.persistence.StaffingSpecifications.visibleEvents;
+import static org.rallyboro.staffing.DomainException.require;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,6 +19,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.rallyboro.domain.AccessAuditAction;
+import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.EventVisibility;
+import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
@@ -81,19 +86,13 @@ public class StaffingService {
   }
 
   static DomainException unavailable() {
-    return new DomainException("NOT_FOUND", "This record is unavailable.");
-  }
-
-  static void require(boolean valid, String code, String message) {
-    if (!valid) {
-      throw new DomainException(code, message);
-    }
+    return new DomainException(DomainErrorCode.NOT_FOUND, "This record is unavailable.");
   }
 
   static String text(String value, int max, boolean required) {
     require(
         value != null && value.length() <= max && (!required || !value.isBlank()),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "Please check the required fields and length limits.");
     return value.strip();
   }
@@ -101,7 +100,7 @@ public class StaffingService {
   private static OffsetPage page(int first, int offset, Sort sort) {
     require(
         first >= 1 && first <= 100 && offset >= 0 && offset <= 10000,
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "Page size must be 1–100 and offset 0–10000.");
     return new OffsetPage(first, offset, sort);
   }
@@ -125,8 +124,8 @@ public class StaffingService {
     }
     if (!access.manageEvent(actor, event.getId(), org)
         && !data.registrations().existsByParticipantUserIdAndShiftJobEventId(actor.id(), event.getId())) {
-      if (event.getVisibility().equals("HIDDEN")
-          || (event.getVisibility().equals("PRIVATE") && !access.participate(actor, event.getId(), org))) {
+      if (event.getVisibility() == EventVisibility.HIDDEN
+          || (event.getVisibility() == EventVisibility.PRIVATE && !access.participate(actor, event.getId(), org))) {
         Access.denied();
       }
     }
@@ -279,7 +278,7 @@ public class StaffingService {
     var own =
         data.registrations()
             .findByParticipantUserIdAndStatusAndShiftStartsAtLessThanAndShiftEndsAtGreaterThan(
-                actor.id(), "CONFIRMED", last, first);
+                actor.id(), RegistrationStatus.CONFIRMED, last, first);
     return shifts.stream()
         .map(shift -> {
           UUID registered =
@@ -312,15 +311,15 @@ public class StaffingService {
 
   private void noAssignments(UUID event) {
     require(
-        !data.registrations().existsByShiftJobEventIdAndStatus(event, "CONFIRMED"),
-        "CONFLICT",
+        !data.registrations().existsByShiftJobEventIdAndStatus(event, RegistrationStatus.CONFIRMED),
+        DomainErrorCode.CONFLICT,
         "Remove confirmed assignments before changing event timing.");
   }
 
   static void requireCurrentDate(LocalDate day, String zone) {
     require(
         !day.isBefore(LocalDate.now(ZoneId.of(zone))),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "Choose today or a future date in the event timezone.");
   }
 
@@ -341,21 +340,21 @@ public class StaffingService {
     }
     require(
         !last.isAfter(first.plusYears(1).minusDays(1)),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "A series can cover 12 months starting " + first + ". Start a new series for later dates.");
   }
 
   static void checkWindow(Instant start, Instant end) {
     require(
         end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "Choose an event end after the start and within 24 hours.");
   }
 
   static void withinEvent(EventEntity event, Instant start, Instant end) {
     require(
         !start.isBefore(event.getStartsAt()) && !end.isAfter(event.getEndsAt()),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "The entire shift must fit within the event.");
   }
 
@@ -363,7 +362,10 @@ public class StaffingService {
     var zone = ZoneId.of(input.timezone());
     boolean existing = input.id() != null;
     boolean moved = existing && (!day.equals(event.getEventDate()) || !input.timezone().equals(event.getTimezone()));
-    require((input.startsAt() == null) == (input.endsAt() == null), "INVALID_INPUT", "Supply both event times.");
+    require(
+        (input.startsAt() == null) == (input.endsAt() == null),
+        DomainErrorCode.INVALID_INPUT,
+        "Supply both event times.");
     if (existing && !moved && input.startsAt() == null) {
       return;
     }
@@ -375,7 +377,7 @@ public class StaffingService {
     }
     require(
         start.atZone(zone).toLocalDate().equals(day),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "Event start must match the selected local date.");
     if (existing && !moved && start.equals(event.getStartsAt()) && end.equals(event.getEndsAt())) {
       return;
@@ -385,14 +387,14 @@ public class StaffingService {
       Instant now = Instant.now();
       require(
           event.getFirstPublishedAt() == null || event.getStartsAt().isAfter(now),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "Published event times are locked once the event begins.");
-      require(start.isAfter(now), "INVALID_INPUT", "You cannot reschedule into the past.");
+      require(start.isAfter(now), DomainErrorCode.INVALID_INPUT, "You cannot reschedule into the past.");
       noAssignments(event.getId());
       var requests = data.supplies().findByEventIdOrderByName(event.getId());
       require(
           requests.isEmpty() || !data.commitments().existsByRequestIdIn(requests.stream().map(r -> r.getId()).toList()),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "Resolve supply commitments before changing event timing.");
       if (!day.equals(event.getEventDate())) {
         validateSeries(event, List.of(day), event.getId());
@@ -431,25 +433,27 @@ public class StaffingService {
         ZONES.contains(input.timezone())
             && (input.timezone().equals("UTC")
                 || input.timezone().contains("/") && !input.timezone().startsWith("SystemV/")),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "Use an IANA timezone such as America/Chicago or UTC.");
+    EventVisibility visibility;
+    try {
+      visibility = EventVisibility.valueOf(input.visibility());
+    } catch (IllegalArgumentException | NullPointerException invalid) {
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Select an event visibility.");
+    }
     require(
-        List.of("HIDDEN", "PRIVATE", "PUBLIC").contains(input.visibility()),
-        "INVALID_INPUT",
-        "Select an event visibility.");
-    require(
-        !input.signupOpen() || !input.visibility().equals("HIDDEN"),
-        "INVALID_INPUT",
+        !input.signupOpen() || visibility != EventVisibility.HIDDEN,
+        DomainErrorCode.INVALID_INPUT,
         "Make the event visible before opening signup.");
     PublicDiscovery.validateCoordinates(input.latitude(), input.longitude());
     require(
-        !input.discoverable() || input.visibility().equals("PUBLIC"),
-        "INVALID_INPUT",
+        !input.discoverable() || visibility == EventVisibility.PUBLIC,
+        DomainErrorCode.INVALID_INPUT,
         "Only public events can be listed in discovery.");
     EventEntity event;
     if (input.id() == null) {
       requireCurrentDate(date, input.timezone());
-      require(!input.signupOpen(), "INVALID_INPUT", "New events start with signup closed.");
+      require(!input.signupOpen(), DomainErrorCode.INVALID_INPUT, "New events start with signup closed.");
       event = new EventEntity(UUID.randomUUID());
       event.setOrganizationId(input.organizationId());
       var series = data.series().persist(new EventSeriesEntity(input.organizationId()));
@@ -458,32 +462,33 @@ public class StaffingService {
       event = editable(actor, input.id());
       require(
           event.getOrganizationId().equals(input.organizationId()),
-          "INVALID_INPUT",
+          DomainErrorCode.INVALID_INPUT,
           "An event cannot change organizations.");
       require(
           input.revision() != null && input.revision() == event.getRevision(),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "This event changed. Reload before saving.");
       if (!event.getEventDate().equals(date) || !event.getTimezone().equals(input.timezone())) {
         requireCurrentDate(date, input.timezone());
       }
       if (!event.getEventDate().equals(date) && data.events().existsBySeriesIdAndEventDate(event.getSeriesId(), date)) {
-        throw new DomainException("CONFLICT", "This series already has an event on that date.");
+        throw new DomainException(DomainErrorCode.CONFLICT, "This series already has an event on that date.");
       }
       event.setRevision(event.getRevision() + 1);
     }
     setWindow(event, input, date);
     if (input.signupOpen() && !event.isSignupOpen()) {
-      require(event.getEndsAt().isAfter(Instant.now()), "INVALID_INPUT", "The event has ended.");
+      require(event.getEndsAt().isAfter(Instant.now()), DomainErrorCode.INVALID_INPUT, "The event has ended.");
     }
-    boolean publish = !input.visibility().equals("HIDDEN");
+    boolean publish = visibility != EventVisibility.HIDDEN;
     if (publish != event.isPublished()) {
-      var transition = new AccessAuditEntity(UUID.randomUUID());
-      transition.setOrganizationId(event.getOrganizationId());
-      transition.setActorId(actor.id());
-      transition.setAction(publish ? "EVENT_PUBLISHED" : "EVENT_UNPUBLISHED");
-      transition.setTargetId(event.getId());
-      data.audit().persist(transition);
+      data.audit()
+          .persist(
+              new AccessAuditEntity(
+                  event.getOrganizationId(),
+                  actor.id(),
+                  publish ? AccessAuditAction.EVENT_PUBLISHED : AccessAuditAction.EVENT_UNPUBLISHED,
+                  event.getId()));
       event.publish(publish);
     }
     event.setTitle(title);
@@ -494,7 +499,7 @@ public class StaffingService {
     event.setDiscoverable(input.discoverable());
     event.setEventDate(date);
     event.setTimezone(input.timezone());
-    event.setVisibility(input.visibility());
+    event.setVisibility(visibility);
     event.setSignupOpen(input.signupOpen());
     if (input.id() == null) {
       data.events().persist(event);
@@ -505,16 +510,16 @@ public class StaffingService {
   @Transactional
   public List<EventData> addEventDates(Actor actor, UUID sourceId, int revision, List<String> dates) {
     access.write(actor);
-    require(!dates.isEmpty() && dates.size() <= 12, "INVALID_INPUT", "Choose 1–12 dates.");
+    require(!dates.isEmpty() && dates.size() <= 12, DomainErrorCode.INVALID_INPUT, "Choose 1–12 dates.");
     var requested = dates.stream().map(LocalDate::parse).sorted().toList();
-    require(Set.copyOf(requested).size() == dates.size(), "INVALID_INPUT", "Select each date once.");
+    require(Set.copyOf(requested).size() == dates.size(), DomainErrorCode.INVALID_INPUT, "Select each date once.");
     var initial = eventRow(sourceId);
     var org = initial.getOrganizationId();
     access.requireOrganizer(actor, org);
     data.organizations().lockById(org).orElseThrow(StaffingService::unavailable);
     access.requireOrganizer(actor, org);
     var source = lockEvent(sourceId);
-    require(source.getRevision() == revision, "CONFLICT", "Event changed. Refresh and try again.");
+    require(source.getRevision() == revision, DomainErrorCode.CONFLICT, "Event changed. Refresh and try again.");
     validateSeries(source, requested, null);
     var series = data.series().findById(source.getSeriesId()).orElseThrow();
     if (series.getTitle() == null) {
@@ -524,7 +529,7 @@ public class StaffingService {
     for (var day : requested) {
       require(
           !data.events().existsBySeriesIdAndEventDate(series.getId(), day),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "This series already includes " + day + ".");
     }
     var jobs = data.jobs().findByEventIdAndRemovedFalseOrderById(sourceId);
@@ -583,7 +588,7 @@ public class StaffingService {
           var end = moveTime(slot.getEndsAt(), source, day, zone);
           require(
               end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)),
-              "INVALID_INPUT",
+              DomainErrorCode.INVALID_INPUT,
               "Check shift duration on " + day + ".");
           withinEvent(event, start, end);
           copy.setStartsAt(start);
@@ -602,7 +607,7 @@ public class StaffingService {
     var offsets = destination.getRules().getValidOffsets(wall);
     require(
         offsets.size() == 1,
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "A clock change makes " + wall + " unavailable or ambiguous. Choose another date.");
     return wall.toInstant(offsets.getFirst());
   }
@@ -619,8 +624,8 @@ public class StaffingService {
 
   private void requireUnbookedJob(UUID jobId) {
     require(
-        !data.registrations().existsByShiftJobIdAndStatus(jobId, "CONFIRMED"),
-        "CONFLICT",
+        !data.registrations().existsByShiftJobIdAndStatus(jobId, RegistrationStatus.CONFIRMED),
+        DomainErrorCode.CONFLICT,
         "Remove confirmed registrations before changing this job.");
   }
 
@@ -628,10 +633,10 @@ public class StaffingService {
   public boolean deleteShift(Actor actor, UUID id, int revision) {
     editable(actor, shiftRow(id).getJob().getEventId());
     var shift = activeShift(id);
-    require(shift.getRevision() == revision, "CONFLICT", "Shift changed. Reload before deleting.");
+    require(shift.getRevision() == revision, DomainErrorCode.CONFLICT, "Shift changed. Reload before deleting.");
     require(
-        data.registrations().countByShiftIdAndStatus(id, "CONFIRMED") == 0,
-        "CONFLICT",
+        data.registrations().countByShiftIdAndStatus(id, RegistrationStatus.CONFIRMED) == 0,
+        DomainErrorCode.CONFLICT,
         "Remove confirmed registrations before deleting this shift.");
     shift.remove();
     return true;
@@ -647,7 +652,7 @@ public class StaffingService {
         job.getRevision() == revision
             && current.size() == shifts.size()
             && current.stream().allMatch(s -> expected.contains(new ShiftRevision(s.getId(), s.getRevision()))),
-        "CONFLICT",
+        DomainErrorCode.CONFLICT,
         "Job or shifts changed. Reload before deleting.");
     requireUnbookedJob(id);
     current.forEach(ShiftEntity::remove);
@@ -665,16 +670,16 @@ public class StaffingService {
     if (input.id() == null) {
       require(
           data.jobs().countByEventIdAndRemovedFalse(input.eventId()) < 20,
-          "LIMIT_EXCEEDED",
+          DomainErrorCode.LIMIT_EXCEEDED,
           "Pilot events support at most 20 jobs.");
       job = new JobEntity(UUID.randomUUID());
       job.setEventId(input.eventId());
     } else {
       job = activeJob(input.id());
-      require(job.getEventId().equals(input.eventId()), "NOT_FOUND", "Job unavailable.");
+      require(job.getEventId().equals(input.eventId()), DomainErrorCode.NOT_FOUND, "Job unavailable.");
       require(
           input.revision() != null && input.revision() == job.getRevision(),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "Job changed. Copy your edits and reload before saving.");
       requireUnbookedJob(job.getId());
       job.advanceRevision();
@@ -700,31 +705,34 @@ public class StaffingService {
     Instant start = Instant.parse(input.startsAt()), end = Instant.parse(input.endsAt());
     require(
         end.isAfter(start) && !end.isAfter(start.plusSeconds(86400)),
-        "INVALID_INPUT",
+        DomainErrorCode.INVALID_INPUT,
         "A shift must last more than zero and at most 24 hours.");
     withinEvent(event, start, end);
-    require(input.capacity() >= 1 && input.capacity() <= 1000, "INVALID_INPUT", "Capacity must be 1–1000.");
+    require(
+        input.capacity() >= 1 && input.capacity() <= 1000, DomainErrorCode.INVALID_INPUT, "Capacity must be 1–1000.");
     ShiftEntity shift;
     if (input.id() == null) {
       require(
           data.shifts().countByJobIdAndRemovedFalse(input.jobId()) < 100,
-          "LIMIT_EXCEEDED",
+          DomainErrorCode.LIMIT_EXCEEDED,
           "Pilot jobs support at most 100 shifts.");
       shift = new ShiftEntity(UUID.randomUUID());
       shift.setJobId(input.jobId());
     } else {
       shift = activeShift(input.id());
-      require(shift.getJobId().equals(input.jobId()), "NOT_FOUND", "Shift unavailable.");
+      require(shift.getJobId().equals(input.jobId()), DomainErrorCode.NOT_FOUND, "Shift unavailable.");
       require(
           input.revision() != null && input.revision() == shift.getRevision(),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "Shift changed. Copy your edits and reload before saving.");
-      long filled = data.registrations().countByShiftIdAndStatus(shift.getId(), "CONFIRMED");
+      long filled = data.registrations().countByShiftIdAndStatus(shift.getId(), RegistrationStatus.CONFIRMED);
       require(
-          input.capacity() >= filled, "CONFLICT", "Capacity cannot be lower than the number of confirmed volunteers.");
+          input.capacity() >= filled,
+          DomainErrorCode.CONFLICT,
+          "Capacity cannot be lower than the number of confirmed volunteers.");
       require(
           filled == 0 || (start.equals(shift.getStartsAt()) && end.equals(shift.getEndsAt())),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "Remove confirmed registrations before moving this shift.");
       shift.advanceRevision();
     }
@@ -777,7 +785,7 @@ public class StaffingService {
     var page = page(first, offset, Sort.by("createdAt", "id"));
     var event = eventRow(eventId);
     access.requireEvent(actor, eventId, event.getOrganizationId());
-    var rows = data.registrations().findByShiftJobEventIdAndStatus(eventId, "CONFIRMED", page);
+    var rows = data.registrations().findByShiftJobEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED, page);
     if (rows.isEmpty()) {
       return List.of();
     }
@@ -832,7 +840,7 @@ public class StaffingService {
     for (var row :
         data.registrations()
             .findByParticipantUserIdAndStatusAndShiftJobEventSeriesIdOrderByCreatedAtDesc(
-                actor.id(), "CONFIRMED", event.getSeriesId())) {
+                actor.id(), RegistrationStatus.CONFIRMED, event.getSeriesId())) {
       for (var answer : Questions.answers(row.getAnswers())) {
         if (wanted.containsKey(answer.questionId())) {
           matches.putIfAbsent(answer.questionId(), answer);
@@ -863,7 +871,7 @@ public class StaffingService {
     }
     require(
         access.participate(new Actor(targetUser, null, false, true), eventId, org),
-        "FORBIDDEN",
+        DomainErrorCode.FORBIDDEN,
         "Participant does not have access to this event.");
     var participant = data.participants().findByUserId(targetUser).orElseThrow(StaffingService::unavailable);
     participant = data.participants().lockById(participant.getId()).orElseThrow(StaffingService::unavailable);
@@ -875,39 +883,40 @@ public class StaffingService {
     if (receipt.isPresent()) {
       require(
           receipt.get().getFingerprint().equals(fingerprint),
-          "CONFLICT",
+          DomainErrorCode.CONFLICT,
           "This request ID was already used for another action.");
       return registration(actor, receipt.get().getResultId());
     }
-    require(event.isSignupOpen() && event.isPublished(), "CLOSED", "Signup is closed for this event.");
+    require(event.isSignupOpen() && event.isPublished(), DomainErrorCode.CLOSED, "Signup is closed for this event.");
     shift = data.shifts().lockById(shiftId).orElseThrow(StaffingService::unavailable);
     if (shift.isRemoved()) {
       throw unavailable();
     }
-    require(event.getEndsAt().isAfter(Instant.now()), "CLOSED", "This event date has passed.");
-    require(shift.getEndsAt().isAfter(Instant.now()), "CLOSED", "This shift has ended.");
+    require(event.getEndsAt().isAfter(Instant.now()), DomainErrorCode.CLOSED, "This event date has passed.");
+    require(shift.getEndsAt().isAfter(Instant.now()), DomainErrorCode.CLOSED, "This shift has ended.");
     var previous =
-        data.registrations().findByParticipantIdAndShiftIdAndStatus(participant.getId(), shiftId, "CONFIRMED");
+        data.registrations()
+            .findByParticipantIdAndShiftIdAndStatus(participant.getId(), shiftId, RegistrationStatus.CONFIRMED);
     RegistrationEntity registration;
     if (previous.isPresent()) {
       registration = previous.get();
     } else {
       require(
-          data.registrations().countByShiftIdAndStatus(shiftId, "CONFIRMED") < shift.getCapacity(),
-          "FULL",
+          data.registrations().countByShiftIdAndStatus(shiftId, RegistrationStatus.CONFIRMED) < shift.getCapacity(),
+          DomainErrorCode.FULL,
           "This shift is full. Please choose another shift.");
       require(
           !data.registrations()
               .existsByParticipantIdAndStatusAndShiftStartsAtLessThanAndShiftEndsAtGreaterThan(
-                  participant.getId(), "CONFIRMED", shift.getEndsAt(), shift.getStartsAt()),
-          "OVERLAP",
+                  participant.getId(), RegistrationStatus.CONFIRMED, shift.getEndsAt(), shift.getStartsAt()),
+          DomainErrorCode.OVERLAP,
           assignment
               ? "This participant already has a shift at that time."
               : "You already have a shift at this time. View My registrations to review your" + " bookings.");
       registration = new RegistrationEntity(UUID.randomUUID());
       registration.setParticipantId(participant.getId());
       registration.setShiftId(shiftId);
-      registration.setStatus("CONFIRMED");
+      registration.setStatus(RegistrationStatus.CONFIRMED);
       // Resolving the event may have cached the job before we obtained the event lock.
       data.jobs().lockById(shift.getJobId()).orElseThrow(StaffingService::unavailable);
       registration.setAnswers(Questions.capture(shift, answers));
@@ -944,10 +953,11 @@ public class StaffingService {
     }
     data.participants().lockById(participant.getId()).orElseThrow(StaffingService::unavailable);
     registration = data.registrations().lockById(id).orElseThrow(StaffingService::unavailable);
-    registration.setStatus("CANCELLED");
+    registration.setStatus(RegistrationStatus.CANCELLED);
     registration.setUpdatedAt(Instant.now());
     if (!data.registrations()
-        .existsByParticipantIdAndShiftJobEventIdAndStatus(participant.getId(), event.getId(), "CONFIRMED")) {
+        .existsByParticipantIdAndShiftJobEventIdAndStatus(
+            participant.getId(), event.getId(), RegistrationStatus.CONFIRMED)) {
       participant.getEventConsent().remove(event.getId());
     }
     return registration(actor, registration);

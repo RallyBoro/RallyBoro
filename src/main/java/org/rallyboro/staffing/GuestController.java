@@ -3,6 +3,7 @@ package org.rallyboro.staffing;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.EventInvitations.Invitation;
@@ -49,7 +50,7 @@ public class GuestController {
       @ContextValue("clientAddress") String address) {
     if (principal != null && !(principal instanceof AnonymousAuthenticationToken)) {
       throw new DomainException(
-          "FORBIDDEN",
+          DomainErrorCode.FORBIDDEN,
           "Use your signed-in account to accept this invitation, or sign out to continue as a" + " guest.");
     }
     return guests.begin(token, displayName, returnKey, email, verificationCode, address);

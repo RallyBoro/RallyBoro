@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.AgentTokenEntity;
 import org.rallyboro.persistence.AgentTokenRepository;
 import org.rallyboro.persistence.OffsetPage;
@@ -49,7 +50,7 @@ public class AgentTokens {
   public List<AgentToken> list(Actor actor, int historyOffset, int historySize) {
     access.session(actor);
     if (historyOffset < 0 || historyOffset > 10000 || historySize < 0 || historySize > 100) {
-      throw new DomainException("INVALID_INPUT", "Invalid token history page.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid token history page.");
     }
     var now = Instant.now();
     var order = Sort.by(Sort.Direction.DESC, "expiresAt", "id");
@@ -97,26 +98,26 @@ public class AgentTokens {
   public TokenGrant create(Actor actor, UUID org, String name, boolean write, Integer days) {
     access.session(actor);
     if (!policy.allows(days)) {
-      throw new DomainException("INVALID_INPUT", "Choose an allowed API key lifetime.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Choose an allowed API key lifetime.");
     }
     // Membership removal locks the organization. Password changes and recovery lock the user.
     if (org != null) {
       data.organizations()
           .lockById(org)
-          .orElseThrow(() -> new DomainException("FORBIDDEN", "Organization unavailable."));
+          .orElseThrow(() -> new DomainException(DomainErrorCode.FORBIDDEN, "Organization unavailable."));
     }
     var user = data.users().lockById(actor.id()).orElseThrow();
     if (actor.localVersion() != null && actor.localVersion() != user.getAuthVersion()) {
-      throw new DomainException("UNAUTHENTICATED", "Please sign in again.");
+      throw new DomainException(DomainErrorCode.UNAUTHENTICATED, "Please sign in again.");
     }
     if (org != null && !access.member(actor, org)) {
       Access.denied();
     }
     if (name.isBlank() || name.length() > 80) {
-      throw new DomainException("INVALID_INPUT", "Token name must be 1–80 characters.");
+      throw new DomainException(DomainErrorCode.INVALID_INPUT, "Token name must be 1–80 characters.");
     }
     if (data.tokens().count(AgentTokenRepository.activeFor(actor.id(), Instant.now())) >= 10) {
-      throw new DomainException("LIMIT_EXCEEDED", "Revoke an existing token before creating another.");
+      throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Revoke an existing token before creating another.");
     }
     String raw = "rb_" + Accounts.secret();
     var token = new AgentTokenEntity(UUID.randomUUID());

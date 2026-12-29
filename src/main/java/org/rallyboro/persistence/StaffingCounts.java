@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.rallyboro.domain.RegistrationStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
@@ -83,7 +84,7 @@ public class StaffingCounts {
     query
         .select(cb.tuple(shift, count))
         .where(
-            cb.equal(registration.get(RegistrationEntity_.status), "CONFIRMED"),
+            cb.equal(registration.get(RegistrationEntity_.status), RegistrationStatus.CONFIRMED),
             cb.equal(
                 registration.get(RegistrationEntity_.shift).get(ShiftEntity_.job).get(JobEntity_.eventId), eventId))
         .groupBy(shift);

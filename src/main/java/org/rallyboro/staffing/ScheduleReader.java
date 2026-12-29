@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.rallyboro.domain.EventVisibility;
+import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
@@ -41,11 +43,12 @@ class ScheduleReader {
         event.getLocation(),
         event.getEventDate().toString(),
         event.getTimezone(),
-        event.getVisibility(),
+        event.getVisibility().name(),
         event.isSignupOpen(),
         event.getRevision(),
         access.manageEvent(actor, event.getId(), event.getOrganizationId()),
-        !event.getVisibility().equals("HIDDEN") && access.participate(actor, event.getId(), event.getOrganizationId()),
+        event.getVisibility() != EventVisibility.HIDDEN
+            && access.participate(actor, event.getId(), event.getOrganizationId()),
         Access.reference(event.getId(), actor.id()),
         event.getLatitude(),
         event.getLongitude(),
@@ -83,7 +86,9 @@ class ScheduleReader {
   }
 
   ShiftData shiftData(ShiftEntity shift) {
-    return shiftData(shift, Math.toIntExact(data.registrations().countByShiftIdAndStatus(shift.getId(), "CONFIRMED")));
+    return shiftData(
+        shift,
+        Math.toIntExact(data.registrations().countByShiftIdAndStatus(shift.getId(), RegistrationStatus.CONFIRMED)));
   }
 
   private static ShiftData shiftData(ShiftEntity shift, int filled) {
@@ -124,7 +129,7 @@ class ScheduleReader {
     RegistrationData row(RegistrationEntity registration, UUID user, String name) {
       return new RegistrationData(
           registration.getId(),
-          registration.getStatus(),
+          registration.getStatus().name(),
           user,
           name,
           Access.reference(event.id(), user),

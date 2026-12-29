@@ -1,24 +1,8 @@
 import { useState, type FormEvent } from "react";
-import {
-  Link,
-  useParams,
-  useSearchParams,
-  useLocation,
-} from "react-router-dom";
+import { Link, useParams, useSearchParams, useLocation, type Location } from "react-router-dom";
 import { client } from "../api";
 import * as G from "../generated";
-import {
-  availability,
-  useNow,
-  count,
-  Alert,
-  Empty,
-  Loader,
-  LoadError,
-  useLoad,
-  dateLabel,
-  shiftRange,
-} from "../ui";
+import { availability, useNow, count, Alert, Empty, Loader, LoadError, useLoad, dateLabel, shiftRange } from "../ui";
 
 function dateValue(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -31,8 +15,7 @@ export function Discovery() {
     longitude: null,
     radiusKm: null,
     fromDate: params.get("from") || dateValue(new Date()),
-    throughDate:
-      params.get("through") || dateValue(new Date(Date.now() + 90 * 86400000)),
+    throughDate: params.get("through") || dateValue(new Date(Date.now() + 90 * 86400000)),
   }));
   const [offset, setOffset] = useState(0);
   const [latitude, setLatitude] = useState("");
@@ -40,19 +23,13 @@ export function Discovery() {
   const [nearby, setNearby] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
-  const load = useLoad(
-    () => client.request(G.PublicEventsDocument, { input, offset }),
-    [input, offset],
-  );
+  const load = useLoad(() => client.request(G.PublicEventsDocument, { input, offset }), [input, offset]);
   function search(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setError("");
     setOffset(0);
-    setParams(
-      { from: String(f.get("from")), through: String(f.get("through")) },
-      { replace: true },
-    );
+    setParams({ from: String(f.get("from")), through: String(f.get("through")) }, { replace: true });
     setInput({
       fromDate: String(f.get("from")),
       throughDate: String(f.get("through")),
@@ -76,9 +53,7 @@ export function Discovery() {
       },
       () => {
         setLocating(false);
-        setError(
-          "Could not get your location. Allow location access or enter coordinates instead.",
-        );
+        setError("Could not get your location. Allow location access or enter coordinates instead.");
       },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
     );
@@ -92,21 +67,11 @@ export function Discovery() {
         <div className="form-grid">
           <label>
             From date
-            <input
-              type="date"
-              name="from"
-              defaultValue={input.fromDate}
-              required
-            />
+            <input type="date" name="from" defaultValue={input.fromDate} required />
           </label>
           <label>
             Through date
-            <input
-              type="date"
-              name="through"
-              defaultValue={input.throughDate}
-              required
-            />
+            <input type="date" name="through" defaultValue={input.throughDate} required />
           </label>
         </div>
         <label className="check">
@@ -163,20 +128,11 @@ export function Discovery() {
               </label>
               <label>
                 Within miles
-                <input
-                  type="number"
-                  step="any"
-                  name="radius"
-                  min={0.1}
-                  max={310}
-                  defaultValue={25}
-                  required
-                />
+                <input type="number" step="any" name="radius" min={0.1} max={310} defaultValue={25} required />
               </label>
             </div>
             <p className="small muted">
-              Approximate straight-line distance. Your search location is used
-              for this request and is not saved.
+              Approximate straight-line distance. Your search location is used for this request and is not saved.
             </p>
           </>
         )}
@@ -196,20 +152,15 @@ export function Discovery() {
             </p>
             {load.data.publicEvents.items.length === 0 ? (
               <Empty title="No public events found">
-                Try different dates or a wider radius. Nearby searches include
-                only events with venue coordinates.
+                Try different dates or a wider radius. Nearby searches include only events with venue coordinates.
               </Empty>
             ) : (
               <div className="event-grid">
                 {load.data.publicEvents.items.map((event) => (
                   <article className="event-card" key={event.id}>
                     <div className="card-top">
-                      <span className="event-date">
-                        {dateLabel(event.eventDate)}
-                      </span>
-                      <span>
-                        {event.signupOpen ? "View schedule" : "Signup closed"}
-                      </span>
+                      <span className="event-date">{dateLabel(event.eventDate)}</span>
+                      <span>{event.signupOpen ? "View schedule" : "Signup closed"}</span>
                     </div>
                     <div className="card-heading">
                       <h2>
@@ -223,31 +174,19 @@ export function Discovery() {
                       </h2>
                     </div>
                     <p>{event.organizationName}</p>
-                    <p className="location">
-                      {event.location || "Location to be confirmed"}
-                    </p>
-                    {event.distanceKm != null && (
-                      <p>
-                        {(event.distanceKm / 1.609344).toFixed(1)} miles away
-                      </p>
-                    )}
+                    <p className="location">{event.location || "Location to be confirmed"}</p>
+                    {event.distanceKm != null && <p>{(event.distanceKm / 1.609344).toFixed(1)} miles away</p>}
                     <p className="card-description">{event.description}</p>
                   </article>
                 ))}
               </div>
             )}
             <div className="pagination">
-              <button
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - 12))}
-              >
+              <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 12))}>
                 Previous
               </button>
               <span>{count(load.data.publicEvents.total, "event")}</span>
-              <button
-                disabled={offset + 12 >= load.data.publicEvents.total}
-                onClick={() => setOffset(offset + 12)}
-              >
+              <button disabled={offset + 12 >= load.data.publicEvents.total} onClick={() => setOffset(offset + 12)}>
                 Next
               </button>
             </div>
@@ -266,22 +205,14 @@ export function PublicEventView({
   discoveryEnabled: boolean;
 }) {
   const { id } = useParams();
-  const location = useLocation();
+  const location = useLocation() as Location<{ from?: string } | null>;
   const now = useNow();
-  const load = useLoad(
-    () => client.request(G.PublicEventDocument, { id: id! }),
-    [id],
-    true,
-    true,
-  );
+  const load = useLoad(() => client.request(G.PublicEventDocument, { id: id! }), [id], true, true);
   const event = load.data?.publicEvent;
   const state = event && availability(event, now);
   return (
     <>
-      <Link
-        className="back"
-        to={discoveryEnabled ? (location.state?.from ?? "/discover") : "/"}
-      >
+      <Link className="back" to={discoveryEnabled ? (location.state?.from ?? "/discover") : "/"}>
         {discoveryEnabled ? "← Browse public events" : "← Home"}
       </Link>
       {load.loading ? (
@@ -314,24 +245,13 @@ export function PublicEventView({
               </p>
               {state?.open &&
                 (viewer ? (
-                  <Link
-                    className="button primary"
-                    to={"/events/" + event.id}
-                    state={{ from: location.pathname }}
-                  >
+                  <Link className="button primary" to={"/events/" + event.id} state={{ from: location.pathname }}>
                     View signup options
                   </Link>
                 ) : (
                   <>
-                    <p>
-                      Ask the organizer for an invitation if you aren’t a
-                      member.
-                    </p>
-                    <Link
-                      className="button"
-                      to={"/events/" + event.id}
-                      state={{ from: location.pathname }}
-                    >
+                    <p>Ask the organizer for an invitation if you aren’t a member.</p>
+                    <Link className="button" to={"/events/" + event.id} state={{ from: location.pathname }}>
                       Sign in to open signup
                     </Link>
                   </>

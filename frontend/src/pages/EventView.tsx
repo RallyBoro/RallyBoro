@@ -2,16 +2,8 @@ import { Templates } from "./Templates";
 import { useSignupQuestions } from "./Questions";
 import { Supplies } from "./Supplies";
 import { useContext, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
-import {
-  ArrowDown,
-  ArrowLeft,
-  CalendarDays,
-  Clock3,
-  MapPin,
-  RefreshCw,
-  Pencil,
-} from "lucide-react";
+import { Link, type Location, useLocation, useParams } from "react-router-dom";
+import { ArrowDown, ArrowLeft, CalendarDays, Clock3, MapPin, RefreshCw, Pencil } from "lucide-react";
 import { client, message } from "../api";
 import {
   Alert,
@@ -38,10 +30,9 @@ export function EventView() {
 }
 
 function Schedule({ id }: { id: string }) {
-  const location = useLocation();
+  const location = useLocation() as Location<{ from?: string } | null>;
   const session = useContext(Session);
-  const from: string =
-    location.state?.from ?? (session ? "/" : "/invited-events");
+  const from: string = location.state?.from ?? (session ? "/" : "/invited-events");
   const backLabel = from.startsWith("/invited-events")
     ? "Invited events"
     : from.startsWith("/my-registrations")
@@ -50,12 +41,7 @@ function Schedule({ id }: { id: string }) {
         ? "Public event"
         : "Events";
   const [busy, setBusy] = useState("");
-  const load = useLoad(
-    () => client.request(G.EventDocument, { id }),
-    [id],
-    true,
-    !busy,
-  );
+  const load = useLoad(() => client.request(G.EventDocument, { id }), [id], true, !busy);
   const now = useNow();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -69,18 +55,15 @@ function Schedule({ id }: { id: string }) {
     setError("");
     setFeedback(undefined);
     try {
-      const { signup } = await submit(
-        JSON.stringify([shiftId, answers]),
-        (requestId) =>
-          client.request(G.SignupDocument, { shiftId, requestId, answers }),
+      const { signup } = await submit(JSON.stringify([shiftId, answers]), (requestId) =>
+        client.request(G.SignupDocument, { shiftId, requestId, answers }),
       );
       setFeedback(
         signup.status === "CONFIRMED"
           ? { shiftId }
           : {
               shiftId,
-              error:
-                "The earlier booking was cancelled. Choose Sign up again to make a new booking.",
+              error: "The earlier booking was cancelled. Choose Sign up again to make a new booking.",
             },
       );
     } catch (error) {
@@ -92,8 +75,9 @@ function Schedule({ id }: { id: string }) {
   }
 
   async function cancel(id: string, job: string, range: string) {
-    if (!confirm("Cancel " + job + " on " + range + " and free your place?"))
+    if (!confirm("Cancel " + job + " on " + range + " and free your place?")) {
       return;
+    }
     setBusy(id);
     setNotice("");
     setError("");
@@ -119,26 +103,24 @@ function Schedule({ id }: { id: string }) {
       <ArrowLeft size={16} aria-hidden /> Back to {backLabel}
     </Link>
   );
-  if (load.loading) return <Loader />;
-  if (load.error || !load.data)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error || !load.data) {
     return (
       <>
         {load.code === "FORBIDDEN" || load.code === "NOT_FOUND" ? (
           <Alert>This event is unavailable to your account.</Alert>
         ) : (
-          <LoadError
-            error={load.error ?? "Event unavailable"}
-            retry={refresh}
-          />
+          <LoadError error={load.error ?? "Event unavailable"} retry={refresh} />
         )}
         {back}
       </>
     );
+  }
 
   const event = load.data.event;
-  const guidance = new Map(
-    load.data.signupGuidance.map((item) => [item.shiftId, item]),
-  );
+  const guidance = new Map(load.data.signupGuidance.map((item) => [item.shiftId, item]));
   const { active, open } = availability(event, now);
   const canSignUp = event.canParticipate && event.signupOpen;
   const opening =
@@ -187,10 +169,7 @@ function Schedule({ id }: { id: string }) {
           </Link>
           {event.canAddDates && <AddDates event={event} onChanged={refresh} />}
           {session?.templatesEnabled && event.canAddDates && (
-            <Templates
-              organizationId={event.organizationId}
-              source={{ event, count: load.data.seriesDates.length }}
-            />
+            <Templates organizationId={event.organizationId} source={{ event, count: load.data.seriesDates.length }} />
           )}
           <EventAccess event={event} onChanged={refresh} />
         </div>
@@ -201,9 +180,7 @@ function Schedule({ id }: { id: string }) {
             <ArrowDown aria-hidden size={15} /> Jump to openings
           </a>
         )}
-        {event.visibility === "PUBLIC" && (
-          <Link to={`/public/events/${event.id}`}>Public event link</Link>
-        )}
+        {event.visibility === "PUBLIC" && <Link to={`/public/events/${event.id}`}>Public event link</Link>}
         <details>
           <summary>Event reference</summary>
           <span>{event.reference}</span>
@@ -227,8 +204,7 @@ function Schedule({ id }: { id: string }) {
           aria-label="Refresh availability"
           title="Refresh availability"
         >
-          <RefreshCw aria-hidden size={16} />{" "}
-          <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
+          <RefreshCw aria-hidden size={16} /> <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
         </button>
       </div>
       {error && <Alert>{error}</Alert>}

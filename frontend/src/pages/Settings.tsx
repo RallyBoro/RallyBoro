@@ -10,16 +10,11 @@ export function Settings({
   memberships: G.ViewerQuery["viewer"]["memberships"];
   policy: G.AppInfoQuery["appInfo"];
 }) {
-  const [lifetime, setLifetime] = useState(
-    String(policy.apiKeyDefaultDays ?? "never"),
-  );
+  const [lifetime, setLifetime] = useState(String(policy.apiKeyDefaultDays ?? "never"));
   const [org, setOrg] = useState("");
   const endpoint = new URL("/graphql", window.location.origin).href;
   const [offset, setOffset] = useState(0);
-  const load = useLoad(
-    () => client.request(G.TokensDocument, { offset }),
-    [offset],
-  );
+  const load = useLoad(() => client.request(G.TokensDocument, { offset }), [offset]);
   const tokens = load.data?.agentTokens ?? [];
   const history = tokens.filter((t) => t.revoked || t.expired);
   const [error, setError] = useState("");
@@ -44,8 +39,7 @@ export function Settings({
               organizationId: org,
             })
           ).createAgentToken
-        : (await client.request(G.CreatePersonalTokenDocument, input))
-            .createPersonalToken;
+        : (await client.request(G.CreatePersonalTokenDocument, input)).createPersonalToken;
       setToken(grant.token);
       load.refresh();
     } catch (e) {
@@ -55,8 +49,9 @@ export function Settings({
     }
   }
   async function revoke(id: string) {
-    if (!confirm("Revoke this API key? Apps using it will lose access."))
+    if (!confirm("Revoke this API key? Apps using it will lose access.")) {
       return;
+    }
     setBusy(true);
     setError("");
     setToken("");
@@ -74,9 +69,7 @@ export function Settings({
       <div className="page-heading">
         <div>
           <h1>API keys &amp; integrations</h1>
-          <p className="muted">
-            Give a trusted app or agent access without sharing your password.
-          </p>
+          <p className="muted">Give a trusted app or agent access without sharing your password.</p>
         </div>
       </div>
       <CalendarTools />
@@ -84,16 +77,8 @@ export function Settings({
       {token && (
         <section className="panel">
           <h2>Save your API key</h2>
-          <p>
-            Shown once. Store it privately. Never paste it into shared
-            conversations or source files.
-          </p>
-          <textarea
-            aria-label="New API key"
-            readOnly
-            value={token}
-            onFocus={(e) => e.currentTarget.select()}
-          />
+          <p>Shown once. Store it privately. Never paste it into shared conversations or source files.</p>
+          <textarea aria-label="New API key" readOnly value={token} onFocus={(e) => e.currentTarget.select()} />
           <CopyButton value={token} label="Copy API key" />
           <button onClick={() => setToken("")}>Dismiss key</button>
         </section>
@@ -105,12 +90,7 @@ export function Settings({
         </p>
         <div className="action-row">
           <CopyButton label="Copy endpoint" value={endpoint} />
-          <a
-            className="button"
-            href="/api/docs"
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a className="button" href="/api/docs" target="_blank" rel="noreferrer">
             API guide
           </a>
           <a className="button" href="/llms.txt" download="rallyboro-agent.txt">
@@ -142,11 +122,7 @@ export function Settings({
         </p>
         <label>
           Expires after
-          <select
-            name="days"
-            value={lifetime}
-            onChange={(e) => setLifetime(e.target.value)}
-          >
+          <select name="days" value={lifetime} onChange={(e) => setLifetime(e.target.value)}>
             {policy.apiKeyLifetimes.map((days) => (
               <option key={days} value={days}>
                 {days} {days === 1 ? "day" : "days"}
@@ -157,15 +133,12 @@ export function Settings({
         </label>
         {lifetime === "never" && (
           <p className="small muted">
-            This key stays valid until you revoke it or an account security
-            change invalidates it.
+            This key stays valid until you revoke it or an account security change invalidates it.
           </p>
         )}
         <label key={org} className="check">
           <input type="checkbox" name="write" />{" "}
-          {org
-            ? "Allow changes within my staffing permissions"
-            : "Allow signing up and cancelling my shifts"}
+          {org ? "Allow changes within my staffing permissions" : "Allow signing up and cancelling my shifts"}
         </label>
         <button className="primary" disabled={busy}>
           Create API key
@@ -187,22 +160,14 @@ export function Settings({
                 </strong>
                 <p className="small muted">
                   {t.writeEnabled ? "Read & write" : "Read only"} ·{" "}
-                  {t.expiresAt
-                    ? "Expires " + new Date(t.expiresAt).toLocaleDateString()
-                    : "Never expires"}{" "}
-                  ·{" "}
+                  {t.expiresAt ? "Expires " + new Date(t.expiresAt).toLocaleDateString() : "Never expires"} ·{" "}
                   {t.revoked ? "Revoked" : t.expired ? "Expired" : "Active"}
                 </p>
                 <p className="small muted">
-                  {t.lastUsedAt
-                    ? "Last used " + new Date(t.lastUsedAt).toLocaleString()
-                    : "No recorded use"}
+                  {t.lastUsedAt ? "Last used " + new Date(t.lastUsedAt).toLocaleString() : "No recorded use"}
                 </p>
               </div>
-              <button
-                disabled={busy || t.revoked || t.expired}
-                onClick={() => revoke(t.id)}
-              >
+              <button disabled={busy || t.revoked || t.expired} onClick={() => revoke(t.id)}>
                 Revoke
               </button>
             </div>
@@ -211,10 +176,7 @@ export function Settings({
             <button disabled={!offset} onClick={() => setOffset(offset - 25)}>
               Previous key history
             </button>
-            <button
-              disabled={history.length < 25 || offset >= 10000}
-              onClick={() => setOffset(offset + 25)}
-            >
+            <button disabled={history.length < 25 || offset >= 10000} onClick={() => setOffset(offset + 25)}>
               Next key history
             </button>
           </div>

@@ -1,10 +1,16 @@
+import { operation } from "./graphql";
 import { test, expect, type Page } from "@playwright/test";
+import type {
+  AssignMutation,
+  SaveShiftMutation,
+  EventsQueryVariables,
+  OrganizationEventsQueryVariables,
+} from "../src/generated";
 import fs from "node:fs";
 const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file)
-  throw new Error(
-    "Set RALLYBORO_TEST_CREDENTIALS_FILE to a protected synthetic-test credential file.",
-  );
+if (!file) {
+  throw new Error("Set RALLYBORO_TEST_CREDENTIALS_FILE to a protected synthetic-test credential file.");
+}
 const credentials = Object.fromEntries(
   fs
     .readFileSync(file, "utf8")
@@ -27,9 +33,7 @@ async function login(page: Page, user: string) {
     }),
   ).toBeVisible();
 }
-test("organizer creates staffing; volunteer signs up and cancels; coverage persists", async ({
-  browser,
-}, info) => {
+test("organizer creates staffing; volunteer signs up and cancels; coverage persists", async ({ browser }, info) => {
   const organizer = await browser.newContext({
     viewport: info.project.use.viewport,
     isMobile: !!info.project.use.isMobile,
@@ -42,24 +46,18 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   });
   const page = await organizer.newPage();
   const second = await volunteer.newPage();
-  const date = new Date(Date.now() + (14 + info.repeatEachIndex) * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const date = new Date(Date.now() + (14 + info.repeatEachIndex) * 86400000).toISOString().slice(0, 10);
   const title = `Community supper (${info.project.name} test ${info.repeatEachIndex})`;
   await login(page, "organizer");
   await page.getByRole("link", { name: "Create event" }).click();
   await page.getByLabel("Event title").fill(title);
-  await page
-    .getByLabel("Description", { exact: true })
-    .fill("Synthetic browser-test event.");
+  await page.getByLabel("Description", { exact: true }).fill("Synthetic browser-test event.");
   await page.getByLabel("Date", { exact: true }).fill(date);
   await page.getByLabel("Timezone", { exact: true }).fill("UTC");
   await page.getByLabel("Location", { exact: true }).fill("Community hall");
   await page.getByLabel("Visibility").selectOption("PRIVATE");
   await page.getByRole("button", { name: "Save event", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Edit event", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit event", exact: true })).toBeVisible();
   for (const [name, start, end] of [
     ["Welcome team", "09:00", "10:00"],
     ["Food service", "09:30", "10:30"],
@@ -87,37 +85,29 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
         (response) =>
           new URL(response.url()).pathname === "/graphql" &&
           response.request().method() === "POST" &&
-          /mutation SaveShift\b/.test(response.request().postDataJSON().query),
+          /mutation SaveShift\b/.test(operation(response.request()).query),
         { timeout: 15000 },
       ),
       submit.click(),
     ]);
     expect(response.status()).toBe(200);
-    const result = await response.json();
+    const result = (await response.json()) as { data: SaveShiftMutation; errors?: unknown[] };
     expect(result.errors?.length ?? 0).toBe(0);
     expect(result.data.saveShift.id).toBeTruthy();
     await expect(page.getByRole("status")).toHaveText("Shift saved.", {
       timeout: 15000,
     });
     await panel.getByRole("button", { name: "Edit shift for " + name }).click();
-    await expect(panel.getByLabel("Start (UTC)")).toHaveValue(
-      date + "T" + start,
-    );
+    await expect(panel.getByLabel("Start (UTC)")).toHaveValue(date + "T" + start);
     await expect(panel.getByLabel("End (UTC)")).toHaveValue(date + "T" + end);
     await panel.getByRole("button", { name: "Cancel" }).click();
   }
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Welcome team", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Food service", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome team", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Food service", exact: true })).toBeVisible();
 
   // Confirm a second shift defaults to the preceding end time. Declining a duplicate leaves the draft open.
-  await page
-    .getByRole("button", { name: "Add shift for Welcome team" })
-    .click();
+  await page.getByRole("button", { name: "Add shift for Welcome team" }).click();
   await expect(page.getByLabel("Start (UTC)")).toHaveValue(date + "T10:00");
   await page.getByLabel("Start (UTC)").fill(date + "T09:00");
   await page.getByLabel("End (UTC)").fill(date + "T10:00");
@@ -126,9 +116,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await expect(page.getByLabel("Start (UTC)")).toBeEnabled();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(
-    page.getByRole("button", { name: /Edit shift for Welcome team/ }),
-  ).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Edit shift for Welcome team/ })).toHaveCount(1);
 
   await page.getByRole("button", { name: "New job" }).click();
   await page.getByLabel("Job name").fill("   ");
@@ -149,41 +137,29 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.getByLabel("Event title").fill(title);
   await page.getByLabel("Open volunteer signup").check();
   await page.getByRole("button", { name: "Save event", exact: true }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Event saved." }),
-  ).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Event saved." })).toBeVisible();
   await page.getByRole("link", { name: /View event/ }).click();
-  await expect(
-    page.getByRole("heading", { name: title, exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   const eventUrl = page.url();
   await login(second, "volunteer");
   const firstCard = second.locator(".event-card").first();
-  await expect(
-    firstCard.getByRole("link", { name: /^View (event|dates) ·/ }),
-  ).toBeInViewport();
-  const actionBounds = await firstCard
-    .getByRole("link", { name: /^View (event|dates) ·/ })
-    .boundingBox();
-  expect(actionBounds!.y + actionBounds!.height).toBeLessThanOrEqual(
-    info.project.use.viewport!.height,
-  );
+  await expect(firstCard.getByRole("link", { name: /^View (event|dates) ·/ })).toBeInViewport();
+  const actionBounds = await firstCard.getByRole("link", { name: /^View (event|dates) ·/ }).boundingBox();
+  expect(actionBounds!.y + actionBounds!.height).toBeLessThanOrEqual(info.project.use.viewport!.height);
   await second.locator(".account-menu summary").click();
-  await expect(
-    second.getByRole("link", { name: "API keys & integrations" }),
-  ).toBeVisible();
+  await expect(second.getByRole("link", { name: "API keys & integrations" })).toBeVisible();
   await expect(second.getByRole("button", { name: "Sign out" })).toBeVisible();
   await second.locator(".account-menu summary").click();
-  await expect(
-    second.getByRole("link", { name: "API keys & integrations" }),
-  ).toBeHidden();
+  await expect(second.getByRole("link", { name: "API keys & integrations" })).toBeHidden();
   await second.goto(eventUrl);
   const attempts: string[] = [];
   await second.route("**/graphql", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = operation<{ requestId: string }>(route.request());
     if (body.query.includes("mutation Signup")) {
       attempts.push(body.variables.requestId);
-      if (attempts.length === 1) return route.abort();
+      if (attempts.length === 1) {
+        return route.abort();
+      }
     }
     return route.continue();
   });
@@ -196,48 +172,30 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
     .getByRole("button", { name: /^Sign up for / })
     .first()
     .click();
-  await expect(
-    second.getByRole("status").filter({ hasText: "You’re confirmed" }),
-  ).toBeVisible();
+  await expect(second.getByRole("status").filter({ hasText: "You’re confirmed" })).toBeVisible();
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toBe(attempts[0]);
   await second.unroute("**/graphql");
-  await expect(
-    second.getByRole("button", { name: "Registered", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    second.getByRole("button", { name: "Time conflict", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    second
-      .locator(".signup-guidance")
-      .filter({ hasText: "You already have a shift" }),
-  ).toContainText("View My registrations");
-  // Returning to the tab refreshes availability without a manual reload.
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange")),
+  await expect(second.getByRole("button", { name: "Registered", exact: true })).toBeDisabled();
+  await expect(second.getByRole("button", { name: "Time conflict", exact: true })).toBeDisabled();
+  await expect(second.locator(".signup-guidance").filter({ hasText: "You already have a shift" })).toContainText(
+    "View My registrations",
   );
+  // Returning to the tab refreshes availability without a manual reload.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.locator(".coverage .shift-row")).toHaveCount(1);
   await page.locator(".coverage .shared-contact summary").click();
-  await expect(page.locator(".coverage .contact-details")).toContainText(
-    "No contact details shared",
-  );
+  await expect(page.locator(".coverage .contact-details")).toContainText("No contact details shared");
 
   // A live booking protects its times while the organizer expands the schedule.
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
-  const liveJob = page
-    .locator(".editor-job")
-    .filter({ hasText: "1 of 2 filled" });
-  await expect(liveJob.getByRole("button", { name: /^Edit job/ })).toHaveCount(
-    0,
-  );
+  const liveJob = page.locator(".editor-job").filter({ hasText: "1 of 2 filled" });
+  await expect(liveJob.getByRole("button", { name: /^Edit job/ })).toHaveCount(0);
   await liveJob.getByRole("button", { name: /^Edit shift for/ }).click();
   const bookedForm = page.locator(".editor-slot form");
   await expect(bookedForm.getByLabel("Start (UTC)")).not.toBeEditable();
   await expect(bookedForm.getByLabel("Capacity")).toHaveAttribute("min", "1");
-  await expect(
-    bookedForm.getByRole("button", { name: "Delete shift" }),
-  ).toHaveCount(0);
+  await expect(bookedForm.getByRole("button", { name: "Delete shift" })).toHaveCount(0);
   await bookedForm.getByRole("button", { name: "Cancel" }).click();
   await liveJob.getByRole("button", { name: /^Add shift for/ }).click();
   await liveJob.getByRole("button", { name: "Add shift", exact: true }).click();
@@ -255,18 +213,14 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.getByRole("button", { name: "Add job", exact: true }).click();
   await page.getByRole("button", { name: "Add shift for Cleanup" }).click();
   await page.getByRole("button", { name: "Add shift", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: /Edit shift for Cleanup/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Edit shift for Cleanup/ })).toBeVisible();
   await page.getByRole("button", { name: "Edit job Cleanup" }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete job" }).click();
   await expect(page.getByRole("heading", { name: "Cleanup" })).toHaveCount(0);
   await page.getByRole("link", { name: "View event" }).click();
   await expect(page.locator(".coverage .shift-row")).toHaveCount(1);
-  await second
-    .getByRole("link", { name: /^My (registrations|shifts)$/ })
-    .click();
+  await second.getByRole("link", { name: /^My (registrations|shifts)$/ }).click();
   const card = second.locator(".registration-card").filter({ hasText: title });
   await expect(card).toContainText("Confirmed");
   const download = second.waitForEvent("download");
@@ -285,75 +239,51 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   expect((await second.request.get(url)).status()).toBe(404);
   second.once("dialog", (dialog) => dialog.accept());
   await card.getByRole("button", { name: "Cancel registration" }).click();
-  await expect(
-    second.getByRole("status").filter({ hasText: "Cancelled" }),
-  ).toBeVisible();
+  await expect(second.getByRole("status").filter({ hasText: "Cancelled" })).toBeVisible();
   await expect(card).toHaveCount(0);
   await expect(second.getByRole("button", { name: "History" })).toHaveCount(0);
   await page.getByRole("button", { name: "Refresh availability" }).click();
-  await expect(page.locator(".coverage")).toContainText(
-    "No confirmed assignments yet.",
-  );
+  await expect(page.locator(".coverage")).toContainText("No confirmed assignments yet.");
   await expect(page.locator(".stats")).toContainText("0/4");
-  await expect(
-    page.getByRole("heading", { name: title, exact: true }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await second.goto(eventUrl);
-  await expect(
-    second.getByRole("button", { name: /^Sign up for / }),
-  ).toHaveCount(2);
+  await expect(second.getByRole("button", { name: /^Sign up for / })).toHaveCount(2);
   // The assignment commits, its response is lost, and the volunteer cancels before retry.
   const assignments: string[] = [];
   await page.route("**/graphql", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = operation<{ requestId: string }>(route.request());
     if (body.query.includes("mutation Assign(")) {
       assignments.push(body.variables.requestId);
       if (assignments.length === 1) {
         const response = await route.fetch();
-        expect((await response.json()).data.assignVolunteer.status).toBe(
-          "CONFIRMED",
-        );
+        expect(((await response.json()) as { data: AssignMutation }).data.assignVolunteer.status).toBe("CONFIRMED");
         return route.abort();
       }
     }
     return route.continue();
   });
   const form = page.locator(".assign-form");
-  const volunteerOption = form
-    .locator("select[name=person] option")
-    .filter({ hasText: "Synthetic volunteer" });
-  await form
-    .locator("select[name=person]")
-    .selectOption((await volunteerOption.getAttribute("value")) as string);
+  const volunteerOption = form.locator("select[name=person] option").filter({ hasText: "Synthetic volunteer" });
+  await form.locator("select[name=person]").selectOption(await volunteerOption.getAttribute("value"));
   await form.locator("select[name=shift]").selectOption({ index: 1 });
   const assign = form.getByRole("button", { name: "Assign volunteer" });
   await assign.click();
   await expect(page.locator(".coverage").getByRole("alert")).toBeVisible();
-  await second
-    .getByRole("link", { name: /^My (registrations|shifts)$/ })
-    .click();
+  await second.getByRole("link", { name: /^My (registrations|shifts)$/ }).click();
   second.once("dialog", (dialog) => dialog.accept());
   await card.getByRole("button", { name: "Cancel registration" }).click();
-  await expect(
-    second.getByRole("status").filter({ hasText: "Cancelled" }),
-  ).toBeVisible();
+  await expect(second.getByRole("status").filter({ hasText: "Cancelled" })).toBeVisible();
   await expect(card).toHaveCount(0);
   await assign.click();
-  await expect(page.getByRole("alert")).toContainText(
-    "earlier assignment was cancelled",
-  );
+  await expect(page.getByRole("alert")).toContainText("earlier assignment was cancelled");
   expect(assignments).toHaveLength(2);
   expect(assignments[1]).toBe(assignments[0]);
   await expect(page.locator(".stats")).toContainText("0/4");
   await page.unroute("**/graphql");
   let failEventOnce = true;
   await second.route("**/graphql", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = operation<{ requestId: string }>(route.request());
     if (failEventOnce && /query Event\b/.test(body.query ?? "")) {
       failEventOnce = false;
       await route.fulfill({
@@ -361,17 +291,15 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
         contentType: "application/json",
         body: "{}",
       });
-    } else await route.continue();
+    } else {
+      await route.continue();
+    }
   });
   await second.goto(eventUrl);
   await expect(second.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(
-    second.getByRole("link", { name: "Back to Events" }),
-  ).toBeVisible();
+  await expect(second.getByRole("link", { name: "Back to Events" })).toBeVisible();
   await second.getByRole("button", { name: "Try again" }).click();
-  await expect(
-    second.getByRole("heading", { name: title, exact: true }),
-  ).toBeVisible();
+  await expect(second.getByRole("heading", { name: title, exact: true })).toBeVisible();
   // An uninvolved volunteer must get a safe way back from a hidden deep link.
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
   await page.getByRole("button", { name: "Edit details" }).click();
@@ -379,9 +307,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await expect(page.getByLabel("Open volunteer signup")).not.toBeChecked();
   await expect(page.getByLabel("Open volunteer signup")).toBeDisabled();
   await page.getByRole("button", { name: "Save event", exact: true }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Event saved." }),
-  ).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Event saved." })).toBeVisible();
   const helperContext = await browser.newContext({
     viewport: info.project.use.viewport,
     isMobile: !!info.project.use.isMobile,
@@ -390,19 +316,11 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   const helper = await helperContext.newPage();
   await login(helper, "helper");
   await helper.goto(eventUrl);
-  await expect(helper.getByRole("alert")).toHaveText(
-    "This event is unavailable to your account.",
-  );
-  await expect(helper.getByRole("button", { name: "Try again" })).toHaveCount(
-    0,
-  );
-  await expect(
-    helper.getByRole("heading", { name: title, exact: true }),
-  ).toHaveCount(0);
+  await expect(helper.getByRole("alert")).toHaveText("This event is unavailable to your account.");
+  await expect(helper.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(helper.getByRole("heading", { name: title, exact: true })).toHaveCount(0);
   await helper.getByRole("link", { name: "Back to Events" }).click();
-  await expect(
-    helper.getByRole("heading", { name: "Find your next shift" }),
-  ).toBeVisible();
+  await expect(helper.getByRole("heading", { name: "Find your next shift" })).toBeVisible();
   await helperContext.close();
   if (process.env.RALLYBORO_QA_SCREENSHOTS) {
     await page.screenshot({
@@ -414,45 +332,35 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await volunteer.close();
 });
 
-test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async ({
-  page,
-}) => {
+test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async ({ page }) => {
   await login(page, "organizer");
   await page.route("**/graphql", async (route) => {
-    const { query, variables } = route.request().postDataJSON();
+    const { query, variables } = operation<OrganizationEventsQueryVariables>(route.request());
     if (query.includes("OrganizationEvents")) {
-      const items = Array.from(
-        { length: variables.offset ? 1 : 25 },
-        (_, i) => ({
-          id: "event" + (i + variables.offset),
-          title: "Event " + (i + variables.offset),
-          eventDate: "2030-03-01",
-          managers: ["Test organizer"],
-        }),
-      );
+      const items = Array.from({ length: variables.offset ? 1 : 25 }, (_, i) => ({
+        id: "event" + (i + variables.offset),
+        title: "Event " + (i + variables.offset),
+        eventDate: "2030-03-01",
+        managers: ["Test organizer"],
+      }));
       return route.fulfill({
         json: {
           data: { events: { total: 26, items, allEvents: ["Test owner"] } },
         },
       });
     }
-    if (query.includes("EventManagers"))
+    if (query.includes("EventManagers")) {
       return route.fulfill({ json: { data: { eventManagers: [] } } });
+    }
     return route.continue();
   });
   await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
   await page.getByRole("button", { name: "Event access", exact: true }).click();
-  await expect(
-    page.getByText("Individual grants · Test organizer"),
-  ).toHaveCount(25);
+  await expect(page.getByText("Individual grants · Test organizer")).toHaveCount(25);
   await page.getByRole("button", { name: "Manage access" }).first().click();
-  await expect(
-    page.getByRole("button", { name: "Grant event access" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Grant event access" })).toBeVisible();
   await page.getByRole("button", { name: "Next events" }).click();
-  await expect(
-    page.getByRole("button", { name: "Grant event access" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Grant event access" })).toHaveCount(0);
   await page.getByRole("button", { name: "Members & invitations" }).click();
   const picker = page.locator("select").filter({ hasText: "Choose an event" });
   await page.getByLabel("Invitation permissions").selectOption("event");
@@ -465,9 +373,7 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
   await page.getByRole("button", { name: "Next events" }).click();
   await expect(picker.locator("option")).toHaveCount(2);
   await expect(picker).toHaveValue("");
-  await expect(
-    page.getByRole("button", { name: "Grant event access" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Grant event access" })).toHaveCount(0);
   await expect(invite).toBeDisabled();
   await picker.selectOption("event25");
   await expect(invite).toBeEnabled();
@@ -475,9 +381,7 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
   await expect(invite).toBeDisabled();
 });
 
-test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
-  page,
-}, info) => {
+test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({ page }, info) => {
   const event = {
     id: "concert",
     title: "Spring concert and community volunteer recognition evening",
@@ -512,7 +416,7 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
     ],
   };
   await page.route("**/graphql", async (route) => {
-    const { query, variables } = route.request().postDataJSON();
+    const { query, variables } = operation<EventsQueryVariables>(route.request());
     if (query.includes("query Events(")) {
       const events = variables.past
         ? {
@@ -529,12 +433,14 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
         : { total: 0, items: [] };
       return route.fulfill({ json: { data: { events } } });
     }
-    if (query.includes("query Supplies("))
+    if (query.includes("query Supplies(")) {
       return route.fulfill({ json: { data: { supplies: [] } } });
-    if (query.includes("query Event("))
+    }
+    if (query.includes("query Event(")) {
       return route.fulfill({
         json: { data: { event, seriesDates: [], signupGuidance: [] } },
       });
+    }
     return route.continue();
   });
   await login(page, "volunteer");
@@ -542,8 +448,7 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
   await page.getByRole("button", { name: "Next", exact: true }).click();
   const link = page.getByRole("link", { name: /View event · Spring concert/ });
   await expect(link).toBeVisible();
-  const fits = () =>
-    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   expect(await fits()).toBe(true);
   await link.click();
   await expect(page.getByRole("button", { name: "Ended" })).toBeDisabled();
@@ -563,24 +468,15 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({
     await logout.scrollIntoViewIfNeeded();
     await expect(logout).toBeInViewport({ ratio: 1 });
     await logout.click();
-    await expect(
-      page.getByRole("heading", { name: /^(Sign in|Browse public events)$/ }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^(Sign in|Browse public events)$/ })).toBeVisible();
   }
 });
 
-test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async ({
-  page,
-  browser,
-}, info) => {
+test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async ({ page, browser }, info) => {
   await login(page, "organizer");
   await page.getByRole("link", { name: "Create event" }).click();
-  await page
-    .getByLabel("Event title")
-    .fill("Night supplies " + info.project.name);
-  await page
-    .getByLabel("Date", { exact: true })
-    .fill(new Date(Date.now() + 28 * 86400000).toISOString().slice(0, 10));
+  await page.getByLabel("Event title").fill("Night supplies " + info.project.name);
+  await page.getByLabel("Date", { exact: true }).fill(new Date(Date.now() + 28 * 86400000).toISOString().slice(0, 10));
   await page.getByLabel("Timezone", { exact: true }).fill("UTC");
   await expect(page.getByLabel("Event start")).toHaveValue("00:00");
   await page.getByLabel("Event start").fill("18:00");
@@ -595,9 +491,7 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
   await page.getByRole("button", { name: "Save request" }).click();
   await expect(page.getByText("0 of 5 committed · 5 needed")).toBeVisible();
   await page.getByRole("button", { name: "Open signups" }).click();
-  await expect(
-    page.getByRole("button", { name: "Provide supplies" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Provide supplies" })).toBeVisible();
   const volunteer = await browser.newPage({
     viewport: info.project.use.viewport,
   });
@@ -607,35 +501,25 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
     await volunteer.getByRole("button", { name: "Provide supplies" }).click();
     await volunteer.getByLabel("My total per selected date").fill("3");
     await volunteer.getByRole("button", { name: "Confirm quantity" }).click();
-    await expect(
-      volunteer.getByText("3 of 5 committed · 2 needed"),
-    ).toBeVisible();
+    await expect(volunteer.getByText("3 of 5 committed · 2 needed")).toBeVisible();
     await expect(volunteer.getByText(/Contributors \(/)).toHaveCount(0);
     await volunteer.getByRole("button", { name: "Manage commitment" }).click();
-    await volunteer
-      .getByRole("combobox", { name: "Action", exact: true })
-      .selectOption("withdraw");
+    await volunteer.getByRole("combobox", { name: "Action", exact: true }).selectOption("withdraw");
     await volunteer.getByRole("button", { name: "Confirm withdrawal" }).click();
-    await expect(
-      volunteer.getByText("0 of 5 committed · 5 needed"),
-    ).toBeVisible();
+    await expect(volunteer.getByText("0 of 5 committed · 5 needed")).toBeVisible();
   } finally {
     await volunteer.close();
   }
 });
 
-test("series templates preserve optional job and shift questions without bookings", async ({
-  page,
-}, info) => {
+test("series templates preserve optional job and shift questions without bookings", async ({ page }, info) => {
   await login(page, "organizer");
   const title = "Training " + info.project.name;
   // All viewports share the same organizer and overlap protection.
   const projectIndex = info.config.projects.findIndex((p) => p.name === info.project.name);
   const base = Date.now() + projectIndex * 86400000;
-  const day = (n: number) =>
-    new Date(base + n * 86400000).toISOString().slice(0, 10);
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  const day = (n: number) => new Date(base + n * 86400000).toISOString().slice(0, 10);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.getByRole("link", { name: "Create event" }).click();
   await page.getByLabel("Event title").fill(title);
   await page.getByLabel("Date", { exact: true }).fill(day(40));
@@ -675,16 +559,12 @@ test("series templates preserve optional job and shift questions without booking
   await button("Close").click();
   await page.goto("/events");
   await button("Event templates").click();
-  await dialog
-    .getByRole("combobox")
-    .selectOption({ label: title + " (2 dates)" });
+  await dialog.getByRole("combobox").selectOption({ label: title + " (2 dates)" });
   await dialog.getByLabel("First date").fill(day(60));
   await expect(dialog.getByRole("checkbox")).toHaveCount(2);
   await dialog.getByRole("checkbox").first().uncheck();
   await button("Create 1 draft").click();
-  await expect(
-    page.getByRole("heading", { name: "Edit event", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit event", exact: true })).toBeVisible();
   await button("Edit details").click();
   await expect(page.getByLabel("Date", { exact: true })).toHaveValue(day(67));
   await expect(page.getByLabel("Visibility")).toHaveValue("HIDDEN");
@@ -693,9 +573,7 @@ test("series templates preserve optional job and shift questions without booking
   await expect(page.getByLabel("Question text")).toHaveValue("Trained before?");
 });
 
-test("system administration limits organization reviews to configured accounts", async ({
-  page,
-}) => {
+test("system administration limits organization reviews to configured accounts", async ({ page }) => {
   await login(page, "helper");
   await page.locator(".account-menu summary").click();
   await page.getByRole("link", { name: "System administration" }).click();
@@ -703,12 +581,8 @@ test("system administration limits organization reviews to configured accounts",
   await page.getByLabel("Organization name or ID").fill("RallyBoro Pilot");
   await page.getByRole("button", { name: "Search organizations" }).click();
   await page.getByRole("button", { name: /^Review RallyBoro Pilot/ }).click();
-  await expect(
-    page.getByRole("heading", { name: "Recent administrator activity" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Organization reviewed", { exact: true }).first(),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent administrator activity" })).toBeVisible();
+  await expect(page.getByText("Organization reviewed", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/^You · /).first()).toBeVisible();
   const credits = page.getByText(/^Event credits · \d+$/);
   const initial = Number((await credits.innerText()).split("·")[1]);
@@ -722,13 +596,13 @@ test("system administration limits organization reviews to configured accounts",
     const reason = "Community pilot " + unit + " " + test.info().project.name;
     await page.getByLabel("Reason for grant").fill(reason);
     page.once("dialog", (dialog) => dialog.accept());
-    await page
-      .getByRole("button", { name: "Grant " + unit, exact: true })
-      .click();
+    await page.getByRole("button", { name: "Grant " + unit, exact: true }).click();
     await expect(page.getByText(reason, { exact: true })).toBeVisible();
-    if (kind === "EVENT_CREDITS")
+    if (kind === "EVENT_CREDITS") {
       await expect(credits).toHaveText("Event credits · " + (initial + 3));
-    else await expect(page.getByText(/Pass expiration ·/)).toBeVisible();
+    } else {
+      await expect(page.getByText(/Pass expiration ·/)).toBeVisible();
+    }
   }
   await expect(page.getByText("No purchases recorded.")).toBeVisible();
   await page.getByRole("button", { name: "Back to results" }).click();
@@ -737,9 +611,7 @@ test("system administration limits organization reviews to configured accounts",
   await expect(page.getByLabel("Username")).toBeVisible();
   await login(page, "organizer");
   await page.locator(".account-menu summary").click();
-  await expect(
-    page.getByRole("link", { name: "System administration" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "System administration" })).toHaveCount(0);
   await page.goto("/system-administration");
   await expect(page.getByText("Page not found")).toBeVisible();
 });

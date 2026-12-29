@@ -16,29 +16,17 @@ const kinds: Record<Kind, string> = {
   DATE: "Date",
 };
 
-export function QuestionEditor({
-  questions = [],
-  inherited = 0,
-}: {
-  questions?: Question[];
-  inherited?: number;
-}) {
-  const [rows, setRows] = useState(() =>
-    questions.map((q) => ({ ...q, key: q.id })),
-  );
+export function QuestionEditor({ questions = [], inherited = 0 }: { questions?: Question[]; inherited?: number }) {
+  const [rows, setRows] = useState(() => questions.map((q) => ({ ...q, key: q.id })));
   return (
     <div className="question-stack">
       {inherited > 0 && (
         <small>
-          Includes {inherited} job {inherited === 1 ? "question" : "questions"}.
-          Add only shift-specific questions here.
+          Includes {inherited} job {inherited === 1 ? "question" : "questions"}. Add only shift-specific questions here.
         </small>
       )}
       {rows.length > 0 && (
-        <small>
-          Answers are optional and visible to event managers. Avoid sensitive
-          information.
-        </small>
+        <small>Answers are optional and visible to event managers. Avoid sensitive information.</small>
       )}
       {rows.map((q, i) => (
         <fieldset key={q.key}>
@@ -47,25 +35,14 @@ export function QuestionEditor({
           <input type="hidden" name={"id-" + q.key} value={q.id} />
           <label>
             Question text
-            <input
-              required
-              name={"prompt-" + q.key}
-              defaultValue={q.prompt}
-              maxLength={250}
-            />
+            <input required name={"prompt-" + q.key} defaultValue={q.prompt} maxLength={250} />
           </label>
           <label>
             Answer format
             <select
               name={"kind-" + q.key}
               value={q.kind}
-              onChange={(e) =>
-                setRows(
-                  rows.map((row) =>
-                    row === q ? { ...row, kind: e.target.value as Kind } : row,
-                  ),
-                )
-              }
+              onChange={(e) => setRows(rows.map((row) => (row === q ? { ...row, kind: e.target.value as Kind } : row)))}
             >
               {Object.entries(kinds).map(([kind, label]) => (
                 <option key={kind} value={kind}>
@@ -131,11 +108,7 @@ export function readQuestions(form: FormData): G.QuestionInput[] {
 }
 
 type Submit = (id: string, answers: G.AnswerInput[]) => Promise<void>;
-export function useSignupQuestions(
-  jobs: G.JobFieldsFragment[] | undefined,
-  submit: Submit,
-  returnKey?: string,
-) {
+export function useSignupQuestions(jobs: G.JobFieldsFragment[] | undefined, submit: Submit, returnKey?: string) {
   const [pending, setPending] = useState<{
     id: string;
     questions: Question[];
@@ -144,10 +117,15 @@ export function useSignupQuestions(
   function signup(id: string) {
     for (const job of jobs ?? []) {
       const shift = job.shifts.find((s) => s.id === id);
-      if (!shift) continue;
+      if (!shift) {
+        continue;
+      }
       const questions = [...(job.questions ?? []), ...(shift.questions ?? [])];
-      if (questions.length) setPending({ id, questions, name: job.name });
-      else void submit(id, []);
+      if (questions.length) {
+        setPending({ id, questions, name: job.name });
+      } else {
+        void submit(id, []);
+      }
       return;
     }
   }
@@ -189,8 +167,7 @@ function AnswerForm({
               returnKey,
             })
           ).guestPreviousAnswers
-        : (await client.request(G.PreviousAnswersDocument, { shiftId: id }))
-            .previousAnswers,
+        : (await client.request(G.PreviousAnswersDocument, { shiftId: id })).previousAnswers,
     [id, returnKey],
   );
   return (
@@ -217,20 +194,10 @@ function AnswerForm({
             );
           }}
         >
-          {previous.error && (
-            <p>Previous answers could not be loaded. You can still sign up.</p>
-          )}
-          {!!previous.data?.length && (
-            <p>Review or change your previous answers before confirming.</p>
-          )}
+          {previous.error && <p>Previous answers could not be loaded. You can still sign up.</p>}
+          {!!previous.data?.length && <p>Review or change your previous answers before confirming.</p>}
           {questions.map((q) => (
-            <AnswerField
-              key={q.id}
-              q={q}
-              values={
-                previous.data?.find((a) => a.questionId === q.id)?.values ?? []
-              }
-            />
+            <AnswerField key={q.id} q={q} values={previous.data?.find((a) => a.questionId === q.id)?.values ?? []} />
           ))}
           <div className="action-row">
             <button className="primary">Confirm signup</button>
@@ -246,23 +213,19 @@ function AnswerForm({
 
 function AnswerField({ q, values }: { q: Question; values: string[] }) {
   const props = { name: q.id, defaultValue: values[0] ?? "" };
-  if (q.kind === "MULTIPLE_CHOICE")
+  if (q.kind === "MULTIPLE_CHOICE") {
     return (
       <fieldset>
         <legend>{q.prompt}</legend>
         {q.choices.map((c) => (
           <label key={c} className="check">
-            <input
-              name={q.id}
-              type="checkbox"
-              value={c}
-              defaultChecked={values.includes(c)}
-            />
+            <input name={q.id} type="checkbox" value={c} defaultChecked={values.includes(c)} />
             {c}
           </label>
         ))}
       </fieldset>
     );
+  }
   return (
     <label>
       {q.prompt}
@@ -280,9 +243,7 @@ function AnswerField({ q, values }: { q: Question; values: string[] }) {
       ) : (
         <input
           {...props}
-          type={
-            q.kind === "NUMBER" ? "number" : q.kind === "DATE" ? "date" : "text"
-          }
+          type={q.kind === "NUMBER" ? "number" : q.kind === "DATE" ? "date" : "text"}
           step={q.kind === "NUMBER" ? "any" : undefined}
           maxLength={250}
         />

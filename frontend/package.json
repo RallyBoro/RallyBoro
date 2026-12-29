@@ -5,10 +5,14 @@
   "type": "module",
   "scripts": {
     "generate": "graphql-codegen --config codegen.ts",
-    "check": "npm run generate && tsc --noEmit",
+    "check": "npm run generate && npm run format:check && npm run lint && tsc --noEmit",
     "build": "npm run check && vite build",
     "dev": "vite --host 127.0.0.1",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint --type-aware --deny-warnings src e2e layout *.ts",
+    "lint:fix": "npm run lint -- --fix && npm run format"
   },
   "engines": {
     "node": ">=24 <25"
@@ -30,10 +34,13 @@
     "@graphql-codegen/typed-document-node": "8.0.0",
     "@graphql-codegen/typescript-operations": "7.0.3",
     "@playwright/test": "1.65.1",
+    "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "jsqr": "1.4.0",
+    "oxlint": "1.100.0",
+    "oxlint-tsgolint": "7.1.2000",
     "prettier": "3.10.1",
     "typescript": "7.0.2",
     "vite": "8.4.0"

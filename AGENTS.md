@@ -6,6 +6,7 @@ RallyBoro is a self-hostable volunteer signup and event staffing app. Keep the d
 
 - Follow the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html) with a 120-column limit. Use braces even for single-statement conditionals and loops. Run `./mvnw spotless:apply` to format Java and `./mvnw validate` to check Spotless and Checkstyle before running tests.
 - Use Java 25, Docker and the Maven Wrapper. Run `./mvnw --batch-mode --no-transfer-progress clean verify` for the full build and integration tests. Maven installs the pinned frontend tools.
+- In `frontend/`, use Node 24 and run `npm run format` for Prettier and `npm run check` for code generation, formatting, type-aware Oxlint and strict TypeScript checks. Keep generated files out of formatting changes.
 - For UI changes, check mobile and desktop layouts. Run `scripts/test-ui.sh` for browser workflows and layout checks. See [setup and testing](docs/running.md) for prerequisites.
 - Use isolated apps, disposable PostgreSQL databases and synthetic test data. Keep credentials, private links and personal data out of commits and logs.
 

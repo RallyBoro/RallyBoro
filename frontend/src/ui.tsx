@@ -1,15 +1,8 @@
 import { CalendarDays, Copy, Flag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { message, errorCode } from "./api";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import * as G from "./generated";
+import { useCallback, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type * as G from "./generated";
 type Viewer = G.ViewerQuery["viewer"];
 type Membership = Viewer["memberships"][number];
 export const Session = createContext<{
@@ -21,7 +14,9 @@ export const Session = createContext<{
 } | null>(null);
 export function useSession() {
   const session = useContext(Session);
-  if (!session) throw new Error("Session unavailable");
+  if (!session) {
+    throw new Error("Session unavailable");
+  }
   return session;
 }
 
@@ -33,13 +28,7 @@ export function Alert({ children }: { children: ReactNode }) {
   );
 }
 
-export function Empty({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+export function Empty({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="empty">
       <span className="empty-icon" aria-hidden="true">
@@ -51,12 +40,7 @@ export function Empty({
   );
 }
 
-export function useLoad<T>(
-  loader: () => Promise<T>,
-  deps: unknown[],
-  keepPrevious = false,
-  autoRefresh = false,
-) {
+export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], keepPrevious = false, autoRefresh = false) {
   const [state, set] = useState<{
     data?: T;
     error?: string;
@@ -66,33 +50,37 @@ export function useLoad<T>(
   }>({ loading: true });
   const [version, bump] = useState(0);
   const lastDeps = useRef(deps);
+  // Callers supply the request key. Inline loaders and the key array itself change on every render.
+  /* oxlint-disable react-hooks/exhaustive-deps */
   useEffect(() => {
     let live = true;
-    const canRetain =
-      keepPrevious && deps.every((d, i) => Object.is(d, lastDeps.current[i]));
+    const canRetain = keepPrevious && deps.every((d, i) => Object.is(d, lastDeps.current[i]));
     lastDeps.current = deps;
-    set((current) =>
-      canRetain && current.data
-        ? { ...current, refreshing: true }
-        : { loading: true },
-    );
+    set((current) => (canRetain && current.data ? { ...current, refreshing: true } : { loading: true }));
     loader()
       .then((data) => {
-        if (live) set({ data, loading: false });
+        if (live) {
+          set({ data, loading: false });
+        }
       })
       .catch((e) => {
-        if (live)
+        if (live) {
           set({ error: message(e), code: errorCode(e), loading: false });
+        }
       });
     return () => {
       live = false;
     };
   }, [...deps, version]);
+  /* oxlint-enable react-hooks/exhaustive-deps */
   useEffect(() => {
-    if (!autoRefresh || state.loading || state.refreshing || state.error)
+    if (!autoRefresh || state.loading || state.refreshing || state.error) {
       return;
+    }
     const update = () => {
-      if (document.visibilityState === "visible") bump((v) => v + 1);
+      if (document.visibilityState === "visible") {
+        bump((v) => v + 1);
+      }
     };
     const timer = setInterval(update, 15000);
     document.addEventListener("visibilitychange", update);
@@ -101,13 +89,13 @@ export function useLoad<T>(
       document.removeEventListener("visibilitychange", update);
     };
   }, [autoRefresh, state]);
-  return {
-    ...state,
-    refresh: () => {
-      if (!keepPrevious) set({ loading: true });
-      bump((v) => v + 1);
-    },
-  };
+  const refresh = useCallback(() => {
+    if (!keepPrevious) {
+      set({ loading: true });
+    }
+    bump((v) => v + 1);
+  }, [keepPrevious]);
+  return { ...state, refresh };
 }
 
 export function Loader() {
@@ -118,13 +106,7 @@ export function Loader() {
   );
 }
 
-export function LoadError({
-  error,
-  retry,
-}: {
-  error: string;
-  retry: () => void;
-}) {
+export function LoadError({ error, retry }: { error: string; retry: () => void }) {
   return (
     <>
       <Alert>{error}</Alert>
@@ -136,10 +118,7 @@ export function LoadError({
 // Retain the request ID across uncertain responses until a definitive result arrives.
 export function useBookingRequests() {
   const pending = useRef(new Map<string, string>());
-  return async function submit<T>(
-    key: string,
-    send: (requestId: string) => Promise<T>,
-  ) {
+  return async function submit<T>(key: string, send: (requestId: string) => Promise<T>) {
     const requestId = pending.current.get(key) ?? crypto.randomUUID();
     pending.current.set(key, requestId);
     try {
@@ -147,17 +126,21 @@ export function useBookingRequests() {
       pending.current.delete(key);
       return response;
     } catch (error) {
-      if (errorCode(error)) pending.current.delete(key);
+      if (errorCode(error)) {
+        pending.current.delete(key);
+      }
       throw error;
     }
   };
 }
 
 export function passwordError(password: string, minimum: number) {
-  if ([...password].length < minimum)
+  if (Array.from(password).length < minimum) {
     return `Use at least ${minimum} characters.`;
-  if (new TextEncoder().encode(password).length > 72)
+  }
+  if (new TextEncoder().encode(password).length > 72) {
     return "That password is too long. Try a shorter one.";
+  }
   return "";
 }
 
@@ -170,10 +153,7 @@ export function supportedZone(zone: string) {
   }
 }
 
-export function shiftRange(
-  shift: { startsAt: string; endsAt: string },
-  zone: string,
-) {
+export function shiftRange(shift: { startsAt: string; endsAt: string }, zone: string) {
   const valid = supportedZone(zone);
   const fmt = new Intl.DateTimeFormat(undefined, {
     timeZone: valid ? zone : "UTC",
@@ -183,10 +163,7 @@ export function shiftRange(
     hour: "numeric",
     minute: "2-digit",
   });
-  const text = fmt.formatRange(
-    new Date(shift.startsAt),
-    new Date(shift.endsAt),
-  );
+  const text = fmt.formatRange(new Date(shift.startsAt), new Date(shift.endsAt));
   return valid ? text : text + " UTC (event timezone unavailable)";
 }
 
@@ -232,19 +209,14 @@ export function today(timezone: string, now = Date.now()) {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
-  return ["year", "month", "day"]
-    .map((type) => parts.find((p) => p.type === type)?.value)
-    .join("-");
+  return ["year", "month", "day"].map((type) => parts.find((p) => p.type === type)?.value).join("-");
 }
 
 export function shiftOpen(shift: { endsAt: string }, now: number) {
   return Date.parse(shift.endsAt) > now;
 }
 
-type Schedule = Pick<
-  G.EventFieldsFragment,
-  "signupOpen" | "jobs" | "eventDate" | "timezone"
-> & {
+type Schedule = Pick<G.EventFieldsFragment, "signupOpen" | "jobs" | "eventDate" | "timezone"> & {
   visibility?: string;
   endsAt?: string;
   firstPublishedAt?: string | null;
@@ -253,9 +225,7 @@ export function availability(event: Schedule, now: number) {
   const shifts = event.jobs.flatMap((job) => job.shifts);
   const active = shifts.filter((s) => shiftOpen(s, now));
   const openings = active.reduce((n, s) => n + s.remaining, 0);
-  const ended = event.endsAt
-    ? Date.parse(event.endsAt) <= now
-    : shifts.length > 0 && !active.length;
+  const ended = event.endsAt ? Date.parse(event.endsAt) <= now : shifts.length > 0 && !active.length;
   const label =
     event.visibility === "HIDDEN"
       ? event.firstPublishedAt
@@ -271,13 +241,7 @@ export function availability(event: Schedule, now: number) {
   return { label, openings, active, shifts, open: label === "Signup open" };
 }
 
-export function Badge({
-  event,
-  now = Date.now(),
-}: {
-  event: Schedule;
-  now?: number;
-}) {
+export function Badge({ event, now = Date.now() }: { event: Schedule; now?: number }) {
   const { label, open } = availability(event, now);
   return <span className={"badge " + (open ? "open" : "closed")}>{label}</span>;
 }

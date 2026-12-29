@@ -11,9 +11,10 @@ type Methods = {
 
 async function read<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: "no-store" });
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error("Could not load sign-in details. Please sign in again.");
-  return response.json();
+  }
+  return response.json() as Promise<T>;
 }
 
 async function submit(path: string, values: Record<string, string>) {
@@ -23,22 +24,17 @@ async function submit(path: string, values: Record<string, string>) {
     headers: { [token.headerName]: token.token },
     body: new URLSearchParams(values),
   });
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(
       response.status === 401
         ? "For security, sign out and sign back in before changing sign-in methods."
         : "Could not complete this request. Please reload and try again.",
     );
+  }
   return response;
 }
 
-export function ProviderButtons({
-  providers,
-  link = false,
-}: {
-  providers: Provider[];
-  link?: boolean;
-}) {
+export function ProviderButtons({ providers, link = false }: { providers: Provider[]; link?: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function start(provider: string) {
@@ -48,7 +44,7 @@ export function ProviderButtons({
         path: window.location.pathname,
         link: String(link),
       });
-      window.location.assign((await result.json()).url);
+      window.location.assign(((await result.json()) as { url: string }).url);
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -58,12 +54,7 @@ export function ProviderButtons({
     <div className="provider-buttons">
       {error && <Alert>{error}</Alert>}
       {providers.map((provider) => (
-        <button
-          key={provider.id}
-          type="button"
-          disabled={busy}
-          onClick={() => start(provider.id)}
-        >
+        <button key={provider.id} type="button" disabled={busy} onClick={() => start(provider.id)}>
           {link ? "Connect" : "Continue with"} {provider.name}
         </button>
       ))}
@@ -82,13 +73,17 @@ export function Enrollment() {
   }, []);
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pending) return;
+    if (!pending) {
+      return;
+    }
     const name = String(new FormData(event.currentTarget).get("name")).trim();
-    if (!name) return setError("Enter your display name.");
+    if (!name) {
+      return setError("Enter your display name.");
+    }
     setBusy(true);
     try {
       const result = await submit("enroll", { name, nonce: pending.nonce });
-      window.location.replace((await result.json()).path);
+      window.location.replace(((await result.json()) as { path: string }).path);
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -99,12 +94,10 @@ export function Enrollment() {
       {error && <Alert>{error}</Alert>}
       {pending && (
         <>
+          <p>This {pending.provider} sign-in isn’t connected to RallyBoro yet.</p>
           <p>
-            This {pending.provider} sign-in isn’t connected to RallyBoro yet.
-          </p>
-          <p>
-            Already have an account? Sign in with your usual method, then
-            connect {pending.provider} under Account to keep your bookings.
+            Already have an account? Sign in with your usual method, then connect {pending.provider} under Account to
+            keep your bookings.
           </p>
           <form onSubmit={create}>
             <label>
@@ -124,21 +117,14 @@ export function Enrollment() {
   );
 }
 
-export function SignInMethods({
-  onPassword,
-}: {
-  onPassword: (available: boolean) => void;
-}) {
+export function SignInMethods({ onPassword }: { onPassword: (available: boolean) => void }) {
   const [options, setOptions] = useState<LoginOptions>();
   const [methods, setMethods] = useState<Methods>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const status = new URLSearchParams(window.location.search).get("social");
   useEffect(() => {
-    Promise.all([
-      read<LoginOptions>("/auth/options"),
-      read<Methods>("/auth/social/methods"),
-    ])
+    Promise.all([read<LoginOptions>("/auth/options"), read<Methods>("/auth/social/methods")])
       .then(([config, account]) => {
         setOptions(config);
         setMethods(account);
@@ -147,12 +133,9 @@ export function SignInMethods({
       .catch((e) => setError(message(e)));
   }, [onPassword]);
   async function disconnect(id: string) {
-    if (
-      !window.confirm(
-        "Disconnect this sign-in method? Sessions using it will lose access.",
-      )
-    )
+    if (!window.confirm("Disconnect this sign-in method? Sessions using it will lose access.")) {
       return;
+    }
     setBusy(true);
     try {
       await submit("disconnect", { id });
@@ -162,26 +145,24 @@ export function SignInMethods({
       setBusy(false);
     }
   }
-  if (error) return <Alert>{error}</Alert>;
-  if (
-    !methods ||
-    !options ||
-    (!options.providers.length && !methods.linked.length)
-  )
+  if (error) {
+    return <Alert>{error}</Alert>;
+  }
+  if (!methods || !options || (!options.providers.length && !methods.linked.length)) {
     return null;
+  }
   return (
     <section className="panel">
       <h2>Sign-in methods</h2>
       {status === "failed" && (
         <Alert>
-          Couldn’t connect that sign-in. It may already be connected to an
-          account. Sign in again and retry.
+          Couldn’t connect that sign-in. It may already be connected to an account. Sign in again and retry.
         </Alert>
       )}
       {status === "linked" && <p role="status">Sign-in method connected.</p>}
       <p>
-        Connect another sign-in to keep access to your bookings. To disconnect
-        your current method, sign in with another one first.
+        Connect another sign-in to keep access to your bookings. To disconnect your current method, sign in with another
+        one first.
       </p>
       {methods.password && <p>Username and password</p>}
       {methods.linked.map((method) => (
@@ -192,11 +173,7 @@ export function SignInMethods({
           {method.current ? (
             <strong>Current</strong>
           ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => disconnect(method.id)}
-            >
+            <button type="button" disabled={busy} onClick={() => disconnect(method.id)}>
               Disconnect
             </button>
           )}

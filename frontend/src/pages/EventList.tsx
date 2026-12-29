@@ -23,15 +23,18 @@ export function useListing(size: number, seriesId?: string | null) {
   const [query, setQuery] = useSearchParams();
   const past = query.get("view") === "past";
   const page = Number(query.get("page"));
-  const offset =
-    Number.isSafeInteger(page) && page > 1 && (page - 1) * size <= 10000
-      ? (page - 1) * size
-      : 0;
+  const offset = Number.isSafeInteger(page) && page > 1 && (page - 1) * size <= 10000 ? (page - 1) * size : 0;
   function change(history: boolean, start = 0) {
     const params = new URLSearchParams();
-    if (seriesId) params.set("series", seriesId);
-    if (history) params.set("view", "past");
-    if (start) params.set("page", String(start / size + 1));
+    if (seriesId) {
+      params.set("series", seriesId);
+    }
+    if (history) {
+      params.set("view", "past");
+    }
+    if (start) {
+      params.set("page", String(start / size + 1));
+    }
     setQuery(params);
     window.scrollTo(0, 0);
   }
@@ -41,25 +44,25 @@ export function useListing(size: number, seriesId?: string | null) {
 function NextShift({ now }: { now: number }) {
   // Retain the result during refresh. If the device clock runs ahead of
   // the server, retry on the next clock tick instead of on every response.
-  const load = useLoad(
-    () => client.request(G.NextRegistrationDocument),
-    [],
-    true,
-  );
+  const load = useLoad(() => client.request(G.NextRegistrationDocument), [], true);
+  const { refresh } = load;
   const next = load.data?.myRegistrations[0];
   const ended = !!next && Date.parse(next.booked.endsAt) <= now;
   useEffect(() => {
-    if (ended) load.refresh();
-  }, [ended, now]);
-  if (!next || ended) return null;
+    if (ended) {
+      refresh();
+    }
+  }, [ended, now, refresh]);
+  if (!next || ended) {
+    return null;
+  }
   return (
     <Link className="next-shift" to="/my-registrations">
       <CalendarCheck aria-hidden />
       <div>
         <strong>My next shift · {next.booked.jobName}</strong>
         <span>
-          {next.event.title} · {shiftRange(next.booked, next.booked.timezone)} ·{" "}
-          {next.booked.timezone}
+          {next.event.title} · {shiftRange(next.booked, next.booked.timezone)} · {next.booked.timezone}
         </span>
       </div>
       <ArrowRight aria-hidden />
@@ -94,28 +97,17 @@ export function EventList({ invited = false }: { invited?: boolean }) {
   return (
     <>
       {seriesId && (
-        <Link
-          className="back"
-          to={location.pathname + (past ? "?view=past" : "")}
-        >
+        <Link className="back" to={location.pathname + (past ? "?view=past" : "")}>
           ← All {invited ? "invited events" : "events"}
         </Link>
       )}
       <div className="page-heading">
         <h1>
-          {seriesId
-            ? "Series dates"
-            : invited
-              ? "Invited events"
-              : organizer
-                ? "Your events"
-                : "Find your next shift"}
+          {seriesId ? "Series dates" : invited ? "Invited events" : organizer ? "Your events" : "Find your next shift"}
         </h1>
         {organizer && !seriesId && (
           <div className="action-row">
-            {session?.templatesEnabled && (
-              <Templates organizationId={organization.organizationId} />
-            )}
+            {session?.templatesEnabled && <Templates organizationId={organization.organizationId} />}
             <Link className="button primary" to="/events/new">
               <Plus size={18} />
               Create event
@@ -133,11 +125,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
             Past
           </button>
         </div>
-        {load.data && (
-          <span className="small muted">
-            {count(load.data.total, seriesId ? "date" : "event")}
-          </span>
-        )}
+        {load.data && <span className="small muted">{count(load.data.total, seriesId ? "date" : "event")}</span>}
       </div>
       {load.loading ? (
         <Loader />
@@ -161,9 +149,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                 {seriesId ? (
                   "Try the other date range or return to all events."
                 ) : past ? (
-                  <button onClick={() => change(false)}>
-                    View upcoming events
-                  </button>
+                  <button onClick={() => change(false)}>View upcoming events</button>
                 ) : invited ? (
                   "Open the invitation link from your organizer to join an event. Events you accept will appear here."
                 ) : organizer ? (
@@ -175,35 +161,20 @@ export function EventList({ invited = false }: { invited?: boolean }) {
             ) : (
               <div className="event-list">
                 {load.data.items.map((event) => {
-                  const group = load.data?.series?.find(
-                    (s) => s.id === event.seriesId,
-                  );
+                  const group = load.data?.series?.find((s) => s.id === event.seriesId);
                   const multiple = group && group.dates > 1;
                   const title = multiple ? group.title : event.title;
-                  const seriesUrl =
-                    location.pathname +
-                    "?series=" +
-                    event.seriesId +
-                    (past ? "&view=past" : "");
-                  const { open, openings, active, shifts } = availability(
-                    event,
-                    now,
-                  );
+                  const seriesUrl = location.pathname + "?series=" + event.seriesId + (past ? "&view=past" : "");
+                  const { open, openings, active, shifts } = availability(event, now);
                   const next = active
                     .filter((s) => s.remaining > 0)
-                    .sort(
-                      (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt),
-                    )[0];
+                    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
                   const capacity = shifts.reduce((n, s) => n + s.capacity, 0);
                   const filled = shifts.reduce((n, s) => n + s.filled, 0);
                   const date = new Date(event.eventDate + "T12:00:00Z");
                   return (
                     <article className="event-card agenda" key={event.id}>
-                      <time
-                        dateTime={event.eventDate}
-                        className="date-tile"
-                        aria-label={dateLabel(event.eventDate)}
-                      >
+                      <time dateTime={event.eventDate} className="date-tile" aria-label={dateLabel(event.eventDate)}>
                         {date.toLocaleDateString(undefined, {
                           month: "short",
                           timeZone: "UTC",
@@ -212,9 +183,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                       </time>
                       <div className="event-summary">
                         <div className="event-kicker">
-                          {multiple && (
-                            <span className="badge">{group.dates} dates</span>
-                          )}
+                          {multiple && <span className="badge">{group.dates} dates</span>}
                           <span>
                             {multiple ? (past ? "Last · " : "Next · ") : ""}
                             {dateLabel(event.eventDate)}
@@ -227,17 +196,12 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                             state={{
                               from: location.pathname + location.search,
                             }}
-                            aria-label={
-                              (multiple ? "View dates · " : "View event · ") +
-                              title
-                            }
+                            aria-label={(multiple ? "View dates · " : "View event · ") + title}
                           >
                             {title}
                           </Link>
                         </h2>
-                        {multiple && title !== event.title && (
-                          <p>{event.title}</p>
-                        )}
+                        {multiple && title !== event.title && <p>{event.title}</p>}
                         {invited && <p>{event.organizationName}</p>}
                         <p>
                           <MapPin />
@@ -246,15 +210,10 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                         {open && next && !event.canManage && (
                           <p>
                             <Clock3 />
-                            {shiftRange(next, event.timezone)} ·{" "}
-                            {event.timezone}
+                            {shiftRange(next, event.timezone)} · {event.timezone}
                           </p>
                         )}
-                        {event.description && (
-                          <p className="card-description">
-                            {event.description}
-                          </p>
-                        )}
+                        {event.description && <p className="card-description">{event.description}</p>}
                       </div>
                       <div className="event-capacity">
                         {multiple ? (
@@ -264,30 +223,17 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                             <strong>
                               {filled} of {capacity} filled
                             </strong>
-                            <progress
-                              aria-label={event.title + " staffing coverage"}
-                              value={filled}
-                              max={capacity}
-                            />
+                            <progress aria-label={event.title + " staffing coverage"} value={filled} max={capacity} />
                           </>
                         ) : (
-                          open && (
-                            <strong>{count(openings, "place")} open</strong>
-                          )
+                          open && <strong>{count(openings, "place")} open</strong>
                         )}
                         <small>
-                          {count(event.jobs.length, "job")} ·{" "}
-                          {count(shifts.length, "shift")}
+                          {count(event.jobs.length, "job")} · {count(shifts.length, "shift")}
                         </small>
-                        {!multiple && !past && (
-                          <OpenSignups event={event} onChanged={load.refresh} />
-                        )}
+                        {!multiple && !past && <OpenSignups event={event} onChanged={load.refresh} />}
                       </div>
-                      <ArrowRight
-                        className="card-action"
-                        size={20}
-                        aria-hidden
-                      />
+                      <ArrowRight className="card-action" size={20} aria-hidden />
                     </article>
                   );
                 })}
@@ -295,17 +241,11 @@ export function EventList({ invited = false }: { invited?: boolean }) {
             )}
             {(offset > 0 || load.data.total > 12) && (
               <div className="pagination">
-                <button
-                  disabled={!offset}
-                  onClick={() => change(past, offset - 12)}
-                >
+                <button disabled={!offset} onClick={() => change(past, offset - 12)}>
                   Previous
                 </button>
                 <span>Page {offset / 12 + 1}</span>
-                <button
-                  disabled={offset + 12 >= load.data.total}
-                  onClick={() => change(past, offset + 12)}
-                >
+                <button disabled={offset + 12 >= load.data.total} onClick={() => change(past, offset + 12)}>
                   Next
                 </button>
               </div>
@@ -315,8 +255,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
       )}
       {!organization && (
         <p className="muted onboarding-help">
-          Organizing an event?{" "}
-          <Link to="/organizations/new">Create organization</Link>
+          Organizing an event? <Link to="/organizations/new">Create organization</Link>
         </p>
       )}
     </>

@@ -1,127 +1,821 @@
-fragment Slot on Shift {questions {...QuestionFields} revision id jobId startsAt endsAt capacity filled remaining}
-fragment JobFields on Job {questions {...QuestionFields} revision id eventId name description eligibility shifts {...Slot}}
-fragment EventFields on Event {startsAt endsAt published firstPublishedAt publishedAt seriesId canAddDates reference id organizationId organizationName title description location eventDate timezone visibility signupOpen revision canManage canParticipate latitude longitude discoverable jobs {...JobFields}}
-fragment Booked on BookedSchedule {jobName startsAt endsAt timezone}
-fragment RegistrationFields on Registration {id status reference event {id title location organizationName} booked {...Booked}}
-query Viewer {viewer {id systemAdministrator displayName memberships {reference organizationId organizationName canManage canOrganize}}}
-query Events($organizationId:ID!,$offset:Int!,$past:Boolean!,$group:Boolean!,$seriesId:ID) {events(organizationId:$organizationId,past:$past,first:12,offset:$offset,groupSeries:$group,seriesId:$seriesId){total series{id title dates} items {...EventFields}}}
-query Event($id:ID!) {seriesDates(eventId:$id){id eventDate} event(id:$id) {...EventFields} signupGuidance(eventId:$id) {shiftId registrationId conflict}}
-query Registrations($offset:Int!,$past:Boolean!) {myRegistrations(first:26,past:$past,offset:$offset) {...RegistrationFields}}
-query Coverage($eventId:ID!,$offset:Int!) {coverage(eventId:$eventId,first:51,offset:$offset) {id answers {questionId prompt values} participantName guest reference shift{id}}}
-query Tokens($offset:Int!) {agentTokens(historyOffset:$offset,historySize:25) {id name organizationId organizationName writeEnabled expiresAt lastUsedAt revoked expired}}
-mutation AddEventDates($sourceId:ID!,$revision:Int!,$dates:[String!]!){addEventDates(sourceId:$sourceId,revision:$revision,dates:$dates){id seriesId eventDate}}
-mutation SaveEvent($input:EventInput!) {saveEvent(input:$input) {...EventFields}}
-mutation DeleteShift($id:ID!, $revision:Int!) {deleteShift(id:$id, revision:$revision)}
-mutation DeleteJob($id:ID!, $revision:Int!, $shifts:[ShiftRevisionInput!]!) {deleteJob(id:$id, revision:$revision, shifts:$shifts)}
-mutation SaveJob($input:JobInput!) {saveJob(input:$input) {...JobFields}}
-mutation SaveShift($input:ShiftInput!) {saveShift(input:$input) {...Slot}}
-mutation Signup($answers:[AnswerInput!],$shiftId:ID!,$requestId:ID!) {signup(answers:$answers,shiftId:$shiftId,requestId:$requestId) {id status}}
-mutation Cancel($id:ID!) {cancelRegistration(id:$id) {id status}}
-mutation Assign($shiftId:ID!,$userId:ID!,$requestId:ID!) {assignVolunteer(shiftId:$shiftId,userId:$userId,requestId:$requestId) {id status}}
-mutation Remove($id:ID!) {removeAssignment(id:$id) {id status}}
-mutation CreatePersonalToken($name:String!,$writeEnabled:Boolean!,$days:Int) {createPersonalToken(name:$name,writeEnabled:$writeEnabled,expiresInDays:$days){token}}
-mutation CreateToken($organizationId:ID!,$name:String!,$writeEnabled:Boolean!,$days:Int) {createAgentToken(organizationId:$organizationId,name:$name,writeEnabled:$writeEnabled,expiresInDays:$days){token details {id expiresAt}}}
-mutation Revoke($id:ID!) {revokeAgentToken(id:$id)}
-mutation RegisterAccount($username:String!,$displayName:String!,$password:String!,$email:String,$verificationCode:String) {registerAccount(username:$username,displayName:$displayName,password:$password,email:$email,verificationCode:$verificationCode){id recoveryKey}}
-query RecoveryEmail {recoveryEmail}
-mutation RequestEmailVerification($email:String!) {requestEmailVerification(email:$email)}
-mutation ChangeRecoveryEmail($currentPassword:String!,$email:String!,$verificationCode:String!) {changeRecoveryEmail(currentPassword:$currentPassword,email:$email,verificationCode:$verificationCode)}
-mutation RequestPasswordReset($username:String!) {requestPasswordReset(username:$username)}
-mutation ResetPassword($token:String!,$newPassword:String!) {resetPassword(token:$token,newPassword:$newPassword)}
-mutation RecoverAccount($username:String!,$recoveryKey:String!,$newPassword:String!) {recoverAccount(username:$username,recoveryKey:$recoveryKey,newPassword:$newPassword)}
-mutation ChangePassword($currentPassword:String!,$newPassword:String!) {changePassword(currentPassword:$currentPassword,newPassword:$newPassword)}
-mutation CreateOrganization($name:String!) {createOrganization(name:$name){id name}}
-fragment InvitationFields on Invitation {id organizationId organizationName canManage canOrganize eventId expiresAt status}
-query Invitation($token:String!) {invitation(token:$token){...InvitationFields}}
-query OrganizationInvitations($organizationId:ID!,$offset:Int!) {organizationInvitations(organizationId:$organizationId,first:25,offset:$offset){...InvitationFields}}
-mutation CreateInvitation($organizationId:ID!,$canManage:Boolean!,$canOrganize:Boolean!,$eventId:ID) {createInvitation(organizationId:$organizationId,canManage:$canManage,canOrganize:$canOrganize,eventId:$eventId){token invitation{...InvitationFields}}}
-mutation AcceptInvitation($token:String!) {acceptInvitation(token:$token){id name}}
-mutation RevokeInvitation($organizationId:ID!,$id:ID!) {revokeInvitation(organizationId:$organizationId,id:$id)}
-query OrganizationMembers($organizationId:ID!,$offset:Int!) {members(organizationId:$organizationId,first:25,offset:$offset){id displayName reference owner directOrganizer eventGrantCount canManage canOrganize}}
-mutation SetPermissions($organizationId:ID!,$userId:ID!,$canManage:Boolean!,$canOrganize:Boolean!) {setMembershipPermissions(organizationId:$organizationId,userId:$userId,canManage:$canManage,canOrganize:$canOrganize)}
-mutation RemoveMember($organizationId:ID!,$userId:ID!) {removeMember(organizationId:$organizationId,userId:$userId)}
-query EventManagers($eventId:ID!,$offset:Int!) {eventManagers(eventId:$eventId,first:25,offset:$offset){id displayName reference owner}}
-mutation SetEventManager($eventId:ID!,$userId:ID!,$enabled:Boolean!) {setEventManager(eventId:$eventId,userId:$userId,enabled:$enabled)}
-query OrganizationAudit($organizationId:ID!,$offset:Int!) {organizationAudit(organizationId:$organizationId,first:25,offset:$offset){id actorName action targetId createdAt}}
-query OrganizationEvents($organizationId:ID!,$offset:Int!) {events:eventAccessOverview(organizationId:$organizationId,first:25,offset:$offset){total allEvents items{id title eventDate managers}}}
-
-mutation RotateRecoveryKey($currentPassword:String!) {rotateRecoveryKey(currentPassword:$currentPassword)}
-
-query PublicEvents($input:PublicSearchInput!,$offset:Int!) {publicEvents(input:$input,first:12,offset:$offset){total items{id title description location eventDate timezone organizationName signupOpen distanceKm}}}
-query PublicEvent($id:ID!) {publicEvent(id:$id){id organizationId title description location eventDate timezone organizationName signupOpen jobs{...JobFields}}}
-
-query AppInfo {appInfo {billingEnabled templatesEnabled apiKeyLifetimes apiKeyNeverAllowed apiKeyDefaultDays publicDiscoveryEnabled emailEnabled externalMessagingRequired guestEmailEnabled minimumPasswordLength}}
-
-fragment EventInvitationFields on EventInvitation {id eventId title description location eventDate timezone organizationName signupOpen allowGuests reusable expiresAt status}
-mutation CreateEventInvitation($eventId:ID!,$allowGuests:Boolean!) {createEventInvitation(eventId:$eventId,allowGuests:$allowGuests){token invitation{...EventInvitationFields}}}
-query EventInvitation($token:String!) {eventInvitation(token:$token){...EventInvitationFields}}
-mutation AcceptEventInvitation($token:String!) {acceptEventInvitation(token:$token){id}}
-query EventInvitations($eventId:ID!,$offset:Int!) {eventInvitations(eventId:$eventId,first:25,offset:$offset){...EventInvitationFields}}
-mutation RevokeEventInvitation($eventId:ID!,$id:ID!) {revokeEventInvitation(eventId:$eventId,id:$id)}
-query EventAttendees($eventId:ID!,$offset:Int!) {eventAttendees(eventId:$eventId,first:25,offset:$offset){id displayName reference guest}}
-mutation RemoveEventAttendee($eventId:ID!,$userId:ID!) {removeEventAttendee(eventId:$eventId,userId:$userId)}
-query InvitedEvents($offset:Int!,$past:Boolean!,$group:Boolean!,$seriesId:ID) {invitedEvents(past:$past,first:12,offset:$offset,groupSeries:$group,seriesId:$seriesId){total series{id title dates} items{...EventFields}}}
-query AssignmentCandidates($eventId:ID!,$offset:Int!) {assignmentCandidates(eventId:$eventId,first:51,offset:$offset){id displayName reference guest}}
-
-query GuestInvitation($token:String!) {guestInvitation(token:$token){...EventInvitationFields}}
-mutation BeginGuestParticipation($token:String!,$displayName:String!,$returnKey:String!,$email:String,$verificationCode:String) {beginGuestParticipation(token:$token,displayName:$displayName,returnKey:$returnKey,email:$email,verificationCode:$verificationCode)}
-mutation RequestGuestCode($email:String!,$invitation:String) {requestGuestCode(email:$email,invitation:$invitation)}
-mutation GuestChoices($email:String!,$verificationCode:String!) {guestChoices(email:$email,verificationCode:$verificationCode){title eventDate displayName reference ticket}}
-mutation ResumeGuest($ticket:String!,$returnKey:String!) {resumeGuest(ticket:$ticket,returnKey:$returnKey)}
-query GuestPortal($returnKey:String!,$eventId:ID) {guestPortal(returnKey:$returnKey,eventId:$eventId){dates{id eventDate} emailVerified displayName reference event{startsAt endsAt id organizationName title description location eventDate timezone signupOpen canParticipate jobs{...JobFields}} signupGuidance{shiftId registrationId conflict}}}
-mutation GuestSignup($answers:[AnswerInput!],$returnKey:String!,$shiftId:ID!,$requestId:ID!) {guestSignup(answers:$answers,returnKey:$returnKey,shiftId:$shiftId,requestId:$requestId){id status}}
-mutation GuestCancel($returnKey:String!,$id:ID!) {guestCancel(returnKey:$returnKey,id:$id){id status}}
-query EventShareLink($eventId:ID!) {eventShareLink(eventId:$eventId){...EventInvitationFields}}
-mutation CreateEventShareLink($eventId:ID!,$allowGuests:Boolean!,$expiresInDays:Int,$replaceId:ID) {createEventShareLink(eventId:$eventId,allowGuests:$allowGuests,expiresInDays:$expiresInDays,replaceId:$replaceId){token invitation{...EventInvitationFields}}}
-
-query NextRegistration {myRegistrations(first:1,past:false) {...RegistrationFields}}
-
-query PersonalCalendar($id:ID){personalCalendar(registrationId:$id)}
-query GuestEventCalendar($key:String!,$eventId:ID!){guestEventCalendar(returnKey:$key,eventId:$eventId)}
-query GuestCalendar($key:String!,$id:ID){guestCalendar(returnKey:$key,registrationId:$id)}
-query CalendarStatus { calendarSubscriptionId }
-mutation SubscribeCalendar($id:ID){subscribeCalendar(replaceId:$id)}
-mutation RevokeCalendar($id:ID!){revokeCalendar(id:$id)}
-
-query ContactProfile {contactProfile{revision contact{phone email} sharing{organizationId organizationName phone email} events{eventId title date organizationName phone email}}}
-mutation SaveContact($revision:Int!,$phone:String,$email:String,$sharePhone:[ID!]!,$shareEmail:[ID!]!,$eventPhone:[ID!]!,$eventEmail:[ID!]!){saveContact(revision:$revision,phone:$phone,email:$email,sharePhone:$sharePhone,shareEmail:$shareEmail,eventPhone:$eventPhone,eventEmail:$eventEmail)}
-query MemberContact($organizationId:ID!,$userId:ID!){contact:memberContact(organizationId:$organizationId,userId:$userId){phone email}}
-query AssignmentContact($registrationId:ID!){contact:assignmentContact(registrationId:$registrationId){phone email}}
-
-query MySupplies($returnKey:String) {
-  mySupplies(returnKey:$returnKey) {id eventId title eventDate name quantity revision}
+fragment Slot on Shift {
+  questions {
+    ...QuestionFields
+  }
+  revision
+  id
+  jobId
+  startsAt
+  endsAt
+  capacity
+  filled
+  remaining
 }
-query Supplies($eventId:ID!, $returnKey:String) {
-  supplies(eventId:$eventId, returnKey:$returnKey) {
-    id name description durable quantity revision remaining mine
-    dates { id eventDate revision remaining mine open }
-    contributors { name quantity }
+fragment JobFields on Job {
+  questions {
+    ...QuestionFields
+  }
+  revision
+  id
+  eventId
+  name
+  description
+  eligibility
+  shifts {
+    ...Slot
   }
 }
-mutation SaveSupply($input:SupplyInput!) { saveSupply(input:$input) }
-mutation RemoveSupply($id:ID!, $revision:Int!) { removeSupply(id:$id,revision:$revision) }
-mutation CommitSupply($dates:[SupplySelection!]!, $quantity:Int!, $returnKey:String) {
-  commitSupply(dates:$dates, quantity:$quantity, returnKey:$returnKey)
-}
-
-fragment QuestionFields on Question { id prompt kind choices }
-query PreviousAnswers($shiftId:ID!) {previousAnswers(shiftId:$shiftId){questionId values}}
-query GuestPreviousAnswers($shiftId:ID!, $returnKey:String!) {guestPreviousAnswers(shiftId:$shiftId,returnKey:$returnKey){questionId values}}
-query EventTemplates($organizationId:ID!) {eventTemplates(organizationId:$organizationId){id revision name description dates{offset title timezone jobs shifts supplies}}}
-mutation SaveTemplate($input:TemplateInput!) {saveTemplate(input:$input){id}}
-mutation DeleteTemplate($organizationId:ID!,$id:ID!,$revision:Int!) {deleteTemplate(organizationId:$organizationId,id:$id,revision:$revision)}
-mutation ApplyTemplate($organizationId:ID!,$id:ID!,$revision:Int!,$startDate:String!,$offsets:[Int!]!) {applyTemplate(organizationId:$organizationId,id:$id,revision:$revision,startDate:$startDate,offsets:$offsets)}
-
-query SystemOrganizations($query:String!, $offset:Int!) {systemOrganizations(query:$query, offset:$offset){id name}}
-mutation ReviewSystemOrganization($organizationId:ID!) {reviewSystemOrganization(organizationId:$organizationId){organization{id name} activity{...AdminActivity}}}
-
-fragment AdminActivity on SystemActivity {id actorId action createdAt quantity reason}
-query BillingAccount($organizationId:ID!, $offset:Int!) {
-  billingAccount(organizationId:$organizationId,offset:$offset) {
-    balance {credits passExpiresAt}
-    purchases {id product quantity amountCents currency status createdAt completedAt taxCents}
+fragment EventFields on Event {
+  startsAt
+  endsAt
+  published
+  firstPublishedAt
+  publishedAt
+  seriesId
+  canAddDates
+  reference
+  id
+  organizationId
+  organizationName
+  title
+  description
+  location
+  eventDate
+  timezone
+  visibility
+  signupOpen
+  revision
+  canManage
+  canParticipate
+  latitude
+  longitude
+  discoverable
+  jobs {
+    ...JobFields
   }
 }
-mutation GrantBilling($input:BillingGrantInput!) {
-  grantBilling(input:$input){balance{credits passExpiresAt} activity{...AdminActivity}}
+fragment Booked on BookedSchedule {
+  jobName
+  startsAt
+  endsAt
+  timezone
+}
+fragment RegistrationFields on Registration {
+  id
+  status
+  reference
+  event {
+    id
+    title
+    location
+    organizationName
+  }
+  booked {
+    ...Booked
+  }
+}
+query Viewer {
+  viewer {
+    id
+    systemAdministrator
+    displayName
+    memberships {
+      reference
+      organizationId
+      organizationName
+      canManage
+      canOrganize
+    }
+  }
+}
+query Events($organizationId: ID!, $offset: Int!, $past: Boolean!, $group: Boolean!, $seriesId: ID) {
+  events(
+    organizationId: $organizationId
+    past: $past
+    first: 12
+    offset: $offset
+    groupSeries: $group
+    seriesId: $seriesId
+  ) {
+    total
+    series {
+      id
+      title
+      dates
+    }
+    items {
+      ...EventFields
+    }
+  }
+}
+query Event($id: ID!) {
+  seriesDates(eventId: $id) {
+    id
+    eventDate
+  }
+  event(id: $id) {
+    ...EventFields
+  }
+  signupGuidance(eventId: $id) {
+    shiftId
+    registrationId
+    conflict
+  }
+}
+query Registrations($offset: Int!, $past: Boolean!) {
+  myRegistrations(first: 26, past: $past, offset: $offset) {
+    ...RegistrationFields
+  }
+}
+query Coverage($eventId: ID!, $offset: Int!) {
+  coverage(eventId: $eventId, first: 51, offset: $offset) {
+    id
+    answers {
+      questionId
+      prompt
+      values
+    }
+    participantName
+    guest
+    reference
+    shift {
+      id
+    }
+  }
+}
+query Tokens($offset: Int!) {
+  agentTokens(historyOffset: $offset, historySize: 25) {
+    id
+    name
+    organizationId
+    organizationName
+    writeEnabled
+    expiresAt
+    lastUsedAt
+    revoked
+    expired
+  }
+}
+mutation AddEventDates($sourceId: ID!, $revision: Int!, $dates: [String!]!) {
+  addEventDates(sourceId: $sourceId, revision: $revision, dates: $dates) {
+    id
+    seriesId
+    eventDate
+  }
+}
+mutation SaveEvent($input: EventInput!) {
+  saveEvent(input: $input) {
+    ...EventFields
+  }
+}
+mutation DeleteShift($id: ID!, $revision: Int!) {
+  deleteShift(id: $id, revision: $revision)
+}
+mutation DeleteJob($id: ID!, $revision: Int!, $shifts: [ShiftRevisionInput!]!) {
+  deleteJob(id: $id, revision: $revision, shifts: $shifts)
+}
+mutation SaveJob($input: JobInput!) {
+  saveJob(input: $input) {
+    ...JobFields
+  }
+}
+mutation SaveShift($input: ShiftInput!) {
+  saveShift(input: $input) {
+    ...Slot
+  }
+}
+mutation Signup($answers: [AnswerInput!], $shiftId: ID!, $requestId: ID!) {
+  signup(answers: $answers, shiftId: $shiftId, requestId: $requestId) {
+    id
+    status
+  }
+}
+mutation Cancel($id: ID!) {
+  cancelRegistration(id: $id) {
+    id
+    status
+  }
+}
+mutation Assign($shiftId: ID!, $userId: ID!, $requestId: ID!) {
+  assignVolunteer(shiftId: $shiftId, userId: $userId, requestId: $requestId) {
+    id
+    status
+  }
+}
+mutation Remove($id: ID!) {
+  removeAssignment(id: $id) {
+    id
+    status
+  }
+}
+mutation CreatePersonalToken($name: String!, $writeEnabled: Boolean!, $days: Int) {
+  createPersonalToken(name: $name, writeEnabled: $writeEnabled, expiresInDays: $days) {
+    token
+  }
+}
+mutation CreateToken($organizationId: ID!, $name: String!, $writeEnabled: Boolean!, $days: Int) {
+  createAgentToken(organizationId: $organizationId, name: $name, writeEnabled: $writeEnabled, expiresInDays: $days) {
+    token
+    details {
+      id
+      expiresAt
+    }
+  }
+}
+mutation Revoke($id: ID!) {
+  revokeAgentToken(id: $id)
+}
+mutation RegisterAccount(
+  $username: String!
+  $displayName: String!
+  $password: String!
+  $email: String
+  $verificationCode: String
+) {
+  registerAccount(
+    username: $username
+    displayName: $displayName
+    password: $password
+    email: $email
+    verificationCode: $verificationCode
+  ) {
+    id
+    recoveryKey
+  }
+}
+query RecoveryEmail {
+  recoveryEmail
+}
+mutation RequestEmailVerification($email: String!) {
+  requestEmailVerification(email: $email)
+}
+mutation ChangeRecoveryEmail($currentPassword: String!, $email: String!, $verificationCode: String!) {
+  changeRecoveryEmail(currentPassword: $currentPassword, email: $email, verificationCode: $verificationCode)
+}
+mutation RequestPasswordReset($username: String!) {
+  requestPasswordReset(username: $username)
+}
+mutation ResetPassword($token: String!, $newPassword: String!) {
+  resetPassword(token: $token, newPassword: $newPassword)
+}
+mutation RecoverAccount($username: String!, $recoveryKey: String!, $newPassword: String!) {
+  recoverAccount(username: $username, recoveryKey: $recoveryKey, newPassword: $newPassword)
+}
+mutation ChangePassword($currentPassword: String!, $newPassword: String!) {
+  changePassword(currentPassword: $currentPassword, newPassword: $newPassword)
+}
+mutation CreateOrganization($name: String!) {
+  createOrganization(name: $name) {
+    id
+    name
+  }
+}
+fragment InvitationFields on Invitation {
+  id
+  organizationId
+  organizationName
+  canManage
+  canOrganize
+  eventId
+  expiresAt
+  status
+}
+query Invitation($token: String!) {
+  invitation(token: $token) {
+    ...InvitationFields
+  }
+}
+query OrganizationInvitations($organizationId: ID!, $offset: Int!) {
+  organizationInvitations(organizationId: $organizationId, first: 25, offset: $offset) {
+    ...InvitationFields
+  }
+}
+mutation CreateInvitation($organizationId: ID!, $canManage: Boolean!, $canOrganize: Boolean!, $eventId: ID) {
+  createInvitation(
+    organizationId: $organizationId
+    canManage: $canManage
+    canOrganize: $canOrganize
+    eventId: $eventId
+  ) {
+    token
+    invitation {
+      ...InvitationFields
+    }
+  }
+}
+mutation AcceptInvitation($token: String!) {
+  acceptInvitation(token: $token) {
+    id
+    name
+  }
+}
+mutation RevokeInvitation($organizationId: ID!, $id: ID!) {
+  revokeInvitation(organizationId: $organizationId, id: $id)
+}
+query OrganizationMembers($organizationId: ID!, $offset: Int!) {
+  members(organizationId: $organizationId, first: 25, offset: $offset) {
+    id
+    displayName
+    reference
+    owner
+    directOrganizer
+    eventGrantCount
+    canManage
+    canOrganize
+  }
+}
+mutation SetPermissions($organizationId: ID!, $userId: ID!, $canManage: Boolean!, $canOrganize: Boolean!) {
+  setMembershipPermissions(
+    organizationId: $organizationId
+    userId: $userId
+    canManage: $canManage
+    canOrganize: $canOrganize
+  )
+}
+mutation RemoveMember($organizationId: ID!, $userId: ID!) {
+  removeMember(organizationId: $organizationId, userId: $userId)
+}
+query EventManagers($eventId: ID!, $offset: Int!) {
+  eventManagers(eventId: $eventId, first: 25, offset: $offset) {
+    id
+    displayName
+    reference
+    owner
+  }
+}
+mutation SetEventManager($eventId: ID!, $userId: ID!, $enabled: Boolean!) {
+  setEventManager(eventId: $eventId, userId: $userId, enabled: $enabled)
+}
+query OrganizationAudit($organizationId: ID!, $offset: Int!) {
+  organizationAudit(organizationId: $organizationId, first: 25, offset: $offset) {
+    id
+    actorName
+    action
+    targetId
+    createdAt
+  }
+}
+query OrganizationEvents($organizationId: ID!, $offset: Int!) {
+  events: eventAccessOverview(organizationId: $organizationId, first: 25, offset: $offset) {
+    total
+    allEvents
+    items {
+      id
+      title
+      eventDate
+      managers
+    }
+  }
+}
+
+mutation RotateRecoveryKey($currentPassword: String!) {
+  rotateRecoveryKey(currentPassword: $currentPassword)
+}
+
+query PublicEvents($input: PublicSearchInput!, $offset: Int!) {
+  publicEvents(input: $input, first: 12, offset: $offset) {
+    total
+    items {
+      id
+      title
+      description
+      location
+      eventDate
+      timezone
+      organizationName
+      signupOpen
+      distanceKm
+    }
+  }
+}
+query PublicEvent($id: ID!) {
+  publicEvent(id: $id) {
+    id
+    organizationId
+    title
+    description
+    location
+    eventDate
+    timezone
+    organizationName
+    signupOpen
+    jobs {
+      ...JobFields
+    }
+  }
+}
+
+query AppInfo {
+  appInfo {
+    billingEnabled
+    templatesEnabled
+    apiKeyLifetimes
+    apiKeyNeverAllowed
+    apiKeyDefaultDays
+    publicDiscoveryEnabled
+    emailEnabled
+    externalMessagingRequired
+    guestEmailEnabled
+    minimumPasswordLength
+  }
+}
+
+fragment EventInvitationFields on EventInvitation {
+  id
+  eventId
+  title
+  description
+  location
+  eventDate
+  timezone
+  organizationName
+  signupOpen
+  allowGuests
+  reusable
+  expiresAt
+  status
+}
+mutation CreateEventInvitation($eventId: ID!, $allowGuests: Boolean!) {
+  createEventInvitation(eventId: $eventId, allowGuests: $allowGuests) {
+    token
+    invitation {
+      ...EventInvitationFields
+    }
+  }
+}
+query EventInvitation($token: String!) {
+  eventInvitation(token: $token) {
+    ...EventInvitationFields
+  }
+}
+mutation AcceptEventInvitation($token: String!) {
+  acceptEventInvitation(token: $token) {
+    id
+  }
+}
+query EventInvitations($eventId: ID!, $offset: Int!) {
+  eventInvitations(eventId: $eventId, first: 25, offset: $offset) {
+    ...EventInvitationFields
+  }
+}
+mutation RevokeEventInvitation($eventId: ID!, $id: ID!) {
+  revokeEventInvitation(eventId: $eventId, id: $id)
+}
+query EventAttendees($eventId: ID!, $offset: Int!) {
+  eventAttendees(eventId: $eventId, first: 25, offset: $offset) {
+    id
+    displayName
+    reference
+    guest
+  }
+}
+mutation RemoveEventAttendee($eventId: ID!, $userId: ID!) {
+  removeEventAttendee(eventId: $eventId, userId: $userId)
+}
+query InvitedEvents($offset: Int!, $past: Boolean!, $group: Boolean!, $seriesId: ID) {
+  invitedEvents(past: $past, first: 12, offset: $offset, groupSeries: $group, seriesId: $seriesId) {
+    total
+    series {
+      id
+      title
+      dates
+    }
+    items {
+      ...EventFields
+    }
+  }
+}
+query AssignmentCandidates($eventId: ID!, $offset: Int!) {
+  assignmentCandidates(eventId: $eventId, first: 51, offset: $offset) {
+    id
+    displayName
+    reference
+    guest
+  }
+}
+
+query GuestInvitation($token: String!) {
+  guestInvitation(token: $token) {
+    ...EventInvitationFields
+  }
+}
+mutation BeginGuestParticipation(
+  $token: String!
+  $displayName: String!
+  $returnKey: String!
+  $email: String
+  $verificationCode: String
+) {
+  beginGuestParticipation(
+    token: $token
+    displayName: $displayName
+    returnKey: $returnKey
+    email: $email
+    verificationCode: $verificationCode
+  )
+}
+mutation RequestGuestCode($email: String!, $invitation: String) {
+  requestGuestCode(email: $email, invitation: $invitation)
+}
+mutation GuestChoices($email: String!, $verificationCode: String!) {
+  guestChoices(email: $email, verificationCode: $verificationCode) {
+    title
+    eventDate
+    displayName
+    reference
+    ticket
+  }
+}
+mutation ResumeGuest($ticket: String!, $returnKey: String!) {
+  resumeGuest(ticket: $ticket, returnKey: $returnKey)
+}
+query GuestPortal($returnKey: String!, $eventId: ID) {
+  guestPortal(returnKey: $returnKey, eventId: $eventId) {
+    dates {
+      id
+      eventDate
+    }
+    emailVerified
+    displayName
+    reference
+    event {
+      startsAt
+      endsAt
+      id
+      organizationName
+      title
+      description
+      location
+      eventDate
+      timezone
+      signupOpen
+      canParticipate
+      jobs {
+        ...JobFields
+      }
+    }
+    signupGuidance {
+      shiftId
+      registrationId
+      conflict
+    }
+  }
+}
+mutation GuestSignup($answers: [AnswerInput!], $returnKey: String!, $shiftId: ID!, $requestId: ID!) {
+  guestSignup(answers: $answers, returnKey: $returnKey, shiftId: $shiftId, requestId: $requestId) {
+    id
+    status
+  }
+}
+mutation GuestCancel($returnKey: String!, $id: ID!) {
+  guestCancel(returnKey: $returnKey, id: $id) {
+    id
+    status
+  }
+}
+query EventShareLink($eventId: ID!) {
+  eventShareLink(eventId: $eventId) {
+    ...EventInvitationFields
+  }
+}
+mutation CreateEventShareLink($eventId: ID!, $allowGuests: Boolean!, $expiresInDays: Int, $replaceId: ID) {
+  createEventShareLink(
+    eventId: $eventId
+    allowGuests: $allowGuests
+    expiresInDays: $expiresInDays
+    replaceId: $replaceId
+  ) {
+    token
+    invitation {
+      ...EventInvitationFields
+    }
+  }
+}
+
+query NextRegistration {
+  myRegistrations(first: 1, past: false) {
+    ...RegistrationFields
+  }
+}
+
+query PersonalCalendar($id: ID) {
+  personalCalendar(registrationId: $id)
+}
+query GuestEventCalendar($key: String!, $eventId: ID!) {
+  guestEventCalendar(returnKey: $key, eventId: $eventId)
+}
+query GuestCalendar($key: String!, $id: ID) {
+  guestCalendar(returnKey: $key, registrationId: $id)
+}
+query CalendarStatus {
+  calendarSubscriptionId
+}
+mutation SubscribeCalendar($id: ID) {
+  subscribeCalendar(replaceId: $id)
+}
+mutation RevokeCalendar($id: ID!) {
+  revokeCalendar(id: $id)
+}
+
+query ContactProfile {
+  contactProfile {
+    revision
+    contact {
+      phone
+      email
+    }
+    sharing {
+      organizationId
+      organizationName
+      phone
+      email
+    }
+    events {
+      eventId
+      title
+      date
+      organizationName
+      phone
+      email
+    }
+  }
+}
+mutation SaveContact(
+  $revision: Int!
+  $phone: String
+  $email: String
+  $sharePhone: [ID!]!
+  $shareEmail: [ID!]!
+  $eventPhone: [ID!]!
+  $eventEmail: [ID!]!
+) {
+  saveContact(
+    revision: $revision
+    phone: $phone
+    email: $email
+    sharePhone: $sharePhone
+    shareEmail: $shareEmail
+    eventPhone: $eventPhone
+    eventEmail: $eventEmail
+  )
+}
+query MemberContact($organizationId: ID!, $userId: ID!) {
+  contact: memberContact(organizationId: $organizationId, userId: $userId) {
+    phone
+    email
+  }
+}
+query AssignmentContact($registrationId: ID!) {
+  contact: assignmentContact(registrationId: $registrationId) {
+    phone
+    email
+  }
+}
+
+query MySupplies($returnKey: String) {
+  mySupplies(returnKey: $returnKey) {
+    id
+    eventId
+    title
+    eventDate
+    name
+    quantity
+    revision
+  }
+}
+query Supplies($eventId: ID!, $returnKey: String) {
+  supplies(eventId: $eventId, returnKey: $returnKey) {
+    id
+    name
+    description
+    durable
+    quantity
+    revision
+    remaining
+    mine
+    dates {
+      id
+      eventDate
+      revision
+      remaining
+      mine
+      open
+    }
+    contributors {
+      name
+      quantity
+    }
+  }
+}
+mutation SaveSupply($input: SupplyInput!) {
+  saveSupply(input: $input)
+}
+mutation RemoveSupply($id: ID!, $revision: Int!) {
+  removeSupply(id: $id, revision: $revision)
+}
+mutation CommitSupply($dates: [SupplySelection!]!, $quantity: Int!, $returnKey: String) {
+  commitSupply(dates: $dates, quantity: $quantity, returnKey: $returnKey)
+}
+
+fragment QuestionFields on Question {
+  id
+  prompt
+  kind
+  choices
+}
+query PreviousAnswers($shiftId: ID!) {
+  previousAnswers(shiftId: $shiftId) {
+    questionId
+    values
+  }
+}
+query GuestPreviousAnswers($shiftId: ID!, $returnKey: String!) {
+  guestPreviousAnswers(shiftId: $shiftId, returnKey: $returnKey) {
+    questionId
+    values
+  }
+}
+query EventTemplates($organizationId: ID!) {
+  eventTemplates(organizationId: $organizationId) {
+    id
+    revision
+    name
+    description
+    dates {
+      offset
+      title
+      timezone
+      jobs
+      shifts
+      supplies
+    }
+  }
+}
+mutation SaveTemplate($input: TemplateInput!) {
+  saveTemplate(input: $input) {
+    id
+  }
+}
+mutation DeleteTemplate($organizationId: ID!, $id: ID!, $revision: Int!) {
+  deleteTemplate(organizationId: $organizationId, id: $id, revision: $revision)
+}
+mutation ApplyTemplate($organizationId: ID!, $id: ID!, $revision: Int!, $startDate: String!, $offsets: [Int!]!) {
+  applyTemplate(organizationId: $organizationId, id: $id, revision: $revision, startDate: $startDate, offsets: $offsets)
+}
+
+query SystemOrganizations($query: String!, $offset: Int!) {
+  systemOrganizations(query: $query, offset: $offset) {
+    id
+    name
+  }
+}
+mutation ReviewSystemOrganization($organizationId: ID!) {
+  reviewSystemOrganization(organizationId: $organizationId) {
+    organization {
+      id
+      name
+    }
+    activity {
+      ...AdminActivity
+    }
+  }
+}
+
+fragment AdminActivity on SystemActivity {
+  id
+  actorId
+  action
+  createdAt
+  quantity
+  reason
+}
+query BillingAccount($organizationId: ID!, $offset: Int!) {
+  billingAccount(organizationId: $organizationId, offset: $offset) {
+    balance {
+      credits
+      passExpiresAt
+    }
+    purchases {
+      id
+      product
+      quantity
+      amountCents
+      currency
+      status
+      createdAt
+      completedAt
+      taxCents
+    }
+  }
+}
+mutation GrantBilling($input: BillingGrantInput!) {
+  grantBilling(input: $input) {
+    balance {
+      credits
+      passExpiresAt
+    }
+    activity {
+      ...AdminActivity
+    }
+  }
 }

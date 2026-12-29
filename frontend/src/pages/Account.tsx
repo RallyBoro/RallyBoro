@@ -26,7 +26,9 @@ export function Account({
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const problem = passwordError(String(f.get("new")), minimum);
-    if (problem) return setError(problem);
+    if (problem) {
+      return setError(problem);
+    }
     setBusy(true);
     setError("");
     try {
@@ -76,36 +78,21 @@ export function Account({
       </details>
       {password && (
         <>
-          {emailEnabled && (
-            <RecoveryEmail required={externalMessagingRequired} />
-          )}
+          {emailEnabled && <RecoveryEmail required={externalMessagingRequired} />}
           {error && <Alert>{error}</Alert>}
           <form className="panel" onSubmit={change}>
             <h2>Change password</h2>
             <label>
               Current password
-              <input
-                name="current"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
+              <input name="current" type="password" autoComplete="current-password" required />
             </label>
             <label>
               New password
-              <input
-                name="new"
-                type="password"
-                autoComplete="new-password"
-                required
-              />
+              <input name="new" type="password" autoComplete="new-password" required />
             </label>
             <p className="small muted">
-              Use at least {minimum} characters. Changing your password signs
-              out existing local sessions and revokes your API keys and calendar
-              link.{" "}
-              {!externalMessagingRequired &&
-                "Your saved recovery key stays valid."}
+              Use at least {minimum} characters. Changing your password signs out existing local sessions and revokes
+              your API keys and calendar link. {!externalMessagingRequired && "Your saved recovery key stays valid."}
             </p>
             <button className="primary" disabled={busy}>
               {busy ? "Saving…" : "Change password and sign out"}
@@ -114,18 +101,10 @@ export function Account({
           {!externalMessagingRequired && (
             <form className="panel" onSubmit={rotate}>
               <h2>Replace recovery key</h2>
-              <p>
-                Use this if you lost your saved key or haven’t saved one yet.
-                The previous key will stop working.
-              </p>
+              <p>Use this if you lost your saved key or haven’t saved one yet. The previous key will stop working.</p>
               <label>
                 Password to replace recovery key
-                <input
-                  name="current"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                />
+                <input name="current" type="password" autoComplete="current-password" required />
               </label>
               <button disabled={busy}>Replace recovery key</button>
             </form>
@@ -141,9 +120,7 @@ export function Account({
                 onFocus={(e) => e.currentTarget.select()}
               />
               <CopyButton value={recoveryKey} label="Copy recovery key" />
-              <button onClick={() => setRecoveryKey("")}>
-                Dismiss recovery key
-              </button>
+              <button onClick={() => setRecoveryKey("")}>Dismiss recovery key</button>
             </section>
           )}
         </>

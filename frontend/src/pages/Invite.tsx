@@ -5,10 +5,7 @@ import { useLoad, Alert, Loader } from "../ui";
 import * as G from "../generated";
 export function Invite({ onAccepted }: { onAccepted: (id: string) => void }) {
   const { token = "" } = useParams();
-  const load = useLoad(
-    () => client.request(G.InvitationDocument, { token }),
-    [token],
-  );
+  const load = useLoad(() => client.request(G.InvitationDocument, { token }), [token]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function accept() {
@@ -26,17 +23,19 @@ export function Invite({ onAccepted }: { onAccepted: (id: string) => void }) {
       setBusy(false);
     }
   }
-  if (load.loading) return <Loader />;
-  if (load.error || !load.data)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error || !load.data) {
     return (
       <>
         <Alert>
-          This invitation is unavailable. It may have expired, been revoked, or
-          already been used by another account.
+          This invitation is unavailable. It may have expired, been revoked, or already been used by another account.
         </Alert>
         <Link to="/">Back to workspace</Link>
       </>
     );
+  }
   const invitation = load.data.invitation;
   return (
     <>
@@ -55,8 +54,7 @@ export function Invite({ onAccepted }: { onAccepted: (id: string) => void }) {
                 : "Join this organization as a volunteer."}
         </p>
         <p className="small muted">
-          Expires {new Date(invitation.expiresAt).toLocaleString()}. Accepting
-          adds these permissions to your account.
+          Expires {new Date(invitation.expiresAt).toLocaleString()}. Accepting adds these permissions to your account.
         </p>
         {error && <Alert>{error}</Alert>}
         <button className="primary" disabled={busy} onClick={accept}>

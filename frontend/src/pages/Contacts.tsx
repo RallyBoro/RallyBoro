@@ -11,7 +11,9 @@ export function ContactSettings() {
   const [saved, setSaved] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!profile) return;
+    if (!profile) {
+      return;
+    }
     const form = new FormData(e.currentTarget);
     setError("");
     setBusy(true);
@@ -33,25 +35,24 @@ export function ContactSettings() {
       setBusy(false);
     }
   }
-  if (load.loading) return <Loader />;
-  if (load.error) return <LoadError error={load.error} retry={load.refresh} />;
-  if (!profile)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error) {
+    return <LoadError error={load.error} retry={load.refresh} />;
+  }
+  if (!profile) {
     return (
       <section className="panel">
         <h2>Contact information</h2>
-        <p className="muted">
-          Contact sharing is unavailable until this site enables encrypted
-          contact storage.
-        </p>
+        <p className="muted">Contact sharing is unavailable until this site enables encrypted contact storage.</p>
       </section>
     );
+  }
   return (
     <form className="panel" onSubmit={save} onChange={() => setSaved(false)}>
       <h2>Contact information</h2>
-      <p>
-        Optional and private by default. These details are separate from your
-        sign-in and recovery settings.
-      </p>
+      <p>Optional and private by default. These details are separate from your sign-in and recovery settings.</p>
       <fieldset disabled={busy} className="contact-fields">
         <div className="form-grid">
           <label>
@@ -79,9 +80,8 @@ export function ContactSettings() {
           <>
             <h3>Share by organization</h3>
             <p className="small muted">
-              Organization managers and managers of events you’re signed up for
-              can see the fields you select. Clear a box and save to stop
-              organization-wide sharing.
+              Organization managers and managers of events you’re signed up for can see the fields you select. Clear a
+              box and save to stop organization-wide sharing.
             </p>
             {profile.sharing.map((org) => (
               <SharingRow
@@ -165,23 +165,11 @@ function SharingRow({
   );
 }
 
-type Target =
-  { organizationId: string; userId: string } | { registrationId: string };
-export function SharedContact({
-  name,
-  target,
-  heading = false,
-}: {
-  heading?: boolean;
-  name: string;
-  target: Target;
-}) {
+type Target = { organizationId: string; userId: string } | { registrationId: string };
+export function SharedContact({ name, target, heading = false }: { heading?: boolean; name: string; target: Target }) {
   const [open, setOpen] = useState(false);
   return (
-    <details
-      className="shared-contact"
-      onToggle={(e) => setOpen(e.currentTarget.open)}
-    >
+    <details className="shared-contact" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{heading ? <h3>{name}</h3> : name}</summary>
       {open && <ContactDetails target={target} />}
     </details>
@@ -196,20 +184,18 @@ function ContactDetails({ target }: { target: Target }) {
         : client.request(G.MemberContactDocument, target),
     [],
   );
-  if (load.loading) return <span role="status">Loading contact…</span>;
-  if (load.error) return <LoadError error={load.error} retry={load.refresh} />;
+  if (load.loading) {
+    return <span role="status">Loading contact…</span>;
+  }
+  if (load.error) {
+    return <LoadError error={load.error} retry={load.refresh} />;
+  }
   const contact = load.data?.contact;
   return (
     <div className="contact-details">
-      {contact?.email && (
-        <a href={"mailto:" + encodeURIComponent(contact.email)}>
-          {contact.email}
-        </a>
-      )}
+      {contact?.email && <a href={"mailto:" + encodeURIComponent(contact.email)}>{contact.email}</a>}
       {contact?.phone && <a href={"tel:" + contact.phone}>{contact.phone}</a>}
-      {!contact?.phone && !contact?.email && (
-        <span>No contact details shared.</span>
-      )}
+      {!contact?.phone && !contact?.email && <span>No contact details shared.</span>}
     </div>
   );
 }

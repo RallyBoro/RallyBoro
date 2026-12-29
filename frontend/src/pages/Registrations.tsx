@@ -26,16 +26,20 @@ export function Registrations() {
           shiftRange(r.booked, r.booked.timezone) +
           " and free your place?",
       )
-    )
+    ) {
       return;
+    }
     setBusy(r.id);
     setError("");
     setNotice("");
     try {
       await client.request(G.CancelDocument, { id: r.id });
       setNotice("Cancelled · " + r.booked.jobName + " at " + r.event.title);
-      if (offset && load.data?.myRegistrations.length === 1) change(false, offset - 25);
-      else load.refresh();
+      if (offset && load.data?.myRegistrations.length === 1) {
+        change(false, offset - 25);
+      } else {
+        load.refresh();
+      }
     } catch (e) {
       setError(message(e));
     } finally {

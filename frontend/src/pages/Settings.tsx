@@ -49,7 +49,9 @@ export function Settings({
     }
   }
   async function revoke(id: string) {
-    if (!confirm("Revoke this API key? Apps using it will lose access.")) return;
+    if (!confirm("Revoke this API key? Apps using it will lose access.")) {
+      return;
+    }
     setBusy(true);
     setError("");
     setToken("");

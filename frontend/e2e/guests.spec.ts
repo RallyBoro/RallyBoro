@@ -1,3 +1,4 @@
+import { operation } from "./graphql";
 import fs from "node:fs";
 import jsQR from "jsqr";
 import { test, expect } from "@playwright/test";
@@ -44,7 +45,7 @@ test("guests save a private return link, book without an account, return in a fr
   let dropSignupResponse = true;
   let failPortalOnce = false;
   await guest.route("**/graphql", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = operation(route.request());
     if (dropSignupResponse && /mutation GuestSignup\b/.test(body.query ?? "")) {
       dropSignupResponse = false;
       await route.fetch();
@@ -57,7 +58,9 @@ test("guests save a private return link, book without an account, return in a fr
         contentType: "application/json",
         body: "{}",
       });
-    } else await route.continue();
+    } else {
+      await route.continue();
+    }
   });
   await guest.getByRole("button", { name: /^Sign up for Welcome team, / }).click();
   await expect(guest.getByRole("button", { name: "Try again", exact: true })).toBeVisible();

@@ -26,7 +26,9 @@ export function Account({
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const problem = passwordError(String(f.get("new")), minimum);
-    if (problem) return setError(problem);
+    if (problem) {
+      return setError(problem);
+    }
     setBusy(true);
     setError("");
     try {

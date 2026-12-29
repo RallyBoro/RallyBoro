@@ -14,8 +14,9 @@ export function AddDates({ event, onChanged }: { event: G.EventFieldsFragment; o
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    if (new Set([...days, event.eventDate]).size !== days.length + 1)
+    if (new Set([...days, event.eventDate]).size !== days.length + 1) {
       return setError("Choose different dates from each other and the original event.");
+    }
     setBusy(true);
     try {
       const result = await client.request(G.AddEventDatesDocument, {

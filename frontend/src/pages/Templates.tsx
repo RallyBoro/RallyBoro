@@ -74,7 +74,9 @@ function TemplateDialog({
     <PlanningDialog
       title={title}
       close={() => {
-        if (!busy) dismiss();
+        if (!busy) {
+          dismiss();
+        }
       }}
     >
       {notice && (
@@ -126,8 +128,9 @@ function TemplateDialog({
                   current &&
                   source &&
                   !confirm("Replace this template with the selected schedule? Existing events will stay unchanged.")
-                )
+                ) {
                   return;
+                }
                 void run(async () => {
                   await client.request(G.SaveTemplateDocument, {
                     input: {
@@ -186,7 +189,7 @@ function TemplateDialog({
                   <button onClick={() => setEditing(true)}>Rename or edit description</button>
                   <button
                     onClick={() => {
-                      if (confirm("Delete this template? Existing events will stay unchanged."))
+                      if (confirm("Delete this template? Existing events will stay unchanged.")) {
                         void run(async () => {
                           await client.request(G.DeleteTemplateDocument, {
                             organizationId,
@@ -195,6 +198,7 @@ function TemplateDialog({
                           });
                           reset("Template deleted.");
                         });
+                      }
                     }}
                   >
                     Delete template
@@ -212,7 +216,7 @@ function TemplateDialog({
                         startDate,
                         offsets,
                       });
-                      navigate("/events/" + result.applyTemplate[0] + "/edit");
+                      void navigate("/events/" + result.applyTemplate[0] + "/edit");
                     })
                   }
                 />
@@ -235,7 +239,9 @@ function Preview({ template, create }: { template: Template; create: (start: str
       className="question-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        if (first && selected.length) create(start, selected);
+        if (first && selected.length) {
+          create(start, selected);
+        }
       }}
     >
       <label>

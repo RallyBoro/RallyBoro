@@ -22,8 +22,9 @@ test("login_ConfiguredProviders_PreservesInvitationAndRequiresExplicitEnrollment
     route.fulfill({ json: { provider: "Google", nonce: "example" } }),
   );
   await page.goto("/event-invite/example");
-  for (const { name } of providers)
+  for (const { name } of providers) {
     await expect(page.getByRole("button", { name: "Continue with " + name })).toBeVisible();
+  }
   await expect(page.getByLabel("Username")).toBeVisible();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page.getByLabel("Display name")).toBeVisible();

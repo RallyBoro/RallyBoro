@@ -18,12 +18,14 @@ export function EmailRequest({
     setError("");
     setBusy(true);
     try {
-      if (guestInvitation !== undefined)
+      if (guestInvitation !== undefined) {
         await client.request(G.RequestGuestCodeDocument, {
           email,
           invitation: guestInvitation,
         });
-      else await client.request(G.RequestEmailVerificationDocument, { email });
+      } else {
+        await client.request(G.RequestEmailVerificationDocument, { email });
+      }
       onSent(email);
     } catch (e) {
       setError(message(e));

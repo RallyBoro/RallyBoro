@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  Link,
+  useBeforeUnload,
+  useBlocker,
+  type Location,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import { ArrowLeft, CalendarDays, Check, Clock3, LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
 import { OpenSignups } from "./EventActions";
 import { client, message } from "../api";
@@ -30,13 +38,16 @@ function localInput(iso: string, zone: string) {
 
 function shiftDefaults(event: Event, job: Job, shift?: Shift) {
   const local = (iso: string) => localInput(iso, event.timezone);
-  if (shift) return [local(shift.startsAt), local(shift.endsAt)];
+  if (shift) {
+    return [local(shift.startsAt), local(shift.endsAt)];
+  }
   const latest = Math.max(...job.shifts.map((s) => Date.parse(s.endsAt)));
   const first = Date.parse(event.startsAt);
   const last = Date.parse(event.endsAt);
   const start = latest < last && Number.isFinite(latest) ? latest : first;
-  if (!Number.isFinite(latest) && local(event.startsAt).endsWith("T00:00") && local(event.endsAt).endsWith("T00:00"))
+  if (!Number.isFinite(latest) && local(event.startsAt).endsWith("T00:00") && local(event.endsAt).endsWith("T00:00")) {
     return [event.eventDate + "T09:00", event.eventDate + "T11:00"];
+  }
   return [local(new Date(start).toISOString()), local(new Date(Math.min(start + 7200000, last)).toISOString())];
 }
 
@@ -144,8 +155,12 @@ function DetailsFields({ event }: { event?: Event }) {
           value={visibility}
           onChange={(e) => {
             setVisibility(e.target.value);
-            if (e.target.value !== "PUBLIC") setDiscoverable(false);
-            if (e.target.value === "HIDDEN") setOpen(false);
+            if (e.target.value !== "PUBLIC") {
+              setDiscoverable(false);
+            }
+            if (e.target.value === "HIDDEN") {
+              setOpen(false);
+            }
           }}
         >
           <option value="HIDDEN">Draft — organizers only</option>
@@ -224,7 +239,9 @@ function DetailsFields({ event }: { event?: Event }) {
 }
 
 function QuestionSummary({ questions }: { questions: G.QuestionFieldsFragment[] }) {
-  if (!questions?.length) return null;
+  if (!questions?.length) {
+    return null;
+  }
   return (
     <details className="small">
       <summary>
@@ -329,8 +346,9 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
   }
   const start = shift?.filled ? Temporal.Instant.from(shift.startsAt) : instant("start"),
     end = shift?.filled ? Temporal.Instant.from(shift.endsAt) : instant("end");
-  if (end.epochMilliseconds <= start.epochMilliseconds || end.epochMilliseconds - start.epochMilliseconds > 86400000)
+  if (end.epochMilliseconds <= start.epochMilliseconds || end.epochMilliseconds - start.epochMilliseconds > 86400000) {
     throw new Error("Choose an end time after the start and within 24 hours.");
+  }
   const duplicate = job.shifts.some(
     (s) =>
       s.id !== shift?.id &&
@@ -343,8 +361,9 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
     !confirm(
       "This job already has a shift at those times. You can edit its capacity instead. Save a separate shift anyway?",
     )
-  )
+  ) {
     return;
+  }
   const result = await client.request(G.SaveShiftDocument, {
     input: {
       id: shift?.id,
@@ -363,7 +382,7 @@ export function EventEditor() {
   const { id } = useParams();
   const { organization, publicDiscoveryEnabled } = useSession();
   const navigate = useNavigate();
-  const location = useLocation();
+  const location = useLocation() as Location<{ from?: string } | null>;
   const load = useLoad(async () => (id ? client.request(G.EventDocument, { id }) : null), [id]);
   const event = load.data?.event;
   const [editing, setEditing] = useState(id ? "" : "event");
@@ -376,8 +395,11 @@ export function EventEditor() {
   const blocker = useBlocker(dirty);
   useEffect(() => {
     if (blocker.state === "blocked") {
-      if (confirm(discard)) blocker.proceed();
-      else blocker.reset();
+      if (confirm(discard)) {
+        blocker.proceed();
+      } else {
+        blocker.reset();
+      }
     }
   }, [blocker]);
   useBeforeUnload((e) => {
@@ -387,19 +409,31 @@ export function EventEditor() {
     }
   });
   useEffect(() => {
-    if (load.loading || (dirty() && !error)) return;
+    if (load.loading || (dirty() && !error)) {
+      return;
+    }
     const target = feedback.current ?? editor.current?.querySelector<HTMLElement>("form legend");
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
   }, [editing, saved, error, load.loading]);
 
-  if (load.loading) return <Loader />;
-  if (load.error) return <LoadError error={load.error} retry={load.refresh} />;
-  if (event ? !event.canManage : !organization.canOrganize) return <Alert>Organizer access is required.</Alert>;
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error) {
+    return <LoadError error={load.error} retry={load.refresh} />;
+  }
+  if (event ? !event.canManage : !organization.canOrganize) {
+    return <Alert>Organizer access is required.</Alert>;
+  }
 
   function change(key: string) {
-    if (busy || (dirty() && !confirm(discard))) return;
-    if (editor.current) delete editor.current.dataset.unsaved;
+    if (busy || (dirty() && !confirm(discard))) {
+      return;
+    }
+    if (editor.current) {
+      delete editor.current.dataset.unsaved;
+    }
     setSaved(undefined);
     setError("");
     setEditing(key);
@@ -417,13 +451,17 @@ export function EventEditor() {
   }
 
   async function saveEvent(f: FormData) {
-    if (!String(f.get("title")).trim()) throw new Error("Enter an event title.");
+    if (!String(f.get("title")).trim()) {
+      throw new Error("Enter an event title.");
+    }
     const zone = String(f.get("timezone")).trim();
-    if (!supportedZone(zone) || (zone !== "UTC" && !zone.includes("/")))
+    if (!supportedZone(zone) || (zone !== "UTC" && !zone.includes("/"))) {
       throw new Error("Choose a timezone such as America/Chicago or UTC.");
+    }
     const visibility = String(f.get("visibility")) as G.Visibility;
-    if (!!f.get("latitude") !== !!f.get("longitude"))
+    if (!!f.get("latitude") !== !!f.get("longitude")) {
       throw new Error("Enter both venue coordinates or leave both blank.");
+    }
     const { Temporal } = await import("@js-temporal/polyfill");
     const day = Temporal.PlainDate.from(String(f.get("date")));
     const start = String(f.get("eventStart"));
@@ -482,7 +520,9 @@ export function EventEditor() {
   }
 
   async function saveJob(f: FormData, job?: Job) {
-    if (!String(f.get("name")).trim()) throw new Error("Enter a job name.");
+    if (!String(f.get("name")).trim()) {
+      throw new Error("Enter a job name.");
+    }
     const result = await client.request(G.SaveJobDocument, {
       input: {
         id: job?.id,
@@ -501,7 +541,9 @@ export function EventEditor() {
     const target = shift
       ? "the " + time.formatRange(new Date(shift.startsAt), new Date(shift.endsAt)) + " shift for " + job.name
       : job.name + (job.shifts.length ? " and all its shifts (" + job.shifts.length + ")" : "");
-    if (busy || !confirm("Delete " + target + " from this date? This cannot be undone.")) return;
+    if (busy || !confirm("Delete " + target + " from this date? This cannot be undone.")) {
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -517,7 +559,9 @@ export function EventEditor() {
           shifts: job.shifts.map(({ id, revision }) => ({ id, revision })),
         });
       }
-      if (editor.current) delete editor.current.dataset.unsaved;
+      if (editor.current) {
+        delete editor.current.dataset.unsaved;
+      }
       setEditing("");
       setSaved({
         key: shift ? job.id : "schedule",
@@ -537,7 +581,7 @@ export function EventEditor() {
     fields: ReactNode,
     send: (f: FormData) => Promise<string | undefined>,
     notice: string,
-    deletion?: { label: string; run: () => void },
+    deletion?: { label: string; run: () => Promise<void> },
   ) {
     async function submit(e: FormEvent<HTMLFormElement>) {
       e.preventDefault();
@@ -546,12 +590,19 @@ export function EventEditor() {
       setBusy(true);
       try {
         const key = await send(f);
-        if (!key) return;
-        if (editor.current) delete editor.current.dataset.unsaved;
+        if (!key) {
+          return;
+        }
+        if (editor.current) {
+          delete editor.current.dataset.unsaved;
+        }
         setEditing("");
         setSaved({ key, text: notice });
-        if (!id) navigate("/events/" + key + "/edit", { replace: true });
-        else load.refresh();
+        if (!id) {
+          void navigate("/events/" + key + "/edit", { replace: true });
+        } else {
+          load.refresh();
+        }
       } catch (e) {
         setError(message(e));
       } finally {
@@ -563,12 +614,15 @@ export function EventEditor() {
         className="editor-form"
         key={editing}
         onSubmit={submit}
-        onClick={(e) => {
-          if (editor.current && (e.target as HTMLElement).closest(".question-stack button"))
+        onClickCapture={(e) => {
+          if (editor.current && (e.target as HTMLElement).closest(".question-stack button")) {
             editor.current.dataset.unsaved = "true";
+          }
         }}
         onChange={() => {
-          if (editor.current) editor.current.dataset.unsaved = "true";
+          if (editor.current) {
+            editor.current.dataset.unsaved = "true";
+          }
           setError("");
         }}
       >

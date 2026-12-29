@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useParams, useSearchParams, useLocation } from "react-router-dom";
+import { Link, useParams, useSearchParams, useLocation, type Location } from "react-router-dom";
 import { client } from "../api";
 import * as G from "../generated";
 import { availability, useNow, count, Alert, Empty, Loader, LoadError, useLoad, dateLabel, shiftRange } from "../ui";
@@ -205,7 +205,7 @@ export function PublicEventView({
   discoveryEnabled: boolean;
 }) {
   const { id } = useParams();
-  const location = useLocation();
+  const location = useLocation() as Location<{ from?: string } | null>;
   const now = useNow();
   const load = useLoad(() => client.request(G.PublicEventDocument, { id: id! }), [id], true, true);
   const event = load.data?.publicEvent;

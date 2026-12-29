@@ -9,12 +9,24 @@ type Guidance = G.EventQuery["signupGuidance"];
 export type SignupFeedback = { shiftId: string; error?: string };
 
 export function shiftStatus(event: Schedule, shift: G.SlotFragment, own: Guidance[number] | undefined, now: number) {
-  if (own?.registrationId) return "Registered";
-  if (!shiftOpen(shift, now)) return "Ended";
-  if (!event.signupOpen) return "Closed";
-  if (!event.canParticipate) return "Invitation required";
-  if (own?.conflict) return "Time conflict";
-  if (!shift.remaining) return "Full";
+  if (own?.registrationId) {
+    return "Registered";
+  }
+  if (!shiftOpen(shift, now)) {
+    return "Ended";
+  }
+  if (!event.signupOpen) {
+    return "Closed";
+  }
+  if (!event.canParticipate) {
+    return "Invitation required";
+  }
+  if (own?.conflict) {
+    return "Time conflict";
+  }
+  if (!shift.remaining) {
+    return "Full";
+  }
   return "";
 }
 
@@ -49,7 +61,9 @@ export function VolunteerSchedule({
 
   const { shifts, active } = availability(event, now);
   const byShift = new Map(guidance.map((item) => [item.shiftId, item]));
-  if (!shifts.length) return <Empty title="No shifts scheduled">This event has no volunteer shifts.</Empty>;
+  if (!shifts.length) {
+    return <Empty title="No shifts scheduled">This event has no volunteer shifts.</Empty>;
+  }
   return (
     <div className="volunteer-schedule">
       {!event.canParticipate && (

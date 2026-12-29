@@ -182,6 +182,18 @@ Before enabling a provider publicly, verify registration, canceled consent, retu
 
 For backend-only changes, `./mvnw -Dfrontend.skip=true test` reuses `frontend/dist/`. Build the UI first and rerun the full build after changing frontend or schema inputs. Without those assets the packaged JAR lacks the UI. The browser script checks the local tools and build input timestamps before skipping the frontend build.
 
+### Frontend code quality
+
+In `frontend/` with Node 24, run `npm ci` and then `npm run check`. This generates the GraphQL types, checks formatting, runs type-aware Oxlint and checks TypeScript without emitting files. The application, Playwright tests, layout tests and tool configuration share strict type checking. The normal Maven and Docker frontend builds run the same checks.
+
+- `npm run format` applies Prettier with two spaces and a 120-column print width. `npm run format:check` checks without writing.
+- `npm run lint` runs Oxlint with the native TypeScript analyzer. Run `npm run generate` first on a fresh checkout or after editing GraphQL operations. `npm run lint:fix` applies automatic fixes and runs Prettier when lint succeeds.
+- Keep `src/generated.ts`, build and test output, and the npm lockfile out of formatting. Regenerate types through the build and update the lockfile with npm.
+
+The [lint configuration](../frontend/.oxlintrc.json) checks hook dependencies, promise handling, unsafe types and accessibility. JSX event handlers can return promises and must handle failures themselves. The shared `useLoad` effect takes an explicit request key from its caller, so include every changing request input in that key.
+
+### Browser workflows
+
 For frontend-only work under Node 24, run `npm ci` and `npm run dev` in `frontend/`. Vite proxies API and authentication routes to a local Spring server on 8080. Use the same-origin packaged application for OIDC callback verification.
 
 To test the complete UI in isolation:

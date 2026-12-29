@@ -29,7 +29,13 @@ test("theme_DarkMode_PreservesTextContrast", async ({ page }) => {
     const style = getComputedStyle(document.documentElement);
     function luminance(name: string) {
       const value = style.getPropertyValue("--" + name).trim();
-      const hex = value.length === 4 ? "#" + [...value.slice(1)].map((c) => c + c).join("") : value;
+      const hex =
+        value.length === 4
+          ? "#" +
+            Array.from(value.slice(1))
+              .map((c) => c + c)
+              .join("")
+          : value;
       const [r, g, b] = [1, 3, 5].map((i) => {
         const c = parseInt(hex.slice(i, i + 2), 16) / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -57,5 +63,7 @@ test("theme_DarkMode_PreservesTextContrast", async ({ page }) => {
       return { fg, bg, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
     });
   });
-  for (const { fg, bg, ratio } of ratios) expect(ratio, fg + " on " + bg).toBeGreaterThanOrEqual(4.5);
+  for (const { fg, bg, ratio } of ratios) {
+    expect(ratio, fg + " on " + bg).toBeGreaterThanOrEqual(4.5);
+  }
 });

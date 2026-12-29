@@ -1,8 +1,8 @@
 import { CalendarDays, Copy, Flag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { message, errorCode } from "./api";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import * as G from "./generated";
+import { useCallback, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type * as G from "./generated";
 type Viewer = G.ViewerQuery["viewer"];
 type Membership = Viewer["memberships"][number];
 export const Session = createContext<{
@@ -14,7 +14,9 @@ export const Session = createContext<{
 } | null>(null);
 export function useSession() {
   const session = useContext(Session);
-  if (!session) throw new Error("Session unavailable");
+  if (!session) {
+    throw new Error("Session unavailable");
+  }
   return session;
 }
 
@@ -48,6 +50,8 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], keepPrevio
   }>({ loading: true });
   const [version, bump] = useState(0);
   const lastDeps = useRef(deps);
+  // Callers supply the request key. Inline loaders and the key array itself change on every render.
+  /* oxlint-disable react-hooks/exhaustive-deps */
   useEffect(() => {
     let live = true;
     const canRetain = keepPrevious && deps.every((d, i) => Object.is(d, lastDeps.current[i]));
@@ -55,19 +59,28 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], keepPrevio
     set((current) => (canRetain && current.data ? { ...current, refreshing: true } : { loading: true }));
     loader()
       .then((data) => {
-        if (live) set({ data, loading: false });
+        if (live) {
+          set({ data, loading: false });
+        }
       })
       .catch((e) => {
-        if (live) set({ error: message(e), code: errorCode(e), loading: false });
+        if (live) {
+          set({ error: message(e), code: errorCode(e), loading: false });
+        }
       });
     return () => {
       live = false;
     };
   }, [...deps, version]);
+  /* oxlint-enable react-hooks/exhaustive-deps */
   useEffect(() => {
-    if (!autoRefresh || state.loading || state.refreshing || state.error) return;
+    if (!autoRefresh || state.loading || state.refreshing || state.error) {
+      return;
+    }
     const update = () => {
-      if (document.visibilityState === "visible") bump((v) => v + 1);
+      if (document.visibilityState === "visible") {
+        bump((v) => v + 1);
+      }
     };
     const timer = setInterval(update, 15000);
     document.addEventListener("visibilitychange", update);
@@ -76,13 +89,13 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], keepPrevio
       document.removeEventListener("visibilitychange", update);
     };
   }, [autoRefresh, state]);
-  return {
-    ...state,
-    refresh: () => {
-      if (!keepPrevious) set({ loading: true });
-      bump((v) => v + 1);
-    },
-  };
+  const refresh = useCallback(() => {
+    if (!keepPrevious) {
+      set({ loading: true });
+    }
+    bump((v) => v + 1);
+  }, [keepPrevious]);
+  return { ...state, refresh };
 }
 
 export function Loader() {
@@ -113,15 +126,21 @@ export function useBookingRequests() {
       pending.current.delete(key);
       return response;
     } catch (error) {
-      if (errorCode(error)) pending.current.delete(key);
+      if (errorCode(error)) {
+        pending.current.delete(key);
+      }
       throw error;
     }
   };
 }
 
 export function passwordError(password: string, minimum: number) {
-  if ([...password].length < minimum) return `Use at least ${minimum} characters.`;
-  if (new TextEncoder().encode(password).length > 72) return "That password is too long. Try a shorter one.";
+  if (Array.from(password).length < minimum) {
+    return `Use at least ${minimum} characters.`;
+  }
+  if (new TextEncoder().encode(password).length > 72) {
+    return "That password is too long. Try a shorter one.";
+  }
   return "";
 }
 

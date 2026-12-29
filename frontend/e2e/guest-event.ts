@@ -1,7 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file) throw new Error("A protected synthetic credential file is required.");
+if (!file) {
+  throw new Error("A protected synthetic credential file is required.");
+}
 const credentials = Object.fromEntries(
   fs
     .readFileSync(file, "utf8")

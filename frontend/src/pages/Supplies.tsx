@@ -7,7 +7,7 @@ import * as G from "../generated";
 import "./supplies.css";
 
 type Item = G.SuppliesQuery["supplies"][number];
-type Save = (action: () => Promise<unknown>, notice: string) => void;
+type Save = (action: () => Promise<unknown>, notice: string) => Promise<void>;
 
 function RequestForm({
   eventId,
@@ -30,10 +30,10 @@ function RequestForm({
       revision: item?.revision,
       name: String(f.get("name")),
       description: String(f.get("description")),
-      durable: locked ? item!.durable : f.get("kind") === "durable",
+      durable: locked ? item.durable : f.get("kind") === "durable",
       quantity: Number(f.get("quantity")),
     };
-    save(() => client.request(G.SaveSupplyDocument, { input }), "Supply request saved.");
+    void save(() => client.request(G.SaveSupplyDocument, { input }), "Supply request saved.");
   }
   return (
     <form onSubmit={submit} className="supply-form">
@@ -82,8 +82,8 @@ function RequestForm({
           <button
             type="button"
             onClick={() => {
-              if (confirm("Remove this request for " + item.name + "?"))
-                save(
+              if (confirm("Remove this request for " + item.name + "?")) {
+                void save(
                   () =>
                     client.request(G.RemoveSupplyDocument, {
                       id: item.id,
@@ -91,6 +91,7 @@ function RequestForm({
                     }),
                   "Request removed.",
                 );
+              }
             }}
           >
             Remove request
@@ -122,8 +123,10 @@ function CommitmentForm({
   const quantity = withdraw ? 0 : Number(amount);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!dates.length) return;
-    save(
+    if (!dates.length) {
+      return;
+    }
+    void save(
       () =>
         client.request(G.CommitSupplyDocument, {
           returnKey,
@@ -258,13 +261,16 @@ export function Supplies({
       setBusy(false);
     }
   };
-  if (load.error)
+  if (load.error) {
     return (
       <Alert>
         {load.error} <button onClick={load.refresh}>Retry supplies</button>
       </Alert>
     );
-  if (!manager && !items.length) return null;
+  }
+  if (!manager && !items.length) {
+    return null;
+  }
   return (
     <section className="supplies" aria-label="Supplies">
       <div className="schedule-toolbar">
@@ -343,9 +349,13 @@ export function MySupplies({ returnKey, excludeEvent }: { returnKey?: string; ex
     !busy,
   );
   const rows = load.data?.mySupplies.filter((item) => item.eventId !== excludeEvent);
-  if (!rows?.length) return null;
+  if (!rows?.length) {
+    return null;
+  }
   async function withdraw(item: G.MySuppliesQuery["mySupplies"][number]) {
-    if (!confirm("Withdraw " + item.quantity + " × " + item.name + " for " + dateLabel(item.eventDate) + "?")) return;
+    if (!confirm("Withdraw " + item.quantity + " × " + item.name + " for " + dateLabel(item.eventDate) + "?")) {
+      return;
+    }
     setBusy(true);
     setError("");
     try {

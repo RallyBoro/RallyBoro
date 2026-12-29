@@ -129,8 +129,9 @@ function CalendarSettings() {
     if (
       id &&
       !confirm((revoke ? "Revoke" : "Replace") + " your calendar link? Calendars using it will stop receiving updates.")
-    )
+    ) {
       return;
+    }
     setBusy(true);
     setError("");
     setNotice("");

@@ -12,7 +12,9 @@ export function invitationUrl(grant: G.CreateEventInvitationMutation["createEven
 function ShareCode({ url, onSaved }: { url: string; onSaved: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   function download() {
-    if (!canvas.current) return;
+    if (!canvas.current) {
+      return;
+    }
     const anchor = document.createElement("a");
     anchor.href = canvas.current.toDataURL("image/png");
     anchor.download = "rallyboro-event.png";
@@ -46,12 +48,20 @@ function ShareCode({ url, onSaved }: { url: string; onSaved: () => void }) {
 }
 
 export function signupSummary(event: G.EventFieldsFragment) {
-  if (!event.signupOpen) return "Signup is closed. Volunteers can still join the event.";
+  if (!event.signupOpen) {
+    return "Signup is closed. Volunteers can still join the event.";
+  }
   const { shifts, active } = availability(event, Date.now());
-  if (!shifts.length) return "No shifts have been added yet.";
-  if (!active.length) return "All shifts have ended.";
+  if (!shifts.length) {
+    return "No shifts have been added yet.";
+  }
+  if (!active.length) {
+    return "All shifts have ended.";
+  }
   const count = active.filter((shift) => shift.remaining > 0).length;
-  if (!count) return "All remaining shifts are full.";
+  if (!count) {
+    return "All remaining shifts are full.";
+  }
   return count === 1 ? "1 shift has openings." : count + " shifts have openings.";
 }
 
@@ -79,8 +89,9 @@ export function GroupLink({
         (revoke ? "Revoke" : "Replace") +
           " this group link? The old link and QR code will stop working. Existing attendees keep access and bookings.",
       )
-    )
+    ) {
       return;
+    }
     setBusy(true);
     setError("");
     try {

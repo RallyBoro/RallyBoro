@@ -11,7 +11,9 @@ export function ContactSettings() {
   const [saved, setSaved] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!profile) return;
+    if (!profile) {
+      return;
+    }
     const form = new FormData(e.currentTarget);
     setError("");
     setBusy(true);
@@ -33,15 +35,20 @@ export function ContactSettings() {
       setBusy(false);
     }
   }
-  if (load.loading) return <Loader />;
-  if (load.error) return <LoadError error={load.error} retry={load.refresh} />;
-  if (!profile)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error) {
+    return <LoadError error={load.error} retry={load.refresh} />;
+  }
+  if (!profile) {
     return (
       <section className="panel">
         <h2>Contact information</h2>
         <p className="muted">Contact sharing is unavailable until this site enables encrypted contact storage.</p>
       </section>
     );
+  }
   return (
     <form className="panel" onSubmit={save} onChange={() => setSaved(false)}>
       <h2>Contact information</h2>
@@ -177,8 +184,12 @@ function ContactDetails({ target }: { target: Target }) {
         : client.request(G.MemberContactDocument, target),
     [],
   );
-  if (load.loading) return <span role="status">Loading contact…</span>;
-  if (load.error) return <LoadError error={load.error} retry={load.refresh} />;
+  if (load.loading) {
+    return <span role="status">Loading contact…</span>;
+  }
+  if (load.error) {
+    return <LoadError error={load.error} retry={load.refresh} />;
+  }
   const contact = load.data?.contact;
   return (
     <div className="contact-details">

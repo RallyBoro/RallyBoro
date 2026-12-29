@@ -1,3 +1,4 @@
+import { operation } from "../e2e/graphql";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -36,8 +37,9 @@ async function audit(page: Page, state: string, ready: Locator, previous?: Sampl
         }
       }
       appendFileSync(report(), JSON.stringify({ state, ...sample }) + "\n");
-      if (process.env.RALLYBORO_LAYOUT_STRICT === "true")
+      if (process.env.RALLYBORO_LAYOUT_STRICT === "true") {
         expect.soft(sample.findings, [state, scheme, width].join(" ")).toEqual([]);
+      }
       samples.push(sample);
     }
   }
@@ -45,7 +47,11 @@ async function audit(page: Page, state: string, ready: Locator, previous?: Sampl
 }
 
 async function login(page: Page, user: "organizer" | "volunteer") {
-  const password = readFileSync(process.env.RALLYBORO_TEST_CREDENTIALS_FILE!, "utf8")
+  const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
+  if (!file) {
+    throw new Error("Missing test credentials file.");
+  }
+  const password = readFileSync(file, "utf8")
     .split("\n")
     .find((line) => line.startsWith(user + "="))!
     .slice(user.length + 1);
@@ -265,11 +271,13 @@ if (!email) {
 if (email) {
   test("audit_EmailTransitions_ChecksFollowUpActions", async ({ page }) => {
     await page.route("**/graphql", async (route) => {
-      const query = route.request().postDataJSON().query;
+      const query = operation(route.request()).query;
       if (/mutation (RequestGuestCode|RequestEmailVerification)\b/.test(query)) {
         const key = query.includes("RequestGuestCode") ? "requestGuestCode" : "requestEmailVerification";
         await route.fulfill({ json: { data: { [key]: true } } });
-      } else await route.continue();
+      } else {
+        await route.continue();
+      }
     });
     async function sendCode(state: string) {
       await page.getByLabel("Email address", { exact: true }).fill("review@example.test");

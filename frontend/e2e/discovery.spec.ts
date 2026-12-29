@@ -1,7 +1,9 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file) throw new Error("A protected synthetic credential file is required.");
+if (!file) {
+  throw new Error("A protected synthetic credential file is required.");
+}
 const credentials = Object.fromEntries(
   fs
     .readFileSync(file, "utf8")
@@ -30,7 +32,7 @@ test("public discovery filters by distance, opens anonymous details, and withdra
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Search events", exact: true })).toHaveCount(0);
     const result = await page.evaluate(async () => {
-      const csrf = await (await fetch("/auth/csrf")).json();
+      const csrf = (await (await fetch("/auth/csrf")).json()) as { headerName: string; token: string };
       return (
         await fetch("/graphql", {
           method: "POST",
@@ -42,7 +44,7 @@ test("public discovery filters by distance, opens anonymous details, and withdra
             query: '{publicEvents(input:{fromDate:"2026-12-07",throughDate:"2026-12-08"}){total}}',
           }),
         })
-      ).json();
+      ).json() as Promise<{ errors: { extensions: { code: string } }[] }>;
     });
     expect(result.errors[0].extensions.code).toBe("FEATURE_DISABLED");
     await page.goto("/login");

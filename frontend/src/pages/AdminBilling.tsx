@@ -45,7 +45,9 @@ export function AdminBilling({
       setError("Enter a reason for the grant.");
       return;
     }
-    if (!confirm("Grant " + quantity + " " + unit + " to " + organization.name + " without payment?")) return;
+    if (!confirm("Grant " + quantity + " " + unit + " to " + organization.name + " without payment?")) {
+      return;
+    }
     const input = {
       organizationId: organization.id,
       product,

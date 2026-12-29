@@ -15,7 +15,9 @@ function Pager({
   onChange: (value: number) => void;
   label: string;
 }) {
-  if (!offset && count < 25) return null;
+  if (!offset && count < 25) {
+    return null;
+  }
   return (
     <div className="pagination">
       <button disabled={!offset} onClick={() => onChange(Math.max(0, offset - 25))}>
@@ -141,7 +143,9 @@ export function Organization() {
   }
   async function invite(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (scope === "event" && !selected) return;
+    if (scope === "event" && !selected) {
+      return;
+    }
     setLink("");
     await run(async () => {
       const result = await client.request(G.CreateInvitationDocument, {
@@ -163,10 +167,14 @@ export function Organization() {
         canManage: data.get("manage") === "on",
         canOrganize: data.get("organize") === "on",
       });
-      if (userId === viewer.id) reload();
+      if (userId === viewer.id) {
+        reload();
+      }
     }, "Permissions saved.");
   }
-  if (!organization.canManage) return <Alert>Organization management permission is required.</Alert>;
+  if (!organization.canManage) {
+    return <Alert>Organization management permission is required.</Alert>;
+  }
   return (
     <>
       <div className="page-heading">
@@ -182,7 +190,9 @@ export function Organization() {
             disabled={busy}
             aria-pressed={tab === name}
             onClick={() => {
-              if (name === tab) return;
+              if (name === tab) {
+                return;
+              }
               setTab(name);
               setNotice("");
               setError("");
@@ -257,14 +267,17 @@ export function Organization() {
                               ")" +
                               " from this organization? Separately accepted event invitations and existing registrations remain.",
                           )
-                        )
+                        ) {
                           void run(async () => {
                             await client.request(G.RemoveMemberDocument, {
                               organizationId: org,
                               userId: person.id,
                             });
-                            if (person.id === viewer.id) reload();
+                            if (person.id === viewer.id) {
+                              reload();
+                            }
                           }, "Member removed.");
+                        }
                       }}
                     >
                       Remove member

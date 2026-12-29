@@ -1,7 +1,16 @@
+import { operation } from "./graphql";
 import { test, expect, type Page } from "@playwright/test";
+import type {
+  AssignMutation,
+  SaveShiftMutation,
+  EventsQueryVariables,
+  OrganizationEventsQueryVariables,
+} from "../src/generated";
 import fs from "node:fs";
 const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file) throw new Error("Set RALLYBORO_TEST_CREDENTIALS_FILE to a protected synthetic-test credential file.");
+if (!file) {
+  throw new Error("Set RALLYBORO_TEST_CREDENTIALS_FILE to a protected synthetic-test credential file.");
+}
 const credentials = Object.fromEntries(
   fs
     .readFileSync(file, "utf8")
@@ -76,13 +85,13 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
         (response) =>
           new URL(response.url()).pathname === "/graphql" &&
           response.request().method() === "POST" &&
-          /mutation SaveShift\b/.test(response.request().postDataJSON().query),
+          /mutation SaveShift\b/.test(operation(response.request()).query),
         { timeout: 15000 },
       ),
       submit.click(),
     ]);
     expect(response.status()).toBe(200);
-    const result = await response.json();
+    const result = (await response.json()) as { data: SaveShiftMutation; errors?: unknown[] };
     expect(result.errors?.length ?? 0).toBe(0);
     expect(result.data.saveShift.id).toBeTruthy();
     await expect(page.getByRole("status")).toHaveText("Shift saved.", {
@@ -145,10 +154,12 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await second.goto(eventUrl);
   const attempts: string[] = [];
   await second.route("**/graphql", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = operation<{ requestId: string }>(route.request());
     if (body.query.includes("mutation Signup")) {
       attempts.push(body.variables.requestId);
-      if (attempts.length === 1) return route.abort();
+      if (attempts.length === 1) {
+        return route.abort();
+      }
     }
     return route.continue();
   });
@@ -241,12 +252,12 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   // The assignment commits, its response is lost, and the volunteer cancels before retry.
   const assignments: string[] = [];
   await page.route("**/graphql", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = operation<{ requestId: string }>(route.request());
     if (body.query.includes("mutation Assign(")) {
       assignments.push(body.variables.requestId);
       if (assignments.length === 1) {
         const response = await route.fetch();
-        expect((await response.json()).data.assignVolunteer.status).toBe("CONFIRMED");
+        expect(((await response.json()) as { data: AssignMutation }).data.assignVolunteer.status).toBe("CONFIRMED");
         return route.abort();
       }
     }
@@ -254,7 +265,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   });
   const form = page.locator(".assign-form");
   const volunteerOption = form.locator("select[name=person] option").filter({ hasText: "Synthetic volunteer" });
-  await form.locator("select[name=person]").selectOption((await volunteerOption.getAttribute("value")) as string);
+  await form.locator("select[name=person]").selectOption(await volunteerOption.getAttribute("value"));
   await form.locator("select[name=shift]").selectOption({ index: 1 });
   const assign = form.getByRole("button", { name: "Assign volunteer" });
   await assign.click();
@@ -272,7 +283,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.unroute("**/graphql");
   let failEventOnce = true;
   await second.route("**/graphql", async (route) => {
-    const body = route.request().postDataJSON();
+    const body = operation<{ requestId: string }>(route.request());
     if (failEventOnce && /query Event\b/.test(body.query ?? "")) {
       failEventOnce = false;
       await route.fulfill({
@@ -280,7 +291,9 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
         contentType: "application/json",
         body: "{}",
       });
-    } else await route.continue();
+    } else {
+      await route.continue();
+    }
   });
   await second.goto(eventUrl);
   await expect(second.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -322,7 +335,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
 test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async ({ page }) => {
   await login(page, "organizer");
   await page.route("**/graphql", async (route) => {
-    const { query, variables } = route.request().postDataJSON();
+    const { query, variables } = operation<OrganizationEventsQueryVariables>(route.request());
     if (query.includes("OrganizationEvents")) {
       const items = Array.from({ length: variables.offset ? 1 : 25 }, (_, i) => ({
         id: "event" + (i + variables.offset),
@@ -336,7 +349,9 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
         },
       });
     }
-    if (query.includes("EventManagers")) return route.fulfill({ json: { data: { eventManagers: [] } } });
+    if (query.includes("EventManagers")) {
+      return route.fulfill({ json: { data: { eventManagers: [] } } });
+    }
     return route.continue();
   });
   await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
@@ -401,7 +416,7 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({ 
     ],
   };
   await page.route("**/graphql", async (route) => {
-    const { query, variables } = route.request().postDataJSON();
+    const { query, variables } = operation<EventsQueryVariables>(route.request());
     if (query.includes("query Events(")) {
       const events = variables.past
         ? {
@@ -418,11 +433,14 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({ 
         : { total: 0, items: [] };
       return route.fulfill({ json: { data: { events } } });
     }
-    if (query.includes("query Supplies(")) return route.fulfill({ json: { data: { supplies: [] } } });
-    if (query.includes("query Event("))
+    if (query.includes("query Supplies(")) {
+      return route.fulfill({ json: { data: { supplies: [] } } });
+    }
+    if (query.includes("query Event(")) {
       return route.fulfill({
         json: { data: { event, seriesDates: [], signupGuidance: [] } },
       });
+    }
     return route.continue();
   });
   await login(page, "volunteer");
@@ -580,8 +598,11 @@ test("system administration limits organization reviews to configured accounts",
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Grant " + unit, exact: true }).click();
     await expect(page.getByText(reason, { exact: true })).toBeVisible();
-    if (kind === "EVENT_CREDITS") await expect(credits).toHaveText("Event credits · " + (initial + 3));
-    else await expect(page.getByText(/Pass expiration ·/)).toBeVisible();
+    if (kind === "EVENT_CREDITS") {
+      await expect(credits).toHaveText("Event credits · " + (initial + 3));
+    } else {
+      await expect(page.getByText(/Pass expiration ·/)).toBeVisible();
+    }
   }
   await expect(page.getByText("No purchases recorded.")).toBeVisible();
   await page.getByRole("button", { name: "Back to results" }).click();

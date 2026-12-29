@@ -2,7 +2,9 @@ import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file) throw new Error("A protected synthetic credential file is required.");
+if (!file) {
+  throw new Error("A protected synthetic credential file is required.");
+}
 const credentials = Object.fromEntries(
   fs
     .readFileSync(file, "utf8")
@@ -107,7 +109,7 @@ test("private event invitees accept without membership, return, book, and retain
   await guest.getByRole("button", { name: /^Sign up for / }).click();
   await expect(guest.getByRole("status").filter({ hasText: "You’re confirmed" })).toBeVisible();
   const viewer = await guest.evaluate(async () => {
-    const csrf = await (await fetch("/auth/csrf")).json();
+    const csrf = (await (await fetch("/auth/csrf")).json()) as { headerName: string; token: string };
     return (
       await fetch("/graphql", {
         method: "POST",
@@ -119,7 +121,7 @@ test("private event invitees accept without membership, return, book, and retain
           query: "{viewer{memberships{organizationId}}}",
         }),
       })
-    ).json();
+    ).json() as Promise<{ data: { viewer: { memberships: unknown[] } } }>;
   });
   expect(viewer.data.viewer.memberships).toEqual([]);
   await page.reload();

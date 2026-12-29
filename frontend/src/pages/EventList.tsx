@@ -26,9 +26,15 @@ export function useListing(size: number, seriesId?: string | null) {
   const offset = Number.isSafeInteger(page) && page > 1 && (page - 1) * size <= 10000 ? (page - 1) * size : 0;
   function change(history: boolean, start = 0) {
     const params = new URLSearchParams();
-    if (seriesId) params.set("series", seriesId);
-    if (history) params.set("view", "past");
-    if (start) params.set("page", String(start / size + 1));
+    if (seriesId) {
+      params.set("series", seriesId);
+    }
+    if (history) {
+      params.set("view", "past");
+    }
+    if (start) {
+      params.set("page", String(start / size + 1));
+    }
     setQuery(params);
     window.scrollTo(0, 0);
   }
@@ -39,12 +45,17 @@ function NextShift({ now }: { now: number }) {
   // Retain the result during refresh. If the device clock runs ahead of
   // the server, retry on the next clock tick instead of on every response.
   const load = useLoad(() => client.request(G.NextRegistrationDocument), [], true);
+  const { refresh } = load;
   const next = load.data?.myRegistrations[0];
   const ended = !!next && Date.parse(next.booked.endsAt) <= now;
   useEffect(() => {
-    if (ended) load.refresh();
-  }, [ended, now]);
-  if (!next || ended) return null;
+    if (ended) {
+      refresh();
+    }
+  }, [ended, now, refresh]);
+  if (!next || ended) {
+    return null;
+  }
   return (
     <Link className="next-shift" to="/my-registrations">
       <CalendarCheck aria-hidden />

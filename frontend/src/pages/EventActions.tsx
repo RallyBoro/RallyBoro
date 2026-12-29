@@ -16,10 +16,14 @@ export function SeriesLinks({
   guest?: boolean;
 }) {
   const index = dates?.findIndex((d) => d.id === id) ?? -1;
-  if (index < 0 || dates.length < 2) return null;
+  if (index < 0 || dates.length < 2) {
+    return null;
+  }
   function link(i: number, label: string) {
     const date = dates[i];
-    if (!date) return null;
+    if (!date) {
+      return null;
+    }
     return (
       <Link to={guest ? "/guest?date=" + date.id : "/events/" + date.id} state={{ from }}>
         {label} · {dateLabel(date.eventDate)}
@@ -40,7 +44,9 @@ export function SeriesLinks({
 export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!event.canManage || event.signupOpen || Date.parse(event.endsAt) <= Date.now()) return null;
+  if (!event.canManage || event.signupOpen || Date.parse(event.endsAt) <= Date.now()) {
+    return null;
+  }
   const hidden = event.visibility === "HIDDEN";
   async function open() {
     if (
@@ -48,8 +54,9 @@ export function OpenSignups({ event, onChanged }: { event: G.EventFieldsFragment
       !confirm(
         "Make this event private and open signups? Members and invited volunteers will be able to see it and sign up.",
       )
-    )
+    ) {
       return;
+    }
     setBusy(true);
     setError("");
     const {

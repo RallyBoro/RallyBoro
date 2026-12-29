@@ -27,7 +27,9 @@ export default class CiReporter implements Reporter {
     const project = test.parent.project()?.name;
     const device = project === "mobile" || project === "tablet" || project === "desktop" ? project : "unknown";
     console.log(`${device} ${location}:${test.location.line} ${result.status} (${result.duration}ms)`);
-    if (result.status === test.expectedStatus || result.status === "skipped") return;
+    if (result.status === test.expectedStatus || result.status === "skipped") {
+      return;
+    }
 
     const steps: { line: number; durationMs: number; failed: boolean }[] = [];
     function collect(step: TestStep) {
@@ -66,9 +68,13 @@ export default class CiReporter implements Reporter {
       skipped = 0;
     for (const test of this.suite.allTests()) {
       const outcome = test.outcome();
-      if (outcome === "skipped") skipped++;
-      else if (outcome === "unexpected") failed++;
-      else passed++;
+      if (outcome === "skipped") {
+        skipped++;
+      } else if (outcome === "unexpected") {
+        failed++;
+      } else {
+        passed++;
+      }
     }
     console.log(`Playwright: ${passed} passed, ${failed} failed, ${skipped} skipped (${result.status})`);
   }

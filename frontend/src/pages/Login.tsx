@@ -63,9 +63,13 @@ export function Login({
     const name = String(data.get("username"));
     if (mode !== "login" && mode !== "forgot" && minimum) {
       const problem = passwordError(String(data.get("password")), minimum);
-      if (problem) return setError(problem);
+      if (problem) {
+        return setError(problem);
+      }
     }
-    if (mode !== "reset") setUsername(name);
+    if (mode !== "reset") {
+      setUsername(name);
+    }
     setBusy(true);
     setError("");
     try {
@@ -110,7 +114,9 @@ export function Login({
             password: String(data.get("password")),
           }),
         });
-        if (!response.ok) throw new Error("Sign-in failed. Check your username and password.");
+        if (!response.ok) {
+          throw new Error("Sign-in failed. Check your username and password.");
+        }
         onLogin();
       }
     } catch (e) {

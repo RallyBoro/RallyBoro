@@ -12,7 +12,7 @@ import {
   Plus,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useNavigate, useLocation } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useNavigate, useLocation, type Location } from "react-router-dom";
 import { client, csrf, errorCode } from "./api";
 import * as G from "./generated";
 import { Session, useLoad, Loader, Empty, Brand, Alert } from "./ui";
@@ -49,21 +49,25 @@ const Organization = lazy(async () => ({
 }));
 export function App() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const location = useLocation() as Location<{ organization?: string } | null>;
   const [reset, setReset] = useState<string | null>(null);
   useEffect(() => {
-    if (location.pathname !== "/login") return;
+    if (location.pathname !== "/login") {
+      return;
+    }
     const token = new URLSearchParams(location.hash.slice(1)).get("reset");
     if (token) {
       setReset(token);
-      navigate("/login", { replace: true });
+      void navigate("/login", { replace: true });
     }
   }, [location.pathname, location.hash, navigate]);
   const [logoutError, setLogoutError] = useState("");
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function close(e: Event) {
-      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
+      if (menu.current && !menu.current.contains(e.target as Node)) {
+        menu.current.open = false;
+      }
     }
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape" && menu.current?.open) {
@@ -83,45 +87,62 @@ export function App() {
   const [version, bump] = useState(0);
   const [selected, setSelected] = useState("");
   useEffect(() => {
-    if (location.state?.organization) setSelected(location.state.organization);
-  }, [location.key]);
+    if (location.state?.organization) {
+      setSelected(location.state.organization);
+    }
+  }, [location.key, location.state]);
   const session = useLoad(async () => {
     const config = await client.request(G.AppInfoDocument);
     try {
       const authenticated = await client.request(G.ViewerDocument);
       return {
         ...config,
-        viewer: authenticated.viewer as G.ViewerQuery["viewer"] | undefined,
+        viewer: authenticated.viewer,
       };
     } catch (error) {
-      if (errorCode(error) !== "UNAUTHENTICATED") throw error;
+      if (errorCode(error) !== "UNAUTHENTICATED") {
+        throw error;
+      }
       return { ...config, viewer: undefined };
     }
   }, [version]);
   const discoveryEnabled = session.data?.appInfo.publicDiscoveryEnabled ?? false;
   useEffect(() => {
-    if (menu.current) menu.current.open = false;
-    if (session.loading) return;
+    if (menu.current) {
+      menu.current.open = false;
+    }
+    if (session.loading) {
+      return;
+    }
     // Route data often arrives after the route itself.
     window.scrollTo(0, 0);
     function focusHeading() {
       const heading = document.querySelector("main h1, main .empty h2, main [role=alert]");
-      if (!(heading instanceof HTMLElement)) return false;
+      if (!(heading instanceof HTMLElement)) {
+        return false;
+      }
       document.title = heading.matches("[role=alert]") ? "RallyBoro" : heading.textContent + " · RallyBoro";
       heading.tabIndex = -1;
-      if (document.activeElement === document.body || !document.activeElement?.closest("main"))
+      if (document.activeElement === document.body || !document.activeElement?.closest("main")) {
         heading.focus({ preventScroll: true });
+      }
       return true;
     }
-    if (focusHeading()) return;
+    if (focusHeading()) {
+      return;
+    }
     document.title = "RallyBoro";
     const observer = new MutationObserver(() => {
-      if (focusHeading()) observer.disconnect();
+      if (focusHeading()) {
+        observer.disconnect();
+      }
     });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [location.pathname, session.loading]);
-  if (session.loading) return <Loader />;
+  if (session.loading) {
+    return <Loader />;
+  }
   const guest = location.pathname === "/guest" || location.pathname.startsWith("/guest-invite/");
   const viewer = session.data?.viewer;
   const guestEmail = session.data?.appInfo.guestEmailEnabled ?? false;
@@ -130,7 +151,7 @@ export function App() {
     location.pathname === "/discover" ||
     location.pathname.startsWith("/public/events/") ||
     (discoveryEnabled && !viewer && location.pathname === "/")
-  )
+  ) {
     return (
       <>
         <header className="masthead">
@@ -177,7 +198,8 @@ export function App() {
         </main>
       </>
     );
-  if (reset && viewer)
+  }
+  if (reset && viewer) {
     return (
       <main className="login">
         <section className="panel">
@@ -191,7 +213,7 @@ export function App() {
             <button
               onClick={() => {
                 setReset(null);
-                navigate("/");
+                void navigate("/");
               }}
             >
               Cancel
@@ -200,7 +222,8 @@ export function App() {
         </section>
       </main>
     );
-  if (session.error || !session.data || !viewer)
+  }
+  if (session.error || !session.data || !viewer) {
     return (
       <>
         {discoveryEnabled && (
@@ -220,10 +243,13 @@ export function App() {
         />
       </>
     );
+  }
 
   const organization = viewer.memberships.find((m) => m.organizationId === selected) ?? viewer.memberships[0];
   async function logout() {
-    if (document.querySelector('[data-unsaved="true"]') && !confirm("Discard your changes and sign out?")) return;
+    if (document.querySelector('[data-unsaved="true"]') && !confirm("Discard your changes and sign out?")) {
+      return;
+    }
     setLogoutError("");
     try {
       const token = await csrf();
@@ -231,7 +257,9 @@ export function App() {
         method: "POST",
         headers: { [token.headerName]: token.token },
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        throw new Error();
+      }
       setSelected("");
       bump((v) => v + 1);
     } catch {
@@ -239,12 +267,12 @@ export function App() {
     }
   }
   function acceptedEvent(id: string) {
-    navigate(`/events/${id}`, { replace: true });
+    void navigate(`/events/${id}`, { replace: true });
     bump((v) => v + 1);
   }
   function joined(id: string) {
     setSelected(id);
-    navigate("/", { replace: true });
+    void navigate("/", { replace: true });
     bump((v) => v + 1);
   }
   const content = (
@@ -427,7 +455,9 @@ export function App() {
         templatesEnabled: session.data?.appInfo.templatesEnabled ?? false,
         publicDiscoveryEnabled: discoveryEnabled,
         reload: (id) => {
-          if (id) setSelected(id);
+          if (id) {
+            setSelected(id);
+          }
           bump((v) => v + 1);
         },
       }}

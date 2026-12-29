@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { UserPlus } from "lucide-react";
 import { client, message } from "../api";
-import { Alert, availability, count, useLoad, shiftRange, shiftOpen, useBookingRequests } from "../ui";
+import { type useBookingRequests, Alert, availability, count, useLoad, shiftRange, shiftOpen } from "../ui";
 import { SharedContact } from "./Contacts";
 import { shiftStatus, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
@@ -21,7 +21,9 @@ function Pager({
   size: number;
   change: (target: number) => void;
 }) {
-  if (offset === 0 && size <= pageSize) return null;
+  if (offset === 0 && size <= pageSize) {
+    return null;
+  }
   return (
     <div className="pagination">
       <button type="button" disabled={offset === 0} onClick={() => change(offset - pageSize)}>
@@ -74,13 +76,15 @@ export function Coverage({
   );
   // Keep both pages and the form mounted while the event snapshot is replaced.
   const previous = useRef(event);
+  const refreshRoster = roster.refresh;
+  const refreshPeople = people.refresh;
   useEffect(() => {
     if (previous.current !== event) {
       previous.current = event;
-      roster.refresh();
-      people.refresh();
+      refreshRoster();
+      refreshPeople();
     }
-  }, [event]);
+  }, [event, refreshRoster, refreshPeople]);
 
   const personSelect = useRef<HTMLSelectElement>(null);
   const [personId, setPersonId] = useState("");
@@ -99,8 +103,11 @@ export function Coverage({
   for (const row of assignments.slice(0, pageSize)) {
     const id = row.shift.id;
     const group = grouped.get(id);
-    if (group) group.push(row);
-    else grouped.set(id, [row]);
+    if (group) {
+      group.push(row);
+    } else {
+      grouped.set(id, [row]);
+    }
   }
   const slots = event.jobs.flatMap((job) =>
     job.shifts.map((shift) => ({
@@ -130,7 +137,9 @@ export function Coverage({
 
   async function assign(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected || !open || !person) return;
+    if (!selected || !open || !person) {
+      return;
+    }
     setBusy(true);
     clearFeedback();
     try {
@@ -141,9 +150,9 @@ export function Coverage({
           requestId,
         }),
       );
-      if (result.assignVolunteer.status === "CANCELLED")
+      if (result.assignVolunteer.status === "CANCELLED") {
         setError("The earlier assignment was cancelled. Assign again to make a new booking.");
-      else {
+      } else {
         setNotice(`${person.displayName} assigned to ${selected.job} · ${selected.range}.`);
         setPersonId("");
         setShiftId("");
@@ -157,13 +166,17 @@ export function Coverage({
   }
 
   async function remove(row: Assignment, shift: string) {
-    if (!confirm(`Remove ${row.participantName} (${row.reference}) from ${shift}?`)) return;
+    if (!confirm(`Remove ${row.participantName} (${row.reference}) from ${shift}?`)) {
+      return;
+    }
     setBusy(true);
     clearFeedback();
     try {
       await client.request(G.RemoveDocument, { id: row.id });
       setNotice(`Removed ${row.participantName} from ${shift}.`);
-      if (offset && assignments.length === 1) setOffset(offset - pageSize);
+      if (offset && assignments.length === 1) {
+        setOffset(offset - pageSize);
+      }
       onChanged();
     } catch (error) {
       setError(message(error));

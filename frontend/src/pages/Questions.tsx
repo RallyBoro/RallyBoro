@@ -117,10 +117,15 @@ export function useSignupQuestions(jobs: G.JobFieldsFragment[] | undefined, subm
   function signup(id: string) {
     for (const job of jobs ?? []) {
       const shift = job.shifts.find((s) => s.id === id);
-      if (!shift) continue;
+      if (!shift) {
+        continue;
+      }
       const questions = [...(job.questions ?? []), ...(shift.questions ?? [])];
-      if (questions.length) setPending({ id, questions, name: job.name });
-      else void submit(id, []);
+      if (questions.length) {
+        setPending({ id, questions, name: job.name });
+      } else {
+        void submit(id, []);
+      }
       return;
     }
   }
@@ -208,7 +213,7 @@ function AnswerForm({
 
 function AnswerField({ q, values }: { q: Question; values: string[] }) {
   const props = { name: q.id, defaultValue: values[0] ?? "" };
-  if (q.kind === "MULTIPLE_CHOICE")
+  if (q.kind === "MULTIPLE_CHOICE") {
     return (
       <fieldset>
         <legend>{q.prompt}</legend>
@@ -220,6 +225,7 @@ function AnswerField({ q, values }: { q: Question; values: string[] }) {
         ))}
       </fieldset>
     );
+  }
   return (
     <label>
       {q.prompt}

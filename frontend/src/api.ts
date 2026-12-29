@@ -4,8 +4,10 @@ export async function csrf(): Promise<{ headerName: string; token: string }> {
     credentials: "same-origin",
     cache: "no-store",
   });
-  if (!response.ok) throw new Error("Unable to establish a secure session. Please reload.");
-  return response.json();
+  if (!response.ok) {
+    throw new Error("Unable to establish a secure session. Please reload.");
+  }
+  return response.json() as Promise<{ headerName: string; token: string }>;
 }
 export const client = new GraphQLClient(new URL("/graphql", window.location.origin).href, {
   credentials: "same-origin",
@@ -17,8 +19,9 @@ export const client = new GraphQLClient(new URL("/graphql", window.location.orig
   },
 });
 export function message(error: unknown): string {
-  if (error instanceof ClientError)
+  if (error instanceof ClientError) {
     return error.response.errors?.map((e) => e.message).join(" ") || "The request failed. Refresh and try again.";
+  }
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
 

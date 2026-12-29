@@ -25,14 +25,17 @@ export function EventInvite({ onAccepted }: { onAccepted: (id: string) => void }
       setBusy(false);
     }
   }
-  if (load.loading) return <Loader />;
-  if (load.error || !load.data)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error || !load.data) {
     return (
       <>
         <Alert>This event invitation is unavailable. It may have expired, been withdrawn, or already been used.</Alert>
         <Link to="/">Back to workspace</Link>
       </>
     );
+  }
   const invitation = load.data.eventInvitation;
   return (
     <>
@@ -76,8 +79,9 @@ export function EventAccess({ event, onChanged }: { event: G.EventFieldsFragment
             open &&
             (groupPending || individualPending) &&
             !confirm("Close invitations? Copy any unsaved links first. You can’t retrieve them after closing.")
-          )
+          ) {
             return;
+          }
           setGroupPending(false);
           setIndividualPending(false);
           setOpen(!open);
@@ -136,7 +140,9 @@ function EventAccessDetails({
                 Home: 0,
                 End: n - 1,
               }[e.key];
-              if (typeof next !== "number") return;
+              if (typeof next !== "number") {
+                return;
+              }
               e.preventDefault();
               setActive(next);
               document.getElementById(id + "-tab-" + next)?.focus();
@@ -193,8 +199,9 @@ function IndividualInvites({
     if (
       pending &&
       !confirm("Create another invite? Copy the previous link first. It will still work, but you won’t see it again.")
-    )
+    ) {
       return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -213,7 +220,9 @@ function IndividualInvites({
     }
   }
   async function revoke(id: string) {
-    if (!confirm(`Revoke invite ${id.slice(0, 8)}? The link will stop working.`)) return;
+    if (!confirm(`Revoke invite ${id.slice(0, 8)}? The link will stop working.`)) {
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -342,8 +351,9 @@ function Attendees({ event, onChanged }: EventProps) {
       !confirm(
         `Remove event access for ${reference}? Existing registrations remain until cancelled or removed separately.`,
       )
-    )
+    ) {
       return;
+    }
     setBusy(true);
     setError("");
     try {

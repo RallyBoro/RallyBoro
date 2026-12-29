@@ -141,7 +141,9 @@ test("createPersonalToken_NoMembership_IssuesReadOnlyKeyAndRevokesIt", async ({ 
       headers: { Authorization: "Bearer " + key },
       data: { query: "{ myRegistrations { id } }" },
     });
-  expect((await (await invoke()).json()).data.myRegistrations).toEqual([]);
+  expect(((await (await invoke()).json()) as { data: { myRegistrations: unknown[] } }).data.myRegistrations).toEqual(
+    [],
+  );
   await page.reload();
   await expect(page.getByText(/Never expires/)).toBeVisible();
   await expect(page.getByText(/Last used/)).toBeVisible();

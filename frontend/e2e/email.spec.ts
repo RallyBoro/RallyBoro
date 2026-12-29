@@ -14,18 +14,20 @@ if (port && /^\d+$/.test(port)) {
       await expect
         .poll(
           async () => {
-            const list = await (await request.get(inbox + "/messages")).json();
-            id = list.messages.find(
-              (m: { ID: string; To: { Address: string }[]; Subject: string }) =>
-                !used.has(m.ID) && m.To[0].Address === recipient && m.Subject === subject,
-            )?.ID;
+            const list = (await (await request.get(inbox + "/messages")).json()) as {
+              messages: { ID: string; To: { Address: string }[]; Subject: string }[];
+            };
+            id =
+              list.messages.find((m) => !used.has(m.ID) && m.To[0].Address === recipient && m.Subject === subject)
+                ?.ID ?? "";
             return !!id;
           },
           { timeout: 10000 },
         )
         .toBe(true);
       used.add(id);
-      return String((await (await request.get(inbox + "/message/" + id)).json()).Text);
+      const message = (await (await request.get(inbox + "/message/" + id)).json()) as { Text: string };
+      return message.Text;
     }
     const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
     async function code(address: string) {
@@ -99,7 +101,7 @@ if (port && /^\d+$/.test(port)) {
     await page.getByRole("button", { name: new RegExp(title) }).click();
     await expect(page.getByRole("button", { name: "Cancel registration" })).toBeVisible();
   });
-  if (!required)
+  if (!required) {
     test("recoverAccount_OptionalEmail_SkipsEmailAndUsesKey", async ({ page, request }) => {
       const { click } = mailbox(page, request);
       const username = "offline_" + randomUUID().slice(0, 12);
@@ -121,14 +123,18 @@ if (port && /^\d+$/.test(port)) {
       await click("Reset password");
       await expect(page.getByText(/Your previous key no longer works/)).toBeVisible();
     });
+  }
   test("recoverAccount_VerifiedEmail_ResetsOnceAndRespectsPolicy", async ({ page, request }) => {
     const { click, read, code } = mailbox(page, request);
     const username = "email_" + randomUUID().slice(0, 12);
     const password = randomUUID();
     const email = username + "@example.test";
     async function saved() {
-      if (!required) await page.getByLabel("I saved my recovery key").check();
-      else await expect(page.getByText("Save a backup key for future use")).toBeVisible();
+      if (!required) {
+        await page.getByLabel("I saved my recovery key").check();
+      } else {
+        await expect(page.getByText("Save a backup key for future use")).toBeVisible();
+      }
       await click("Continue to sign in");
     }
     async function login(value: string) {

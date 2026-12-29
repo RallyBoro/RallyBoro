@@ -15,7 +15,9 @@ export async function measure() {
     for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
       const index = node.parentElement ? [...node.parentElement.children].indexOf(node) + 1 : 1;
       parts.unshift(node.localName + ":nth-child(" + index + ")");
-      if (node.matches("main,body > header,body > footer")) break;
+      if (node.matches("main,body > header,body > footer")) {
+        break;
+      }
     }
     return parts.join(">");
   };
@@ -28,25 +30,35 @@ export async function measure() {
     });
   }
   const excess = document.documentElement.scrollWidth - innerWidth;
-  if (excess > 1) flag("viewport-overflow", [document.documentElement], excess);
+  if (excess > 1) {
+    flag("viewport-overflow", [document.documentElement], excess);
+  }
 
   // Compare both edges, including middle outliers, even if everything fits the viewport.
   const panels = elements(".panel,.empty,.registration-card,.event-grid,.event-card,.job-panel,.coverage");
   for (const parent of new Set(panels.map((el) => el.parentElement!))) {
     const stack = panels.filter((el) => el.parentElement === parent);
-    if (stack.length < 2) continue;
+    if (stack.length < 2) {
+      continue;
+    }
     const boxes = stack.map(position);
-    if (boxes.some((box, i) => i && box.top < boxes[i - 1].bottom - 1)) continue;
+    if (boxes.some((box, i) => i && box.top < boxes[i - 1].bottom - 1)) {
+      continue;
+    }
     for (const edge of ["left", "right"] as const) {
       const values = boxes.map((b) => b[edge]);
-      if (Math.max(...values) - Math.min(...values) > 1) flag("panel-" + edge, stack, ...values);
+      if (Math.max(...values) - Math.min(...values) > 1) {
+        flag("panel-" + edge, stack, ...values);
+      }
     }
     // Ignore gaps occupied by an intervening heading or another section.
     const children = [...parent.children].filter(visible);
     const gaps = boxes
       .slice(1)
       .flatMap((b, i) => (children[children.indexOf(stack[i]) + 1] === stack[i + 1] ? [b.top - boxes[i].bottom] : []));
-    if (Math.min(...gaps) < 4 || Math.max(...gaps) - Math.min(...gaps) > 4) flag("panel-gap", stack, ...gaps);
+    if (Math.min(...gaps) < 4 || Math.max(...gaps) - Math.min(...gaps) > 4) {
+      flag("panel-gap", stack, ...gaps);
+    }
   }
   const controls = elements("button,a,summary,input,textarea,select,label,p").filter(
     (el) =>
@@ -56,11 +68,17 @@ export async function measure() {
   );
   for (const [i, a] of controls.entries()) {
     const x = position(a);
-    if (x.left < -1 || x.right > innerWidth + 1) flag("outside-viewport", [a], x.left, x.right);
+    if (x.left < -1 || x.right > innerWidth + 1) {
+      flag("outside-viewport", [a], x.left, x.right);
+    }
     for (const b of controls.slice(i + 1)) {
-      if (a.contains(b) || b.contains(a) || (!a.matches("button,.button") && !b.matches("button,.button"))) continue;
+      if (a.contains(b) || b.contains(a) || (!a.matches("button,.button") && !b.matches("button,.button"))) {
+        continue;
+      }
       // An open menu intentionally covers the underlying page.
-      if (a.closest(".account-panel") !== b.closest(".account-panel")) continue;
+      if (a.closest(".account-panel") !== b.closest(".account-panel")) {
+        continue;
+      }
       const y = position(b);
       const dx = Math.max(x.left - y.right, y.left - x.right);
       const dy = Math.max(x.top - y.bottom, y.top - x.bottom);
@@ -83,9 +101,11 @@ export async function measure() {
           continue;
         }
         flag("overlap", [a, b], -dx, -dy);
-      } else if (dx < -1 && dy >= -1 && dy < 4 && !a.matches("summary") && !b.matches("summary"))
+      } else if (dx < -1 && dy >= -1 && dy < 4 && !a.matches("summary") && !b.matches("summary")) {
         flag("vertical-spacing", [a, b], dy);
-      else if (dy < -1 && dx >= -1 && dx < 4 && !a.closest(".tabs")) flag("horizontal-spacing", [a, b], dx);
+      } else if (dy < -1 && dx >= -1 && dx < 4 && !a.closest(".tabs")) {
+        flag("horizontal-spacing", [a, b], dx);
+      }
     }
   }
   const rows = ".action-row,.assign-form,.editor-times,.coverage-slot > header";
@@ -93,19 +113,25 @@ export async function measure() {
     const items = elements("button,a.button,select,input:not([type=checkbox])", row).filter(
       (el) => el.closest(rows + ",details") === row,
     );
-    for (const [i, a] of items.entries())
+    for (const [i, a] of items.entries()) {
       for (const b of items.slice(i + 1)) {
         const x = position(a),
           y = position(b);
-        if (Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) <= 0) continue;
+        if (Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) <= 0) {
+          continue;
+        }
         const delta = (x.top + x.bottom - y.top - y.bottom) / 2;
-        if (Math.abs(delta) > 2) flag("row-center", [a, b], delta);
+        if (Math.abs(delta) > 2) {
+          flag("row-center", [a, b], delta);
+        }
       }
+    }
   }
   for (const slot of elements(".coverage-slot")) {
     const actions = elements("button", slot).filter((b) => !b.closest(".shift-row"));
-    if (actions.length === 2 && Math.abs(position(actions[0]).top - position(actions[1]).top) > 4)
+    if (actions.length === 2 && Math.abs(position(actions[0]).top - position(actions[1]).top) > 4) {
       flag("split-shift-actions", actions, ...actions.map((a) => position(a).left));
+    }
   }
   // A normal line break between words is fine. Check for breaks inside a word.
   for (const el of elements("button,summary,nav a,h1,h2,h3")) {
@@ -113,10 +139,12 @@ export async function measure() {
     const range = document.createRange();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (const word of (node.textContent ?? "").matchAll(/\p{L}{2,}/gu)) {
-        range.setStart(node, word.index!);
-        range.setEnd(node, word.index! + word[0].length);
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
         const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
-        if (lines.size > 1) flag("split-word", [el], lines.size);
+        if (lines.size > 1) {
+          flag("split-word", [el], lines.size);
+        }
       }
     }
   }

@@ -23,8 +23,10 @@ export function Invite({ onAccepted }: { onAccepted: (id: string) => void }) {
       setBusy(false);
     }
   }
-  if (load.loading) return <Loader />;
-  if (load.error || !load.data)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error || !load.data) {
     return (
       <>
         <Alert>
@@ -33,6 +35,7 @@ export function Invite({ onAccepted }: { onAccepted: (id: string) => void }) {
         <Link to="/">Back to workspace</Link>
       </>
     );
+  }
   const invitation = load.data.invitation;
   return (
     <>

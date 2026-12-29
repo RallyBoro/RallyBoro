@@ -2,7 +2,7 @@ import { useSignupQuestions } from "./Questions";
 import { MySupplies, Supplies } from "./Supplies";
 import { SeriesLinks } from "./EventActions";
 import { CalendarDownload, ShiftCalendar } from "./Calendar";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowDown, CalendarDays, Clock3, MapPin, RefreshCw } from "lucide-react";
 import { EmailRequest, EmailCode } from "./RecoveryEmail";
@@ -14,8 +14,11 @@ import { Alert, CopyButton, dateLabel, Loader, shiftRange, shiftOpen, useNow, us
 const storedKey = "rallyboro.guestReturnKey";
 function remember(key: string) {
   try {
-    if (key) sessionStorage.setItem(storedKey, key);
-    else sessionStorage.removeItem(storedKey);
+    if (key) {
+      sessionStorage.setItem(storedKey, key);
+    } else {
+      sessionStorage.removeItem(storedKey);
+    }
   } catch {
     /* Private return links still work when storage is unavailable. */
   }
@@ -71,7 +74,9 @@ function Invitation({
   }
   const guestKey = useRef("");
   async function accept(verificationCode: string | null = null) {
-    if (!emailEnabled && (!saved || !key)) return;
+    if (!emailEnabled && (!saved || !key)) {
+      return;
+    }
     const returnKey = emailEnabled ? (guestKey.current ||= randomKey()) : key;
     setBusy(true);
     setError("");
@@ -84,15 +89,17 @@ function Invitation({
         verificationCode,
       });
       remember(returnKey);
-      navigate(`/guest#key=${returnKey}`, { replace: true });
+      void navigate(`/guest#key=${returnKey}`, { replace: true });
     } catch (error) {
       setError(message(error));
     } finally {
       setBusy(false);
     }
   }
-  if (load.loading) return <Loader />;
-  if (load.error || !load.data)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error || !load.data) {
     return (
       <>
         <Alert>
@@ -103,6 +110,7 @@ function Invitation({
         </Link>
       </>
     );
+  }
   const invitation = load.data.guestInvitation;
   return (
     <>
@@ -303,14 +311,19 @@ export function GuestAccess({ emailEnabled }: { emailEnabled: boolean }) {
   const navigate = useNavigate();
   const [stored, setStored] = useState(remembered);
   const fragment = new URLSearchParams(location.hash.slice(1)).get("key");
-  function changeKey(next: string) {
-    remember(next);
-    setStored(next);
-    navigate("/guest", { replace: true });
-  }
+  const changeKey = useCallback(
+    (next: string) => {
+      remember(next);
+      setStored(next);
+      void navigate("/guest", { replace: true });
+    },
+    [navigate],
+  );
   useEffect(() => {
-    if (fragment !== null) changeKey(fragment);
-  }, [fragment]);
+    if (fragment !== null) {
+      changeKey(fragment);
+    }
+  }, [fragment, changeKey]);
 
   // A different private link must never reuse the previous guest’s data or pending requests.
   const key = fragment ?? stored;
@@ -354,7 +367,9 @@ function GuestPortal({
   useEffect(() => {
     // A refresh can establish that a signup succeeded even when the response was lost.
     for (const item of portal?.signupGuidance ?? []) {
-      if (item.registrationId && intents.current.delete(item.shiftId)) setFeedback({ shiftId: item.shiftId });
+      if (item.registrationId && intents.current.delete(item.shiftId)) {
+        setFeedback({ shiftId: item.shiftId });
+      }
     }
   }, [portal]);
   useEffect(() => {
@@ -377,7 +392,9 @@ function GuestPortal({
     if (!valid.test(next)) {
       try {
         const url = new URL(value);
-        if (url.origin !== window.location.origin || url.pathname !== "/guest") throw new Error();
+        if (url.origin !== window.location.origin || url.pathname !== "/guest") {
+          throw new Error();
+        }
         next = new URLSearchParams(url.hash.slice(1)).get("key") ?? "";
       } catch {
         setError("Enter a private return link for this site, or its return key.");
@@ -388,8 +405,11 @@ function GuestPortal({
       setError("Enter a valid private return key.");
       return;
     }
-    if (next === returnKey) refresh();
-    else changeKey(next);
+    if (next === returnKey) {
+      refresh();
+    } else {
+      changeKey(next);
+    }
   }
 
   const { signup, dialog } = useSignupQuestions(portal?.event.jobs, book, returnKey);
@@ -426,7 +446,9 @@ function GuestPortal({
     }
   }
   async function cancel(id: string, job: string, range: string) {
-    if (!confirm("Cancel " + job + " on " + range + " and free your place?")) return;
+    if (!confirm("Cancel " + job + " on " + range + " and free your place?")) {
+      return;
+    }
     setBusy(id);
     setError("");
     setNotice("");
@@ -443,7 +465,7 @@ function GuestPortal({
   }
 
   const clearLink = returnKey && <button onClick={() => changeKey("")}>Clear guest link from this tab</button>;
-  if (!returnKey || load.error)
+  if (!returnKey || load.error) {
     return (
       <>
         <div className="page-heading">
@@ -478,7 +500,10 @@ function GuestPortal({
         </section>
       </>
     );
-  if (load.loading || !portal) return <Loader />;
+  }
+  if (load.loading || !portal) {
+    return <Loader />;
+  }
   const event = portal.event;
   // Guidance covers every shift without paging through registration history.
   const guidance = new Map(portal.signupGuidance.map((item) => [item.shiftId, item]));

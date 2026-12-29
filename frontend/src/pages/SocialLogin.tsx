@@ -11,8 +11,10 @@ type Methods = {
 
 async function read<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: "no-store" });
-  if (!response.ok) throw new Error("Could not load sign-in details. Please sign in again.");
-  return response.json();
+  if (!response.ok) {
+    throw new Error("Could not load sign-in details. Please sign in again.");
+  }
+  return response.json() as Promise<T>;
 }
 
 async function submit(path: string, values: Record<string, string>) {
@@ -22,12 +24,13 @@ async function submit(path: string, values: Record<string, string>) {
     headers: { [token.headerName]: token.token },
     body: new URLSearchParams(values),
   });
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(
       response.status === 401
         ? "For security, sign out and sign back in before changing sign-in methods."
         : "Could not complete this request. Please reload and try again.",
     );
+  }
   return response;
 }
 
@@ -41,7 +44,7 @@ export function ProviderButtons({ providers, link = false }: { providers: Provid
         path: window.location.pathname,
         link: String(link),
       });
-      window.location.assign((await result.json()).url);
+      window.location.assign(((await result.json()) as { url: string }).url);
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -70,13 +73,17 @@ export function Enrollment() {
   }, []);
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pending) return;
+    if (!pending) {
+      return;
+    }
     const name = String(new FormData(event.currentTarget).get("name")).trim();
-    if (!name) return setError("Enter your display name.");
+    if (!name) {
+      return setError("Enter your display name.");
+    }
     setBusy(true);
     try {
       const result = await submit("enroll", { name, nonce: pending.nonce });
-      window.location.replace((await result.json()).path);
+      window.location.replace(((await result.json()) as { path: string }).path);
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -126,7 +133,9 @@ export function SignInMethods({ onPassword }: { onPassword: (available: boolean)
       .catch((e) => setError(message(e)));
   }, [onPassword]);
   async function disconnect(id: string) {
-    if (!window.confirm("Disconnect this sign-in method? Sessions using it will lose access.")) return;
+    if (!window.confirm("Disconnect this sign-in method? Sessions using it will lose access.")) {
+      return;
+    }
     setBusy(true);
     try {
       await submit("disconnect", { id });
@@ -136,8 +145,12 @@ export function SignInMethods({ onPassword }: { onPassword: (available: boolean)
       setBusy(false);
     }
   }
-  if (error) return <Alert>{error}</Alert>;
-  if (!methods || !options || (!options.providers.length && !methods.linked.length)) return null;
+  if (error) {
+    return <Alert>{error}</Alert>;
+  }
+  if (!methods || !options || (!options.providers.length && !methods.linked.length)) {
+    return null;
+  }
   return (
     <section className="panel">
       <h2>Sign-in methods</h2>

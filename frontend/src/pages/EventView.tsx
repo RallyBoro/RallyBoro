@@ -2,7 +2,7 @@ import { Templates } from "./Templates";
 import { useSignupQuestions } from "./Questions";
 import { Supplies } from "./Supplies";
 import { useContext, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, type Location, useLocation, useParams } from "react-router-dom";
 import { ArrowDown, ArrowLeft, CalendarDays, Clock3, MapPin, RefreshCw, Pencil } from "lucide-react";
 import { client, message } from "../api";
 import {
@@ -30,7 +30,7 @@ export function EventView() {
 }
 
 function Schedule({ id }: { id: string }) {
-  const location = useLocation();
+  const location = useLocation() as Location<{ from?: string } | null>;
   const session = useContext(Session);
   const from: string = location.state?.from ?? (session ? "/" : "/invited-events");
   const backLabel = from.startsWith("/invited-events")
@@ -75,7 +75,9 @@ function Schedule({ id }: { id: string }) {
   }
 
   async function cancel(id: string, job: string, range: string) {
-    if (!confirm("Cancel " + job + " on " + range + " and free your place?")) return;
+    if (!confirm("Cancel " + job + " on " + range + " and free your place?")) {
+      return;
+    }
     setBusy(id);
     setNotice("");
     setError("");
@@ -101,8 +103,10 @@ function Schedule({ id }: { id: string }) {
       <ArrowLeft size={16} aria-hidden /> Back to {backLabel}
     </Link>
   );
-  if (load.loading) return <Loader />;
-  if (load.error || !load.data)
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (load.error || !load.data) {
     return (
       <>
         {load.code === "FORBIDDEN" || load.code === "NOT_FOUND" ? (
@@ -113,6 +117,7 @@ function Schedule({ id }: { id: string }) {
         {back}
       </>
     );
+  }
 
   const event = load.data.event;
   const guidance = new Map(load.data.signupGuidance.map((item) => [item.shiftId, item]));

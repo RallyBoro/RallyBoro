@@ -789,13 +789,27 @@ fragment AdminActivity on SystemActivity {
   quantity
   reason
 }
+mutation StartCheckout($input: CheckoutInput!) {
+  startCheckout(input: $input) {
+    purchaseId
+    redirect
+  }
+}
 query BillingAccount($organizationId: ID!, $offset: Int!) {
   billingAccount(organizationId: $organizationId, offset: $offset) {
+    providers
+    catalog {
+      product
+      quantity
+      amountCents
+      currency
+    }
     balance {
       credits
       passExpiresAt
     }
     purchases {
+      canResume
       id
       product
       quantity

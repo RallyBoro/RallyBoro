@@ -9,13 +9,17 @@ import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.PaymentAttemptStatus;
 import org.rallyboro.domain.PurchaseStatus;
+import org.rallyboro.persistence.MutationReceiptEntity;
+import org.rallyboro.persistence.MutationReceiptRepository;
 import org.rallyboro.persistence.OrganizationRepository;
 import org.rallyboro.persistence.PaymentAttemptEntity;
 import org.rallyboro.persistence.PaymentAttemptRepository;
 import org.rallyboro.persistence.PurchaseEntity;
 import org.rallyboro.persistence.PurchaseRepository;
+import org.rallyboro.persistence.ReceiptId;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
+import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +28,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class Purchases {
+  public record CheckoutInput(
+      UUID organizationId,
+      Product product,
+      int quantity,
+      int amountCents,
+      Provider provider,
+      UUID purchaseId,
+      UUID requestId) {}
+
+  private final MutationReceiptRepository receipts;
   private final BillingPolicy policy;
   private final BillingService billing;
   private final Access access;
@@ -37,7 +51,9 @@ public class Purchases {
       Access access,
       OrganizationRepository organizations,
       PurchaseRepository purchases,
+      MutationReceiptRepository receipts,
       PaymentAttemptRepository attempts) {
+    this.receipts = receipts;
     this.policy = policy;
     this.billing = billing;
     this.access = access;
@@ -54,6 +70,10 @@ public class Purchases {
     policy.requireEnabled();
     Access.requireSession(actor);
     access.requireOrganizer(actor, org);
+    return newPurchase(actor, org, product, quantity, taxCents).getId();
+  }
+
+  private PurchaseEntity newPurchase(Actor actor, UUID org, Product product, int quantity, Integer taxCents) {
     var offer =
         policy.catalog().stream()
             .filter(o -> o.product() == product && o.quantity() == quantity)
@@ -62,18 +82,49 @@ public class Purchases {
     if (taxCents != null && (taxCents < 0 || taxCents > offer.amountCents())) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid included tax.");
     }
-    return purchases
-        .persist(
-            new PurchaseEntity(
-                org,
-                actor.id(),
-                product.name(),
-                quantity,
-                offer.amountCents(),
-                offer.currency(),
-                taxCents,
-                BillingService.now()))
-        .getId();
+    return purchases.persist(
+        new PurchaseEntity(
+            org,
+            actor.id(),
+            product.name(),
+            quantity,
+            offer.amountCents(),
+            offer.currency(),
+            taxCents,
+            BillingService.now()));
+  }
+
+  /** Serialize repeated submissions before contacting the processor. An explicit retry uses a fresh request ID. */
+  public UUID begin(Actor actor, CheckoutInput input) {
+    policy.requireProvider(input.provider(), true);
+    Access.requireSession(actor);
+    access.write(actor);
+    UUID org = input.organizationId();
+    access.requireOrganizer(actor, org);
+    organizations.lockById(org).orElseThrow(Purchases::missing);
+    access.requireOrganizer(actor, org);
+    var receiptId = new ReceiptId(actor.id(), input.requestId());
+    if (receipts.existsById(receiptId)) {
+      throw new DomainException(DomainErrorCode.CONFLICT, "Checkout already requested. Check purchase history.");
+    }
+    var purchase =
+        input.purchaseId() == null
+            ? newPurchase(actor, org, input.product(), input.quantity(), null)
+            : purchases.lockById(input.purchaseId()).orElseThrow(Purchases::missing);
+    if (!purchase.getOrganizationId().equals(org) || !purchase.getPurchaserId().equals(actor.id())) {
+      throw missing();
+    }
+    if (purchase.getAmountCents() != input.amountCents()
+        || purchase.getQuantity() != input.quantity()
+        || !purchase.getProductType().equals(input.product().name())) {
+      throw new DomainException(DomainErrorCode.CONFLICT, "Purchase details changed. Review the price again.");
+    }
+    UUID attemptId = recordAttempt(purchase, input.provider());
+    var receipt = new MutationReceiptEntity(receiptId);
+    receipt.setResultId(attemptId);
+    receipt.setFingerprint(SecurityConfig.digest("checkout:" + input));
+    receipts.persist(receipt);
+    return attemptId;
   }
 
   public UUID attempt(Actor actor, UUID purchaseId, Provider provider) {
@@ -84,13 +135,21 @@ public class Purchases {
       throw missing();
     }
     access.requireOrganizer(actor, purchase.getOrganizationId());
+    return recordAttempt(purchase, provider);
+  }
+
+  private UUID recordAttempt(PurchaseEntity purchase, Provider provider) {
     if (purchase.getStatus() != PurchaseStatus.PENDING) {
       throw new DomainException(DomainErrorCode.CONFLICT, "Purchase already completed.");
     }
     return attempts
         .persist(
             new PaymentAttemptEntity(
-                purchaseId, provider.name(), purchase.getAmountCents(), purchase.getCurrency(), BillingService.now()))
+                purchase.getId(),
+                provider.name(),
+                purchase.getAmountCents(),
+                purchase.getCurrency(),
+                BillingService.now()))
         .getId();
   }
 

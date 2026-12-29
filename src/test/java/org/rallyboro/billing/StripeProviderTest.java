@@ -38,7 +38,7 @@ class StripeProviderTest extends ProcessorFixture {
         """
         {"id":"cs_1","url":"https://checkout.stripe.com/pay"}
         """);
-    assertThat(stripe.checkout(attempt).checkoutId()).isEqualTo("cs_1");
+    assertThat(stripe.checkout(attempt, UUID.randomUUID()).checkoutId()).isEqualTo("cs_1");
     var request = requests.remove();
     assertThat(request.uri().getPath()).isEqualTo("/v1/checkout/sessions");
     assertThat(request.headers().getFirst("Idempotency-Key")).isEqualTo(id.toString());

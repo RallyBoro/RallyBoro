@@ -2,6 +2,7 @@ package org.rallyboro.billing;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -116,6 +117,11 @@ public final class BillingPolicy {
   public List<Offer> catalog() {
     requireEnabled();
     return offers;
+  }
+
+  public List<Provider> activeProviders() {
+    requireEnabled();
+    return Arrays.stream(Provider.values()).filter(provider -> states.get(provider) == Status.ACTIVE).toList();
   }
 
   public PaymentProvider requireProvider(Provider provider, boolean newAttempt) {

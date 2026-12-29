@@ -70,8 +70,9 @@ final class StripeProvider implements PaymentProvider {
   }
 
   @Override
-  public Checkout checkout(Attempt attempt) {
-    String returnUrl = URLEncoder.encode(origin + "/organizations", UTF_8);
+  public Checkout checkout(Attempt attempt, UUID organizationId) {
+    String returnUrl =
+        URLEncoder.encode(origin + PaymentProvider.returnPath(organizationId, attempt.purchaseId()), UTF_8);
     var session =
         post(
             SESSIONS,

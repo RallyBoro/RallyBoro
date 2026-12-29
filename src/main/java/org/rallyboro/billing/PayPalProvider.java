@@ -51,8 +51,8 @@ final class PayPalProvider implements PaymentProvider {
   }
 
   @Override
-  public Checkout checkout(Attempt attempt) {
-    String returnUrl = origin + "/organizations";
+  public Checkout checkout(Attempt attempt, UUID organizationId) {
+    String returnUrl = origin + PaymentProvider.returnPath(organizationId, attempt.purchaseId());
     var context =
         Map.of(
             "shipping_preference",

@@ -44,6 +44,9 @@ const GuestAccess = lazy(async () => ({
 const GuestInvitation = lazy(async () => ({
   default: (await import("./pages/Guest")).GuestInvitation,
 }));
+const OrganizerBilling = lazy(async () => ({
+  default: (await import("./pages/OrganizerBilling")).OrganizerBilling,
+}));
 const Organization = lazy(async () => ({
   default: (await import("./pages/Organization")).Organization,
 }));
@@ -245,7 +248,11 @@ export function App() {
     );
   }
 
-  const organization = viewer.memberships.find((m) => m.organizationId === selected) ?? viewer.memberships[0];
+  const billingOrg =
+    location.pathname === "/organizations/billing" ? new URLSearchParams(location.search).get("organization") : null;
+  const organization =
+    viewer.memberships.find((m) => m.organizationId === (billingOrg ?? selected)) ?? viewer.memberships[0];
+  const canBuy = session.data.appInfo.billingEnabled && organization?.canOrganize;
   async function logout() {
     if (document.querySelector('[data-unsaved="true"]') && !confirm("Discard your changes and sign out?")) {
       return;
@@ -380,6 +387,14 @@ export function App() {
                 <span className="organization-name">{organization.organizationName}</span>
               )}
 
+              {canBuy && (
+                <NavLink
+                  className="billing-link"
+                  to={"/organizations/billing?organization=" + organization.organizationId}
+                >
+                  Billing
+                </NavLink>
+              )}
               {organization.canManage && (
                 <NavLink aria-label="Organization" to="/organizations">
                   Manage organization
@@ -431,6 +446,12 @@ export function App() {
                 <Route path="/events/new" element={<EventEditor />} />
                 <Route path="/events/:id/edit" element={<EventEditor />} />
 
+                {canBuy && (!billingOrg || billingOrg === organization.organizationId) && (
+                  <Route
+                    path="/organizations/billing"
+                    element={<OrganizerBilling key={organization.organizationId} />}
+                  />
+                )}
                 <Route path="/organizations" element={<Organization key={organization.organizationId} />} />
               </>
             )}

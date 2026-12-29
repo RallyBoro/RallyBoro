@@ -28,8 +28,12 @@ public interface PaymentProvider {
     }
   }
 
+  static String returnPath(UUID organizationId, UUID purchaseId) {
+    return "/organizations/billing?organization=" + organizationId + "&purchase=" + purchaseId;
+  }
+
   /** Use the attempt ID as the idempotency key and include it in processor metadata. */
-  Checkout checkout(Attempt attempt);
+  Checkout checkout(Attempt attempt, UUID organizationId);
 
   sealed interface Update permits CheckoutNotice, Pending, Failed, Paid, Reversed {
     UUID attemptId();

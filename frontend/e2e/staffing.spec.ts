@@ -586,6 +586,12 @@ test("system administration limits organization reviews to configured accounts",
   await expect(page.getByText(/^You · /).first()).toBeVisible();
   const credits = page.getByText(/^Event credits · \d+$/);
   const initial = Number((await credits.innerText()).split("·")[1]);
+  // Earlier viewports may have pending checkouts in the shared organization.
+  const history = page
+    .locator("section.panel")
+    .filter({ has: page.getByRole("heading", { name: "Organization billing" }) })
+    .locator(".shift-row");
+  const beforeGrants = await history.allTextContents();
   await page.getByText("Grant credits or pass days", { exact: true }).click();
   for (const [kind, unit] of [
     ["EVENT_CREDITS", "event credits"],
@@ -604,7 +610,10 @@ test("system administration limits organization reviews to configured accounts",
       await expect(page.getByText(/Pass expiration ·/)).toBeVisible();
     }
   }
-  await expect(page.getByText("No purchases recorded.")).toBeVisible();
+  await expect(history).toHaveText(beforeGrants);
+  if (!beforeGrants.length) {
+    await expect(page.getByText("No purchases recorded.")).toBeVisible();
+  }
   await page.getByRole("button", { name: "Back to results" }).click();
   await page.locator(".account-menu summary").click();
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -614,4 +623,33 @@ test("system administration limits organization reviews to configured accounts",
   await expect(page.getByRole("link", { name: "System administration" })).toHaveCount(0);
   await page.goto("/system-administration");
   await expect(page.getByText("Page not found")).toBeVisible();
+});
+
+test("startCheckout_OrganizerReturnsAndChangesMethod_KeepsOnePendingPurchase", async ({ page }) => {
+  await login(page, "organizer");
+  await page.getByRole("link", { name: "Billing", exact: true }).click();
+  await page.getByRole("button", { name: /32-day pass/ }).click();
+  await expect(page.getByText(/Estimated pass expiration/)).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: /10 event credits/ }).click();
+  await expect(page.getByText(/New credit balance/)).toBeVisible();
+  await expect(page.getByText(/Total · \$9.00 USD/)).toBeVisible();
+  await expect(page.getByText(/Purchases and credit redemptions are final/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const origin = new URL(page.url()).origin;
+  await page.route("https://checkout.invalid/**", async (route) => {
+    const target = new URL(route.request().url());
+    await route.fulfill({ status: 302, headers: { location: origin + target.pathname + target.search } });
+  });
+  await page.getByRole("button", { name: "Pay with card" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Payment not confirmed yet" })).toBeVisible();
+  const purchase = new URL(page.url()).searchParams.get("purchase");
+  expect(purchase).toBeTruthy();
+  await page.getByRole("button", { name: "Review pending purchase" }).first().click();
+  const redirect = page.waitForRequest("https://checkout.invalid/**");
+  await page.getByRole("button", { name: "Pay with PayPal" }).click();
+  expect(new URL((await redirect).url()).searchParams.get("purchase")).toBe(purchase);
+  await expect(page.getByRole("heading", { name: "Review purchase" })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Payment not confirmed yet" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("purchase")).toBe(purchase);
 });

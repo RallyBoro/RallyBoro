@@ -16,14 +16,20 @@ input SupplySelection { id: ID!, revision: Int!, previous: Int!, eventDate: Stri
 type SystemOrganization { id: ID!, name: String! }
 type SystemActivity { quantity: Int, reason: String, id: ID!, actorId: ID!, action: String!, createdAt: String! }
 type SystemReview { organization: SystemOrganization!, activity: [SystemActivity!]! }
+enum PaymentProvider { STRIPE PAYPAL }
+input CheckoutInput {
+  organizationId: ID!, product: BillingProduct!, quantity: Int!, amountCents: Int!,
+  provider: PaymentProvider!, purchaseId: ID, requestId: ID!
+}
+type HostedCheckout { purchaseId: ID!, redirect: String! }
 enum BillingProduct { EVENT_CREDITS PASS }
 type BillingBalance { credits: Int!, passExpiresAt: String }
 type BillingOffer { product: BillingProduct!, quantity: Int!, amountCents: Int!, currency: String! }
 type BillingPurchase {
   id: ID!, product: BillingProduct!, quantity: Int!, amountCents: Int!, currency: String!,
-  taxCents: Int, status: String!, createdAt: String!, completedAt: String
+  taxCents: Int, status: String!, createdAt: String!, completedAt: String, canResume: Boolean!
 }
-type BillingAccount { balance: BillingBalance!, catalog: [BillingOffer!]!, purchases: [BillingPurchase!]! }
+type BillingAccount { providers: [PaymentProvider!]!, balance: BillingBalance!, catalog: [BillingOffer!]!, purchases: [BillingPurchase!]! }
 input BillingGrantInput {
   organizationId: ID!, product: BillingProduct!, quantity: Int!, reason: String!, requestId: ID!
 }
@@ -106,6 +112,8 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  "Organizer browser session only. Include a pending purchase ID to change payment methods."
+  startCheckout(input: CheckoutInput!): HostedCheckout!
   "Configured system administrator session only. Reuse the same request ID on retry."
   grantBilling(input: BillingGrantInput!): BillingGrant!
   "Record an administrator review and return the most recent 25 system actions for this organization."

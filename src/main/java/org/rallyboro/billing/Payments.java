@@ -10,6 +10,7 @@ import org.rallyboro.billing.PaymentProvider.Paid;
 import org.rallyboro.billing.PaymentProvider.Pending;
 import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.billing.PaymentProvider.Update;
+import org.rallyboro.billing.Purchases.CheckoutInput;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.DomainException;
@@ -30,14 +31,16 @@ public class Payments {
     this.purchases = purchases;
   }
 
-  public record HostedCheckout(UUID attemptId, URI redirect) {}
+  public record HostedCheckout(UUID purchaseId, UUID attemptId, URI redirect) {}
 
-  public HostedCheckout checkout(Actor actor, UUID purchaseId, Provider provider) {
+  public HostedCheckout checkout(Actor actor, CheckoutInput input) {
+    Provider provider = input.provider();
     var adapter = policy.requireProvider(provider, true);
-    UUID id = purchases.attempt(actor, purchaseId, provider);
-    var session = adapter.checkout(purchases.snapshot(provider, id));
+    UUID id = purchases.begin(actor, input);
+    var attempt = purchases.snapshot(provider, id);
+    var session = adapter.checkout(attempt, input.organizationId());
     purchases.attach(provider, id, session.checkoutId());
-    return new HostedCheckout(id, session.redirect());
+    return new HostedCheckout(attempt.purchaseId(), id, session.redirect());
   }
 
   public void webhook(Provider provider, HttpHeaders headers, byte[] body) throws InvalidWebhook {

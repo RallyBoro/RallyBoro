@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.rallyboro.RequestPages;
 import org.rallyboro.billing.BillingPolicy.Offer;
 import org.rallyboro.billing.BillingPolicy.Product;
+import org.rallyboro.billing.BillingPolicy.Provider;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.PurchaseStatus;
 import org.rallyboro.domain.SystemAdminAuditAction;
@@ -48,9 +49,10 @@ public class BillingService {
       Integer taxCents,
       String status,
       String createdAt,
-      String completedAt) {}
+      String completedAt,
+      boolean canResume) {}
 
-  public record Account(Balance balance, List<Offer> catalog, List<Sale> purchases) {}
+  public record Account(Balance balance, List<Offer> catalog, List<Provider> providers, List<Sale> purchases) {}
 
   public enum Funding {
     FREE,
@@ -125,9 +127,10 @@ public class BillingService {
                     p.getTaxCents(),
                     p.getStatus().name(),
                     timestamp(p.getCreatedAt()),
-                    timestamp(p.getCompletedAt())))
+                    timestamp(p.getCompletedAt()),
+                    p.getStatus() == PurchaseStatus.PENDING && p.getPurchaserId().equals(actor.id())))
             .toList();
-    return new Account(balance(org), policy.catalog(), history);
+    return new Account(balance(org), policy.catalog(), policy.activeProviders(), history);
   }
 
   @Transactional

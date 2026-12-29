@@ -21,6 +21,7 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.rallyboro.billing.BillingPolicy.Provider;
 import org.rallyboro.billing.BillingService;
 import org.rallyboro.billing.BillingService.Funding;
 import org.rallyboro.billing.BillingService.GrantInput;
@@ -29,6 +30,7 @@ import org.rallyboro.billing.PaymentProvider.Paid;
 import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.billing.Payments;
 import org.rallyboro.billing.Purchases;
+import org.rallyboro.billing.Purchases.CheckoutInput;
 import org.rallyboro.persistence.OrganizationRepository;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.DomainException;
@@ -199,10 +201,47 @@ class BillingTest extends PostgresIntegrationTest {
     }
   }
 
+  private CheckoutInput checkout(UUID purchase, Provider provider) {
+    return new CheckoutInput(org, EVENT_CREDITS, 10, 900, provider, purchase, UUID.randomUUID());
+  }
+
+  @Test
+  void checkout_InvalidPriceOrUnauthorizedSession_NoPurchaseCreated() {
+    var invalid = new CheckoutInput(org, EVENT_CREDITS, 10, 1, STRIPE, null, UUID.randomUUID());
+    assertThatThrownBy(() -> payments.checkout(owner, invalid)).isInstanceOf(DomainException.class);
+    var input = checkout(null, STRIPE);
+    assertThatThrownBy(() -> payments.checkout(ADMIN, input)).isInstanceOf(DomainException.class);
+    var agent = new Actor(owner.id(), org, true, true);
+    assertThatThrownBy(() -> payments.checkout(agent, input)).isInstanceOf(DomainException.class);
+    assertThat(billing.account(owner, org, 0).purchases()).isEmpty();
+  }
+
+  @Test
+  void checkout_OrganizerSwitchesMethods_ReusesPendingPurchaseAndGuardsReplay() {
+    db.update("UPDATE membership SET can_manage = false WHERE user_id = ?", owner.id());
+    var input = checkout(null, STRIPE);
+    var card = payments.checkout(owner, input);
+    assertThatThrownBy(() -> payments.checkout(owner, input)).isInstanceOf(DomainException.class);
+    var account = billing.account(owner, org, 0);
+    assertThat(account.providers()).containsExactly(STRIPE, PAYPAL);
+    assertThat(account.balance().credits()).isZero();
+    assertThat(account.purchases()).singleElement().satisfies(sale -> assertThat(sale.canResume()).isTrue());
+    assertThat(billing.account(ADMIN, org, 0).purchases().getFirst().canResume()).isFalse();
+    var paypal = payments.checkout(owner, checkout(card.purchaseId(), PAYPAL));
+    assertThat(paypal.purchaseId()).isEqualTo(card.purchaseId());
+    assertThat(paypal.attemptId()).isNotEqualTo(card.attemptId());
+    purchases.settled(PAYPAL, paypal.attemptId(), paypal.attemptId().toString(), 900, "USD");
+    assertThatThrownBy(() -> payments.checkout(owner, checkout(card.purchaseId(), STRIPE)))
+        .isInstanceOf(DomainException.class);
+    var paid = billing.account(owner, org, 0);
+    assertThat(paid.purchases()).singleElement().satisfies(sale -> assertThat(sale.canResume()).isFalse());
+    assertThat(paid.balance().credits()).isEqualTo(10);
+  }
+
   @Test
   void webhook_ConcurrentLookupAndReplay_FulfillsExactlyOnce() throws Exception {
     var purchase = purchases.create(owner, org, EVENT_CREDITS, 10, null);
-    var session = payments.checkout(owner, purchase, STRIPE);
+    var session = payments.checkout(owner, checkout(purchase, STRIPE));
     var id = session.attemptId();
     assertThat(session.redirect().getHost()).isEqualTo("checkout.invalid");
     payments.reconcile(STRIPE, id);
@@ -257,8 +296,8 @@ class BillingTest extends PostgresIntegrationTest {
   @Test
   void correctDuplicate_ReplayedCorrection_PreservesPaymentAndOriginalGrant() {
     var purchase = purchases.create(owner, org, EVENT_CREDITS, 10, null);
-    var first = payments.checkout(owner, purchase, PAYPAL).attemptId();
-    var second = payments.checkout(owner, purchase, STRIPE).attemptId();
+    var first = payments.checkout(owner, checkout(purchase, PAYPAL)).attemptId();
+    var second = payments.checkout(owner, checkout(purchase, STRIPE)).attemptId();
     purchases.settled(PAYPAL, first, first.toString(), 900, "USD");
     stripe.results.put(second, new Paid(second, second.toString(), 900, "USD"));
     payments.reconcile(STRIPE, second);

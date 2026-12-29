@@ -329,7 +329,7 @@ Only signed-in browser accounts can use these tools. Organization ownership gran
 
 ## Billing foundation
 
-Leave `RALLYBORO_BILLING_ENABLED=false` in production. The Stripe and PayPal adapters are available for integration testing. Organizer checkout and event funding enforcement are still pending. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
+Leave `RALLYBORO_BILLING_ENABLED=false` in production. The Stripe and PayPal adapters are available for integration testing. Organizer checkout is available for sandbox testing. Event funding enforcement is still pending. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
@@ -341,11 +341,13 @@ Leave `RALLYBORO_BILLING_ENABLED=false` in production. The Stripe and PayPal ada
 
 Use comma-separated pairs of positive integers with unique quantities per product. For example, `10:900` buys ten credits for $9. Each pass day is 86,400 seconds. A pass extends from the later of its existing expiration and the time the purchase or grant takes effect. Changes to the catalog do not change existing purchase amounts or quantities.
 
-For either adapter, set `RALLYBORO_PUBLIC_URL` to the public HTTPS origin without a trailing slash. Both browser redirects return to `/organizations`. Only a processor confirmation can fulfill a purchase.
+For either adapter, set `RALLYBORO_PUBLIC_URL` to the public HTTPS origin without a trailing slash. Both browser redirects return to `/organizations/billing` with the organization and purchase IDs. Only a processor confirmation can fulfill a purchase.
 
 For Stripe, supply `RALLYBORO_STRIPE_SECRET_KEY` and `RALLYBORO_STRIPE_WEBHOOK_SECRET` through deployment secrets. Use test mode for verification. Deliver snapshot events for `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `refund.created` and `refund.updated` to `/billing/webhooks/stripe`.
 
 For PayPal, supply `RALLYBORO_PAYPAL_CLIENT_ID`, `RALLYBORO_PAYPAL_CLIENT_SECRET` and `RALLYBORO_PAYPAL_WEBHOOK_ID` for the same app. Leave `RALLYBORO_PAYPAL_ENVIRONMENT=SANDBOX` during testing. The only other setting is `LIVE`. Deliver `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DECLINED` and `PAYMENT.CAPTURE.REFUNDED` to `/billing/webhooks/paypal`. The approval notification triggers order lookup and capture. PayPal must be reachable for signature verification.
+
+With billing enabled, organizers can open **Billing** next to the organization selector. Pick a credit pack or prepaid pass and review the recipient, resulting balance or estimated expiration and total. To switch methods after abandoning checkout, use **Review pending purchase** in purchase history. If payment may have succeeded, refresh history and wait for confirmation before retrying.
 
 Before launch, verify each method in its sandbox with a disposable organization. Check approval, cancellation, delayed settlement, repeated notifications, and an exceptional full refund of a duplicate payment. Compare purchase history and entitlements with the processor records after each step. Local HTTP fixtures do not exercise hosted browser screens or real notification delivery.
 

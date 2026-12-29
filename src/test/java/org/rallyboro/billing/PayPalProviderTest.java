@@ -45,7 +45,7 @@ class PayPalProviderTest extends ProcessorFixture {
         """
         {"id":"ORDER","links":[{"rel":"payer-action","href":"https://www.sandbox.paypal.com/checkoutnow?token=ORDER"}]}
         """);
-    assertThat(paypal.checkout(attempt).checkoutId()).isEqualTo("ORDER");
+    assertThat(paypal.checkout(attempt, UUID.randomUUID()).checkoutId()).isEqualTo("ORDER");
     assertThat(requests.remove().uri().getPath()).isEqualTo("/v1/oauth2/token");
     var request = requests.remove();
     assertThat(request.uri().getPath()).isEqualTo("/v2/checkout/orders");

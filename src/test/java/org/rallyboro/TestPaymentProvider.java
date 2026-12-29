@@ -30,12 +30,14 @@ final class TestPaymentProvider implements PaymentProvider {
   public void validateConfiguration() {}
 
   @Override
-  public Checkout checkout(Attempt attempt) {
+  public Checkout checkout(Attempt attempt, UUID organizationId) {
     if (TransactionSynchronizationManager.isActualTransactionActive()) {
       throw new AssertionError("Processor called inside a transaction");
     }
     results.putIfAbsent(attempt.id(), new Pending(attempt.id()));
-    return new Checkout("session-" + attempt.id(), URI.create("https://checkout.invalid/" + attempt.id()));
+    return new Checkout(
+        "session-" + attempt.id(),
+        URI.create("https://checkout.invalid" + PaymentProvider.returnPath(organizationId, attempt.purchaseId())));
   }
 
   @Override

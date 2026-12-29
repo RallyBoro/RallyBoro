@@ -2,6 +2,9 @@ package org.rallyboro;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.rallyboro.ConcurrentRequests.assertSingleWinner;
+import static org.rallyboro.ConcurrentRequests.attempt;
+import static org.rallyboro.ConcurrentRequests.race;
 
 import java.net.CookieManager;
 import java.net.HttpCookie;
@@ -15,10 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
@@ -36,13 +35,8 @@ import org.rallyboro.staffing.Models.ShiftInput;
 import org.rallyboro.staffing.StaffingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -54,15 +48,6 @@ import tools.jackson.databind.ObjectMapper;
       "rallyboro.api-key-default-lifetime=never"
     })
 class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
-  @TestConfiguration
-  static class FastPasswords {
-    @Bean
-    @Primary
-    PasswordEncoder testPasswordEncoder() {
-      return new BCryptPasswordEncoder(4);
-    }
-  }
-
   @Autowired JdbcTemplate db;
   @Autowired PersistenceRepositories data;
   @Autowired Environment environment;
@@ -305,24 +290,11 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void recoverAccount_concurrentSameKey_allowsOnlyOneReset() throws Exception {
-    Person person = person();
-    Browser a = browser(), b = browser();
-    var barrier = new CyclicBarrier(2);
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var first =
-          executor.submit(() -> {
-            barrier.await();
-            return recover(a, person, person.recoveryKey());
-          });
-      var second =
-          executor.submit(() -> {
-            barrier.await();
-            return recover(b, person, person.recoveryKey());
-          });
-      var one = first.get(20, TimeUnit.SECONDS);
-      var two = second.get(20, TimeUnit.SECONDS);
-      assertThat((one.has("errors") ? 0 : 1) + (two.has("errors") ? 0 : 1)).isEqualTo(1);
-    }
+    Person person = registeredPerson();
+    Browser first = browser(), second = browser();
+    var results =
+        race(() -> recover(first, person, person.recoveryKey()), () -> recover(second, person, person.recoveryKey()));
+    assertSingleWinner(results, "recoverAccount", "FORBIDDEN");
   }
 
   @Test
@@ -352,12 +324,12 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void accountLimits_repeatedInvalidRequestsAndDisabledAccounts_rejectBeforeWriting() {
-    var limited = new Accounts(data, new BCryptPasswordEncoder(4), true, 1, 10, false, Optional.empty());
+    var limited = new Accounts(data, TestPasswords.ENCODER, true, 1, 10, false, Optional.empty());
     assertThatThrownBy(() -> limited.register("bad name", "Name", PASSWORD, "same-address"))
         .hasMessageContaining("Username");
     assertThatThrownBy(() -> limited.register("valid_name", "Name", PASSWORD, "same-address"))
         .hasMessageContaining("Too many");
-    var disabled = new Accounts(data, new BCryptPasswordEncoder(4), false, 10, 10, false, Optional.empty());
+    var disabled = new Accounts(data, TestPasswords.ENCODER, false, 10, 10, false, Optional.empty());
     assertThatThrownBy(() -> disabled.register("valid_name", "Name", PASSWORD, "address"))
         .hasMessageContaining("disabled");
     assertThatThrownBy(() ->
@@ -368,7 +340,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void acceptInvitation_concurrentDifferentAccounts_consumesOnceWithoutAutomaticMembership() throws Exception {
-    Person owner = person(), a = person(), b = person();
+    Person owner = registeredPerson(), a = person(), b = person();
     UUID org = organization(owner);
     assertThat(access.member(a.actor(), org)).isFalse();
     var invitation = organizations.invite(owner.actor(), org, false, false, null);
@@ -382,29 +354,18 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
             gql(browser(), "query($t:String!){invitation(token:$t){organizationName}}", Map.of("t", invitation.token()))
                 .toString())
         .doesNotContain("Synthetic organization");
-    var barrier = new CyclicBarrier(2);
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var first =
-          executor.submit(() -> {
-            barrier.await();
-            return accept(a.browser(), invitation.token());
-          });
-      var second =
-          executor.submit(() -> {
-            barrier.await();
-            return accept(b.browser(), invitation.token());
-          });
-      JsonNode one = first.get(20, TimeUnit.SECONDS), two = second.get(20, TimeUnit.SECONDS);
-      assertThat((one.has("errors") ? 0 : 1) + (two.has("errors") ? 0 : 1)).isEqualTo(1);
-      Person winner = one.has("errors") ? b : a;
-      assertThat(accept(winner.browser(), invitation.token()).has("errors")).isFalse();
-      assertThat(access.organizer(winner.actor(), org)).isFalse();
-    }
+    var results = race(() -> accept(a.browser(), invitation.token()), () -> accept(b.browser(), invitation.token()));
+    assertSingleWinner(results, "acceptInvitation", "NOT_FOUND");
+    Person winner = results.getFirst().has("errors") ? b : a;
+    Person rejected = winner == a ? b : a;
+    assertThat(accept(winner.browser(), invitation.token()).has("errors")).isFalse();
+    assertThat(access.organizer(winner.actor(), org)).isFalse();
+    assertThat(access.member(rejected.actor(), org)).isFalse();
   }
 
   @Test
   void acceptInvitation_revokedExpiredOrFormerManager_rejectsWithoutGrantingAccess() throws Exception {
-    Person owner = person(), guest = person(), manager = person();
+    Person owner = registeredPerson(), guest = person(), manager = registeredPerson();
     UUID org = organization(owner);
     var revoked = organizations.invite(owner.actor(), org, false, true, null);
     organizations.revoke(owner.actor(), org, revoked.invitation().id());
@@ -428,25 +389,14 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     Person a = person(), b = person();
     UUID org = organization(a);
     organizations.accept(b.actor(), organizations.invite(a.actor(), org, true, true, null).token());
-    var barrier = new CyclicBarrier(2);
     String query =
         "mutation($org:ID!,$user:ID!){"
             + "setMembershipPermissions(organizationId:$org,userId:$user,canManage:false,canOrganize:false)}";
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var first =
-          executor.submit(() -> {
-            barrier.await();
-            return gql(a.browser(), query, Map.of("org", org, "user", a.id()));
-          });
-      var second =
-          executor.submit(() -> {
-            barrier.await();
-            return gql(b.browser(), query, Map.of("org", org, "user", b.id()));
-          });
-      var one = first.get(20, TimeUnit.SECONDS);
-      var two = second.get(20, TimeUnit.SECONDS);
-      assertThat((one.has("errors") ? 0 : 1) + (two.has("errors") ? 0 : 1)).isEqualTo(1);
-    }
+    var results =
+        race(
+            () -> gql(a.browser(), query, Map.of("org", org, "user", a.id())),
+            () -> gql(b.browser(), query, Map.of("org", org, "user", b.id())));
+    assertSingleWinner(results, "setMembershipPermissions", "CONFLICT");
     assertThat(
             db.queryForObject(
                 "SELECT count(*) FROM membership WHERE organization_id=? AND can_manage", Integer.class, org))
@@ -455,7 +405,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void eventGrant_oneEvent_doesNotGrantOrganizationOrOtherEventManagement() throws Exception {
-    Person owner = person(), guest = person();
+    Person owner = registeredPerson(), guest = registeredPerson();
     UUID org = organization(owner),
         selected = event(owner, org, "Assigned event"),
         other = event(owner, org, "Other event");
@@ -481,7 +431,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void removeMember_existingRegistration_revokesAccessButPreservesSelfCancellation() throws Exception {
-    Person owner = person(), guest = person();
+    Person owner = registeredPerson(), guest = person();
     UUID org = organization(owner);
     var membershipInvitation = organizations.invite(owner.actor(), org, false, false, null);
     organizations.accept(guest.actor(), membershipInvitation.token());
@@ -514,7 +464,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void organizationPermissions_unrelatedUserAndAgent_cannotEscalateOrCrossScope() throws Exception {
-    Person owner = person(), other = person();
+    Person owner = registeredPerson(), other = registeredPerson();
     UUID org = organization(owner), otherOrg = organization(other);
     assertThatThrownBy(() -> organizations.invite(other.actor(), org, true, true, null)).hasMessageContaining("access");
     assertThatThrownBy(() -> organizations.audit(other.actor(), org, 25, 0)).hasMessageContaining("access");
@@ -580,37 +530,11 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         Map.of("token", token));
   }
 
-  private boolean attempt(Runnable action) {
-    try {
-      action.run();
-      return true;
-    } catch (DomainException error) {
-      return false;
-    }
-  }
-
-  private List<Boolean> race(Callable<Boolean> one, Callable<Boolean> two) throws Exception {
-    var barrier = new CyclicBarrier(2);
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var first =
-          executor.submit(() -> {
-            barrier.await(10, TimeUnit.SECONDS);
-            return one.call();
-          });
-      var second =
-          executor.submit(() -> {
-            barrier.await(10, TimeUnit.SECONDS);
-            return two.call();
-          });
-      return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
-    }
-  }
-
   @Test
   void eventInvitation_ExternalAccount_GrantsOnlyOneEventWithoutOrganizationMembership() throws Exception {
-    var owner = person();
+    var owner = registeredPerson();
     var guest = person();
-    var other = person();
+    var other = registeredPerson();
     UUID org = organization(owner);
     UUID event = privateEvent(owner, org, "Invited private event", 2),
         unrelated = privateEvent(owner, org, "Unrelated private event", 2);
@@ -654,9 +578,9 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void signup_InvitedAttendees_EnforcesCapacityOverlapAndRetryReceipts() throws Exception {
-    var owner = person();
-    var first = person();
-    var second = person();
+    var owner = registeredPerson();
+    var first = registeredPerson();
+    var second = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Capacity test", 1);
     for (var user : List.of(first, second)) {
       eventInvitations.accept(user.actor(), eventInvitations.create(owner.actor(), event).token());
@@ -680,8 +604,8 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void removeEventAttendee_ExistingBooking_BlocksNewSignupWithoutDeletingHistory() throws Exception {
-    var owner = person();
-    var guest = person();
+    var owner = registeredPerson();
+    var guest = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Revocable attendee", 2);
     var invitation = eventInvitations.create(owner.actor(), event);
     eventInvitations.accept(guest.actor(), invitation.token());
@@ -701,8 +625,8 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void eventInvitation_ExpiredRevokedHiddenOrClosed_RespectsVisibilityAndSignupState() throws Exception {
-    var owner = person();
-    var guest = person();
+    var owner = registeredPerson();
+    var guest = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Invitation state", 2);
     var revoked = eventInvitations.create(owner.actor(), event);
     eventInvitations.revoke(owner.actor(), event, revoked.invitation().id());
@@ -735,9 +659,9 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void eventInvitation_IssuerAuthorityRemovedThenRestored_DoesNotRevivePendingLinks() throws Exception {
-    var owner = person();
-    var manager = person();
-    var guest = person();
+    var owner = registeredPerson();
+    var manager = registeredPerson();
+    var guest = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Scoped manager", 2);
     organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, false, false, event).token());
     var invitation = eventInvitations.create(manager.actor(), event);
@@ -760,9 +684,9 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void eventInvitation_OrganizationOrganizerDemoted_RegrantDoesNotResurrectInvitation() throws Exception {
-    var owner = person();
-    var manager = person();
-    var guest = person();
+    var owner = registeredPerson();
+    var manager = registeredPerson();
+    var guest = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Organizer permissions", 2);
     organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, false, true, null).token());
     var invitation = eventInvitations.create(manager.actor(), event);
@@ -774,8 +698,8 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void eventInvitation_ExistingMember_DoesNotCreateIndependentAttendeeGrant() throws Exception {
-    var owner = person();
-    var member = person();
+    var owner = registeredPerson();
+    var member = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Existing membership", 2);
     organizations.accept(member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
     var invitation = eventInvitations.create(owner.actor(), event);
@@ -789,15 +713,15 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void acceptEventInvitation_ConcurrentAccounts_OnlyOneAccountReceivesGrant() throws Exception {
-    var owner = person();
-    var one = person();
-    var two = person();
+    var owner = registeredPerson();
+    var one = registeredPerson();
+    var two = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Single use", 2);
     var invitation = eventInvitations.create(owner.actor(), event);
     assertThat(
             race(
-                () -> attempt(() -> eventInvitations.accept(one.actor(), invitation.token())),
-                () -> attempt(() -> eventInvitations.accept(two.actor(), invitation.token()))))
+                () -> attempt("NOT_FOUND", () -> eventInvitations.accept(one.actor(), invitation.token())),
+                () -> attempt("NOT_FOUND", () -> eventInvitations.accept(two.actor(), invitation.token()))))
         .containsExactlyInAnyOrder(true, false);
     assertThat(db.queryForObject("SELECT count(*) FROM event_attendee WHERE event_id=?", Integer.class, event))
         .isEqualTo(1);
@@ -805,16 +729,16 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void acceptEventInvitation_ConcurrentAuthorityLoss_SerializesGrantWithPermissionChange() throws Exception {
-    var owner = person();
-    var manager = person();
-    var guest = person();
+    var owner = registeredPerson();
+    var manager = registeredPerson();
+    var guest = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Permission race", 2);
     organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, false, false, event).token());
     var invitation = eventInvitations.create(manager.actor(), event);
     var result =
         race(
-            () -> attempt(() -> eventInvitations.accept(guest.actor(), invitation.token())),
-            () -> attempt(() -> organizations.eventManager(owner.actor(), event, manager.id(), false)));
+            () -> attempt("NOT_FOUND", () -> eventInvitations.accept(guest.actor(), invitation.token())),
+            () -> organizations.eventManager(owner.actor(), event, manager.id(), false));
     assertThat(result.getLast()).isTrue();
     assertThat(staffing.invitedEvents(guest.actor(), 12, 0).total()).isEqualTo(result.getFirst() ? 1 : 0);
     assertThatThrownBy(() -> eventInvitations.accept(owner.actor(), invitation.token()))
@@ -823,15 +747,16 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
 
   @Test
   void removeEventAttendee_ConcurrentSignup_SerializesAccessButPreservesCompletedBooking() throws Exception {
-    var owner = person();
-    var guest = person();
+    var owner = registeredPerson();
+    var guest = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Signup removal race", 2);
     eventInvitations.accept(guest.actor(), eventInvitations.create(owner.actor(), event).token());
     UUID shift = firstShift(owner, event);
     var result =
         race(
-            () -> attempt(() -> staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false)),
-            () -> attempt(() -> eventInvitations.remove(owner.actor(), event, guest.id())));
+            () ->
+                attempt("FORBIDDEN", () -> staffing.signup(guest.actor(), shift, guest.id(), UUID.randomUUID(), false)),
+            () -> eventInvitations.remove(owner.actor(), event, guest.id()));
     assertThat(result.getLast()).isTrue();
     assertThat(staffing.myRegistrations(guest.actor(), 25, 0)).hasSize(result.getFirst() ? 1 : 0);
     assertThat(staffing.invitedEvents(guest.actor(), 12, 0).total()).isZero();
@@ -842,7 +767,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   @Test
   void eventInvitation_AgentsAndInvalidPaging_CannotAdministerTransferableAccess() throws Exception {
     var owner = person();
-    var guest = person();
+    var guest = registeredPerson();
     UUID org = organization(owner), event = privateEvent(owner, org, "Agent boundaries", 2);
     var invitation = eventInvitations.create(owner.actor(), event);
     Actor agent = new Actor(owner.id(), org, true, true);
@@ -877,7 +802,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     accounts.register("full_utf8", "Example", "é".repeat(36), "test");
     assertThatThrownBy(() -> accounts.register("long_unicode", "Example", "é".repeat(37), "test"))
         .hasMessageContaining("too long");
-    var custom = new Accounts(data, new BCryptPasswordEncoder(4), true, 10, 12, false, Optional.empty());
+    var custom = new Accounts(data, TestPasswords.ENCODER, true, 10, 12, false, Optional.empty());
     assertThatThrownBy(() -> custom.register("custom_length", "Example", "a".repeat(11), "test"))
         .hasMessageContaining("12 characters");
   }
@@ -906,8 +831,8 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     }
     assertThat(
             race(
-                () -> attempt(() -> tokens.create(person.actor(), org, "Final", false)),
-                () -> attempt(() -> tokens.create(person.actor(), other, "Final", false))))
+                () -> attempt("LIMIT_EXCEEDED", () -> tokens.create(person.actor(), org, "Final", false)),
+                () -> attempt("LIMIT_EXCEEDED", () -> tokens.create(person.actor(), other, "Final", false))))
         .containsExactlyInAnyOrder(true, false);
     assertThat(tokens.list(person.actor(), 0, 0)).hasSize(10);
   }
@@ -941,7 +866,7 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     organizations.accept(member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
     var outcome =
         race(
-            () -> attempt(() -> tokens.create(member.actor(), org, "Concurrent token", true)),
+            () -> attempt("FORBIDDEN", () -> tokens.create(member.actor(), org, "Concurrent token", true)),
             () -> organizations.membership(owner.actor(), org, member.id(), false, false, true));
     assertThat(outcome.getLast()).isTrue();
     organizations.accept(member.actor(), organizations.invite(owner.actor(), org, false, false, null).token());

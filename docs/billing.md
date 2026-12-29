@@ -6,7 +6,7 @@ title: "Event credits and prepaid passes"
 
 RallyBoro's planned hosted service charges organizations to publish events. Volunteers always participate for free. Every paid event includes the same features, whether public or private. The goal is a profitable side business at a price community organizers can afford. Covering operating costs is an acceptable outcome.
 
-This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. Payment adapters, customer checkout and publication enforcement remain future work. Keep production billing disabled.
+This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. The Stripe and PayPal adapters are implemented. Customer checkout and publication enforcement remain future work. Keep production billing disabled.
 
 ## Deployment policy
 
@@ -99,7 +99,11 @@ Each provider has a small adapter behind a common interface. It creates hosted c
 
 ### Processor calls and recovery
 
-The internal `Payments` service commits a new attempt before requesting hosted checkout. The adapter uses its UUID as a processor idempotency key and includes it in the checkout metadata. It returns an opaque checkout reference and an HTTPS redirect. A timeout can leave a pending attempt without a checkout reference. The adapter must be able to recover it from metadata. No processor call holds a database transaction open.
+The internal `Payments` service commits a new attempt before requesting hosted checkout. The adapter uses its UUID as a processor idempotency key and includes it in the checkout metadata. It returns an opaque checkout reference and an HTTPS redirect. A timeout can leave a pending attempt without a checkout reference. No processor call holds a database transaction open.
+
+A verified checkout notification can attach a missing checkout reference. A conflicting reference is rejected. Stripe can also find a successful PaymentIntent using the attempt UUID in its metadata. PayPal requires an order ID for lookup. If the creation response is lost, the attempt stays pending until an authenticated order notification supplies the reference and the attempt UUID from the purchase unit. Never create a replacement order during reconciliation.
+
+For PayPal, check the approved order's ID, intent, attempt UUID, amount and currency before capture. Use a distinct stable request ID for capture and for refunds. Only a completed capture or paid Stripe payment is eligible for fulfillment. Browser returns and buyer approval alone grant nothing.
 
 Adapters authenticate the original webhook bytes and headers before returning a normalized result. Ignore unrelated authenticated events. Reject invalid signatures. Lookups must identify the requested attempt. Both paths use the same settlement transaction and can run concurrently. Reconciliation currently runs on demand for one attempt at a time.
 

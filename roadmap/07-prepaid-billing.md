@@ -16,7 +16,7 @@ Before taking payments, verify configuration, backup, restore, upgrades and reco
 
 ## Implementation status
 
-The administrator and [billing foundation](../docs/running.md#billing-foundation) steps are in place. The common provider interface and test adapter support hosted checkout, webhook verification, per-attempt reconciliation and duplicate charge corrections against disposable data. Production billing stays off until provider integration, checkout and enforcement are ready. Next, implement Stripe and verify it in its sandbox, then do the same for PayPal.
+The administrator and [billing foundation](../docs/running.md#billing-foundation) steps are in place. The common provider interface and test adapter support hosted checkout, webhook verification, per-attempt reconciliation and duplicate charge corrections against disposable data. Stripe and PayPal have local HTTP fixture coverage. Verify both in their sandboxes. Organizer checkout and publication enforcement remain outstanding. Keep production billing off until these steps are complete.
 
 ## Delivery sequence
 

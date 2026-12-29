@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.rallyboro.billing.BillingService;
 import org.rallyboro.billing.BillingService.Funding;
 import org.rallyboro.billing.BillingService.GrantInput;
+import org.rallyboro.billing.PaymentProvider.CheckoutNotice;
 import org.rallyboro.billing.PaymentProvider.Paid;
 import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.billing.Payments;
@@ -40,8 +41,10 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@ActiveProfiles("synthetic-payments")
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
@@ -224,6 +227,20 @@ class BillingTest extends PostgresIntegrationTest {
                 }))
         .containsOnly(204);
     assertThat(notifyStripe(token, token)).isEqualTo(204);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(10);
+  }
+
+  @Test
+  void webhook_MissingCheckoutId_AttachesOnceAndReconciles() throws Exception {
+    var purchase = purchases.create(owner, org, EVENT_CREDITS, 10, null);
+    var id = purchases.attempt(owner, purchase, STRIPE);
+    String token = id.toString();
+    stripe.events.put(token, new CheckoutNotice(id, "session-" + id));
+    stripe.results.put(id, new Paid(id, token, 900, "USD"));
+    assertThat(notifyStripe(token, token)).isEqualTo(204);
+    assertThat(notifyStripe(token, token)).isEqualTo(204);
+    stripe.events.put(token, new CheckoutNotice(id, "different"));
+    assertThat(notifyStripe(token, token)).isEqualTo(503);
     assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(10);
   }
 

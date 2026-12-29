@@ -3,6 +3,7 @@ package org.rallyboro.billing;
 import java.net.URI;
 import java.util.UUID;
 import org.rallyboro.billing.BillingPolicy.Provider;
+import org.rallyboro.billing.PaymentProvider.CheckoutNotice;
 import org.rallyboro.billing.PaymentProvider.Failed;
 import org.rallyboro.billing.PaymentProvider.InvalidWebhook;
 import org.rallyboro.billing.PaymentProvider.Paid;
@@ -72,6 +73,10 @@ public class Payments {
 
   private void apply(Provider provider, Update update) {
     switch (update) {
+      case CheckoutNotice notice -> {
+        purchases.attach(provider, notice.attemptId(), notice.checkoutId());
+        reconcile(provider, notice.attemptId());
+      }
       case Pending ignored -> {}
       case Failed failed -> purchases.failed(provider, failed.attemptId(), failed.reason());
       case Paid paid ->

@@ -179,6 +179,12 @@ To recover a guest, call `requestGuestCode(email)` without an invitation and pas
 
 Use the same account or guest preview and acceptance operations described above. A reusable link stays available after acceptance. Each guest supplies a distinct private return key and reuses it on retries. Never distribute the guest return key as the group link.
 
+## Event printing
+
+The manager-only query `eventPrint(eventId)` reads one occurrence in a single consistent snapshot, independent of Coverage pagination. It returns event details, generation time, active shifts with confirmed and provisional volunteers, and supply requests with current contributions. A cancelled event is unavailable. Pending, waitlisted and cancelled entries are excluded. Each person exposes only a display name, event reference, guest flag and reconfirmation flag.
+
+The client groups and filters shifts and prints the selected sheets together. Opening the dialog again refreshes the snapshot. The operation stores no document or attendance records.
+
 ## Staffing adjustments
 
 Event managers can query `adjustmentRoster(target)` with an event ID and exactly one of `shiftId` or `supplyId`. It returns all held places for that target, including provisional ones, with event-scoped references, quantities, available destination shifts and a version for review. Display the proposed changes and [notice policy](volunteer-signup.md#reassignment-and-capacity-reductions) before submitting.

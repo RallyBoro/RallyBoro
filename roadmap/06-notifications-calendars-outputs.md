@@ -10,7 +10,7 @@ Volunteers can track commitments and see changes on mobile and desktop without g
 
 ## Current status
 
-Calendar tools and the organizer coverage view are available. Printable check-in sheets, CSV exports, hours reports and Web Push remain planned. The existing mail options for identity and recovery are independent of staffing alerts.
+Calendar tools, the organizer coverage view and [event printing](../docs/volunteer-signup.md#printing-an-event) are available. CSV exports, hours reports and Web Push remain planned. The existing mail options for identity and recovery are independent of staffing alerts.
 
 ## Calendar support already delivered
 
@@ -45,7 +45,9 @@ Ask for permission on mobile and desktop only when a volunteer opts in. Allow op
 
 ## Operational outputs
 
-Organizers can already review assignments and open places in Coverage. The proposed first output is a printable roster for one event date, grouped by job and shift, with space for manual check-in. Verify the roster against current assignments, including guest bookings, cancellations and overnight shifts. Restrict it to authorized event managers.
+Organizers and authorized event managers can print a complete occurrence from Coverage. One browser print job includes a check-in roster and, when requested, a supply checklist on a new page. Both are selected by default when available. Optional start time, job and shift filters affect only the roster.
+
+The roster groups arrivals by shift start, then job and volunteer name. It distinguishes guests and places awaiting reconfirmation and omits cancellations and queue entries. The checklist tracks expected and received quantities, plus returns for durable items. Both sheets omit contact details and signup answers. Check-in, check-out and supply receipts stay on paper.
 
 Use pilot feedback to prioritize CSV and hours reports. Define permitted fields before export. Contact-sharing consent does not automatically authorize export. Report scheduled time separately from actual attendance. A confirmed booking alone cannot establish hours worked.
 

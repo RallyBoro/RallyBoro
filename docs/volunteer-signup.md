@@ -25,7 +25,7 @@ Planning and signup share an event instance but remain separate sections. Keep p
 - Volunteers may cancel. Show cancellation and waitlist status without requiring notifications. Any future push delivery must respect deployment policy, volunteer preferences and abuse controls.
 - Public pages show high-level event details and shifts.
 - Volunteers can use [iCalendar downloads, account feeds and provider links](api.md#personal-calendars). One-time copies do not refresh. Calendar apps control subscription refresh and reminders.
-- Future outputs include rosters, unfilled-shift reports, check-in sheets, volunteer hours, printable schedules, CSV exports, and per-event calendar files.
+- Organizers can [print check-in rosters and supply checklists](#printing-an-event). Unfilled-shift reports, volunteer hours and CSV exports remain future work.
 - Earlier discussions assumed simultaneous operational instances of the same type were not expected. The new series requirement permits multiple occurrences to be created in advance; do not apply the deferred planning model's one-non-completed-instance-per-template restriction to block them. Whether open occurrences may overlap remains to be decided.
 
 ## Organization creation and scoped access
@@ -57,6 +57,14 @@ Recorded 2026-11-19 for design discussion. This proposes revising the earlier ab
 - Define whether an organizer means a person, organization, or manager group; what happens when managers change; how permission is withdrawn; whether phone numbers appear in exports; and how guardian/dependent information is handled. Do not automatically migrate or widen remembered permissions across deployments.
 
 Until this policy is settled, interpret older blanket privacy statements as the original baseline, with this scoped phone-sharing exception under discussion.
+
+## Printing an event
+
+In **Organizer coverage**, select **Print event**. Choose **Preview and print** to send the entire event date to your browser’s print dialog. You can print or save a PDF. When shifts and supplies both exist, both sheets are selected and supplies start on a fresh page. Clear either checkbox to print only the other sheet. Reopen the dialog to get a fresh snapshot after changes.
+
+The roster groups volunteers by shift start time, then job, then name. To split the work across check-in desks, choose one or more start times, jobs or individual shifts. These filters leave the supply checklist intact. The roster shows held places, vacancies, guests and anyone awaiting reconfirmation. Use the blank columns for arrival, departure and notes, and the walk-in rows for additional volunteers.
+
+For each supply request, compare the requested, committed and outstanding quantities. Record what each person brings and whether durable items are returned. Paper entries do not update RallyBoro. Keep copies private. The sheets include names and event references but omit contact information, account IDs and signup answers.
 
 ## Schedule changes
 

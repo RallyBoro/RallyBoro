@@ -8,9 +8,24 @@ import java.util.UUID;
 @Entity
 @Table(name = "supply_commitment")
 public class CommitmentEntity {
+  private UUID responseId;
+
+  public UUID getResponseId() {
+    return responseId;
+  }
+
+  public void requestResponse() {
+    responseId = UUID.randomUUID();
+  }
+
+  public void reconfirm() {
+    responseId = null;
+  }
+
   private boolean cancelled;
 
   public void cancel() {
+    responseId = null;
     cancelled = true;
   }
 
@@ -45,6 +60,9 @@ public class CommitmentEntity {
   }
 
   public void setQuantity(int value) {
+    if (responseId != null && quantity != value) {
+      requestResponse();
+    }
     quantity = value;
   }
 }

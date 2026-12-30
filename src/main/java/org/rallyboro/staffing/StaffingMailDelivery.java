@@ -129,9 +129,11 @@ public class StaffingMailDelivery {
     var message = new SimpleMailMessage();
     message.setFrom(from);
     message.setTo(address);
-    message.setSubject("RallyBoro cancellation");
+    message.setSubject(notice.isScheduleChange() ? "RallyBoro schedule update" : "RallyBoro cancellation");
     message.setText(
-        "The organizer cancelled the following events or shifts. No action is required.\n\n"
+        (notice.isScheduleChange()
+                ? "Your organizer updated the schedule.\n\n"
+                : "The organizer cancelled the following events or shifts. No action is required.\n\n")
             + notice.getDetails()
             + (notice.getReason() == null ? "" : "\n\nOrganizer’s message\n" + notice.getReason())
             + "\n\nReview My registrations at "
@@ -144,7 +146,7 @@ public class StaffingMailDelivery {
     UUID id = row.getId();
     var request = requests.findById(id).orElseThrow();
     var registration = registrations.findById(request.getRegistrationId()).orElseThrow();
-    if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
+    if (registration.getResponseId() != null || registration.getStatus() != RegistrationStatus.CONFIRMED) {
       row.finish(true);
       request.setRecipient(null);
       return null;

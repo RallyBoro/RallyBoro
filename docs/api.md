@@ -75,15 +75,24 @@ Every `saveEvent` creation starts a new series. Read `Event.seriesId` on each da
 
 ### Time and publication
 
-Supply both `EventInput.startsAt` and `endsAt` as ISO instants. Omitting both on creation defaults to a local day capped at 24 elapsed hours. Omitting both on an unchanged date and timezone preserves the saved interval. The local start date must match `eventDate`. Each shift fits entirely within the event and can start after midnight. A move preserves unbooked shifts at local wall times. Resolve confirmed assignments and supply commitments before changing timing. Once a previously published event starts, its interval is locked.
+Supply both `EventInput.startsAt` and `endsAt` as ISO instants. Omitting both on creation defaults to a local day capped at 24 elapsed hours. Omitting both on an unchanged date and timezone preserves the saved interval. The local start date must match `eventDate`. Each shift fits entirely within the event and can start after midnight. A date move preserves local shift times and requests reconfirmation for affected reservations. Once a previously published event starts, its interval is locked.
 
 Saving as `PRIVATE` or `PUBLIC` publishes the event permanently. `HIDDEN` is only for closed drafts. Use `deleteDraft(id, revision)` for a never-published draft without manager invitations. Read `published`, `publishedAt`, `firstPublishedAt` and `cancelled` separately from signup availability.
+
+### Schedule changes and responses
+
+Use `saveEvent` and `saveShift` with the current revision. A schedule edit, affected reservations, queue closures and private notices commit together. The [schedule change rules](volunteer-signup.md#schedule-changes) describe which changes need a response.
+
+- `Registration.status` and `GuestRegistration.status` expose `AWAITING_RECONFIRMATION`. The place still counts toward `filled`. Read `awaiting` on signup guidance, personal supply records, supply requests for the current participant and organizer contributor records.
+- Query `reconfirmations` for personal requests or supply `managedEvent` for the organizer view. Guests use their private `returnKey`. A response ID identifies a particular reservation and schedule. Do not reuse it after a change.
+- Call `respondToSchedule(eventId, ids, confirm)` with one ID to accept or decline, or submit multiple IDs in the same event for atomic confirmation. Managers confirming for someone else must pass `agreed: true` after obtaining agreement. Guest responses require `returnKey`. Agent tokens cannot respond. Refresh after a stale response or conflict.
+- Personal feeds omit provisional registrations. Reconfirmation restores the existing UID with the new times.
 
 ### Schedule cancellation
 
 1. Call `cancellationDates(eventId)` for manageable, unfinished published dates in a series. Select distinct `eventIds` in one series. For one shift supply its `shiftId` and just its owning event ID.
 2. Show `cancellationPreview(selection)` and confirm its impact. Pass the same selection, returned `version` and optional shared `reason` to `cancelSchedule`. A stale impact requires review. Cancellation commits all selected dates together and cannot be undone.
-3. Read `cancelled` on events and shifts and `cancelledBySchedule` on registrations. `cancellationInbox(page)` returns private notices in pages of 20. Use `setCancellationEmail` to change the independent opt-in. Guests supply their private `returnKey` and, when subscribing, `guestEmail`. Agent tokens cannot manage personal preferences or read the inbox.
+3. Read `cancelled` on events and shifts and `cancelledBySchedule` on registrations. `cancellationInbox(page)` returns private cancellation and schedule change notices in pages of 20. Use `setCancellationEmail` to change the independent opt-in. Guests supply their private `returnKey` and, when subscribing, `guestEmail`. Agent tokens cannot manage personal preferences or read the inbox.
 
 ## Supplies
 
@@ -173,9 +182,9 @@ Use the same account or guest preview and acceptance operations described above.
 ## Staffing and account fields
 
 - Read `Job.revision` or `Shift.revision` and include that value in the corresponding input when updating an existing row. Omit it when creating a row. Missing or stale revisions on updates return `CONFLICT`. Refetch and review conflicting edits before resubmitting. Event, job and shift revisions are independent. Use a regional IANA timezone such as `America/Chicago` or `UTC` for events.
-- Organizers can add jobs and shifts after signup. A confirmed booking protects the job details and shift times. Capacity can change down to the confirmed count.
-- To remove an unbooked shift, call `deleteShift` with its ID and revision. For `deleteJob`, include the job ID, revision and a `shifts` list of every current `{id, revision}` pair (empty for a job without shifts). Removal fails if the list has changed or any shift has a confirmed booking. Cancelled registration history is retained.
-- `Registration.booked` and `GuestRegistration.booked` contain the original job name, start and end instants and timezone recorded at signup. Use `shift` for the live schedule.
+- Organizers can add jobs and shifts after signup. Confirmed and provisional bookings protect the job details and set the minimum capacity. Moving a shift requests reconfirmation.
+- To remove an unbooked shift, call `deleteShift` with its ID and revision. For `deleteJob`, include the job ID, revision and a `shifts` list of every current `{id, revision}` pair (empty for a job without shifts). Removal fails if the list has changed or any shift has a confirmed or provisional booking. Cancelled registration history is retained.
+- `Registration.booked` and `GuestRegistration.booked` contain the reserved job and interval, updated when the booking moves. A cancelled registration retains its last recorded schedule. Use `shift` for the live schedule.
 - Organization member and viewer membership references match within an organization. Event, guest portal, assignment candidate and registration references match within an event for the same participant. These short labels help distinguish people with identical names. They are neither credentials nor proof of identity. Keep using IDs for mutations.
 - `Member.canOrganize` includes organization management. `directOrganizer` reports the independent grant. Use it when editing permissions. `eventGrantCount` reports the number of independent event grants to organization managers.
 - `appInfo.minimumPasswordLength` is the deployment minimum for new passwords, measured in Unicode code points. The 72-byte UTF-8 maximum still applies. Password login does not enforce new-password rules.

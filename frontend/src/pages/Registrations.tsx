@@ -1,3 +1,4 @@
+import { Reconfirmations } from "./Reconfirmations";
 import { CancellationInbox } from "./Cancellations";
 import { Requests } from "./ShiftQueue";
 import { MySupplies } from "./Supplies";
@@ -54,8 +55,9 @@ export function Registrations() {
         <h1>My registrations</h1>
       </div>
       <CalendarTools />
+      <Reconfirmations version={load.data} changed={load.refresh} />
       <CancellationInbox />
-      <MySupplies />
+      <MySupplies version={load.data} changed={load.refresh} />
       <Requests changed={load.refresh} />
       {error && <Alert>{error}</Alert>}
       {notice && (
@@ -85,9 +87,11 @@ export function Registrations() {
                         ? "Cancelled by organizer"
                         : r.status === "CANCELLED"
                           ? "Cancelled"
-                          : active
-                            ? "Confirmed"
-                            : "Ended"}
+                          : r.status === "AWAITING_RECONFIRMATION"
+                            ? "Awaiting reconfirmation"
+                            : active
+                              ? "Confirmed"
+                              : "Ended"}
                     </span>
                     <h2>
                       <Link to={"/events/" + r.event.id} state={{ from: location.pathname + location.search }}>

@@ -29,6 +29,4 @@ public interface ShiftRequestRepository extends LockedRepository<ShiftRequest, U
   boolean existsByShiftIdAndStatusIn(UUID shift, Collection<QueueStatus> states);
 
   boolean existsByShiftJobIdAndStatusIn(UUID job, Collection<QueueStatus> states);
-
-  boolean existsByShiftJobEventIdAndStatusIn(UUID event, Collection<QueueStatus> states);
 }

@@ -368,6 +368,7 @@ export function Coverage({
                       {grouped.get(shift.id)?.map((row) => (
                         <div className="shift-row" key={row.id}>
                           <div>
+                            {row.status === "AWAITING_RECONFIRMATION" && <strong>Awaiting reconfirmation · </strong>}
                             {row.guest ? (
                               <strong>{row.participantName} · Guest</strong>
                             ) : (

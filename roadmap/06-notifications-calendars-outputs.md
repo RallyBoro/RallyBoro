@@ -22,11 +22,11 @@ One-time imports and provider links create snapshots. Subscriptions depend on cl
 
 ## Remaining calendar work
 
-Verify Apple Calendar, Google Calendar and Outlook behavior for time zones, overnight shifts, feed replacement and revocation. Check whether canceled bookings disappear after refresh. Repeat for rescheduled commitments when phase 4 supports keeping them through a move. Look for duplicate and stale entries. Make refresh limitations clear at signup. Direct provider synchronization and guest subscriptions have no committed scope.
+Verify Apple Calendar, Google Calendar and Outlook behavior for time zones, overnight shifts, feed replacement and revocation. Check whether canceled bookings disappear after refresh. Verify that a moved shift leaves the personal feed while awaiting reconfirmation and returns under its original UID once confirmed. Look for duplicate and stale entries. Make refresh limitations clear at signup. Direct provider synchronization and guest subscriptions have no committed scope.
 
 ## Opt-in Web Push for significant changes
 
-Calendar apps handle routine reminders. [Phase 4](04-staffing-controls.md) delivers automatic promotion confirmations and independently opted-in cancellation mail. Private cancellation history is available without SMTP. Web Push may reuse its outbox with separate preferences and delivery records. Push permission never substitutes for a verified mailbox. Defer SMS and all other staffing email. Identity and guest access messages remain independent.
+Calendar apps handle routine reminders. [Phase 4](04-staffing-controls.md) delivers automatic promotion confirmations and independently opted-in cancellation and schedule change mail. Private notice history is available without SMTP. Web Push may reuse its outbox with separate preferences and delivery records. Push permission never substitutes for a verified mailbox. Defer SMS and all other staffing email. Identity and guest access messages remain independent.
 
 | Change | Web Push behavior |
 | --- | --- |

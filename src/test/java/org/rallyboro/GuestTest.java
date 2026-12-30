@@ -201,22 +201,62 @@ class GuestTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> supplies.save(first, new SupplyInput(event, null, null, "Extra", "", false, 1)))
         .isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> supplies.list(outsider(), event)).isInstanceOf(DomainException.class);
-    assertThatThrownBy(() ->
-            staffing.saveEvent(
-                owner,
-                new EventInput(
-                    event,
-                    org,
-                    "Moved",
-                    "",
-                    "",
-                    LocalDate.now().plusDays(20).toString(),
-                    "UTC",
-                    "PRIVATE",
-                    true,
-                    source.revision())))
-        .isInstanceOf(DomainException.class)
-        .hasMessageContaining("supply commitments");
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            event,
+            org,
+            "Moved",
+            "",
+            "",
+            LocalDate.now().plusDays(20).toString(),
+            "UTC",
+            "PRIVATE",
+            true,
+            source.revision()));
+    assertThat(supplies.list(owner, event).getFirst().contributors().getFirst().awaiting()).isTrue();
+    assertThat(supplies.list(owner, event).getFirst().remaining()).isOne();
+  }
+
+  @Test
+  void respondToSchedule_GuestLink_RestrictsChangesToOwnCommitments() throws Exception {
+    var key = guest("Chairs guest");
+    var other = guest("Other guest");
+    var source = staffing.event(owner, event);
+    var request = supplies.save(owner, new SupplyInput(event, null, null, "Chairs", "", true, 3));
+    supplies.commit(guests.supplyActor(key), List.of(new SupplySelection(request, 0, 0, source.eventDate())), 2);
+    guests.signup(key, shifts().getFirst(), UUID.randomUUID());
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            event,
+            org,
+            "Moved",
+            "",
+            "",
+            LocalDate.now().plusDays(20).toString(),
+            "UTC",
+            "PRIVATE",
+            true,
+            source.revision()));
+    var browser = browser();
+    var pending =
+        gql(browser, "query($key:String!){reconfirmations(returnKey:$key){id commitment}}", Map.of("key", key))
+            .at("/data/reconfirmations");
+    assertThat(pending.size()).isEqualTo(2);
+    var ids = List.of(pending.get(0).get("id").asText(), pending.get(1).get("id").asText());
+    String mutation =
+        "mutation($key:String!,$event:ID!,$ids:[ID!]!){"
+            + "respondToSchedule(returnKey:$key,eventId:$event,ids:$ids,confirm:true)}";
+    assertThat(gql(browser, mutation, Map.of("key", other, "event", event, "ids", ids)).has("errors")).isTrue();
+    assertThat(guests.calendar(key, null)).doesNotContain("BEGIN:VEVENT");
+    assertThat(
+            gql(browser, mutation, Map.of("key", key, "event", event, "ids", ids))
+                .at("/data/respondToSchedule")
+                .asBoolean())
+        .isTrue();
+    assertThat(guests.calendar(key, null)).contains("BEGIN:VEVENT");
+    assertThat(supplies.mine(guests.supplyActor(key)).getFirst().awaiting()).isFalse();
   }
 
   @Test

@@ -139,6 +139,7 @@ query Event($id: ID!) {
     }
     shiftId
     registrationId
+    awaiting
     conflict
   }
 }
@@ -149,6 +150,7 @@ query Registrations($offset: Int!, $past: Boolean!) {
 }
 query Coverage($eventId: ID!, $offset: Int!) {
   coverage(eventId: $eventId, first: 51, offset: $offset) {
+    status
     id
     answers {
       questionId
@@ -584,6 +586,7 @@ query GuestPortal($returnKey: String!, $eventId: ID) {
       }
       shiftId
       registrationId
+      awaiting
       conflict
     }
   }
@@ -701,6 +704,7 @@ query AssignmentContact($registrationId: ID!) {
 
 query MySupplies($returnKey: String) {
   mySupplies(returnKey: $returnKey) {
+    awaiting
     id
     eventId
     title
@@ -720,6 +724,7 @@ query Supplies($eventId: ID!, $returnKey: String) {
     revision
     remaining
     mine
+    awaiting
     dates {
       id
       eventDate
@@ -729,6 +734,7 @@ query Supplies($eventId: ID!, $returnKey: String) {
       open
     }
     contributors {
+      awaiting
       name
       quantity
     }
@@ -973,4 +979,19 @@ mutation SetCancellationEmail($returnKey: String, $subscribed: Boolean!, $guestE
 }
 mutation DeleteDraft($id: ID!, $revision: Int!) {
   deleteDraft(id: $id, revision: $revision)
+}
+
+query Reconfirmations($managedEvent: ID, $returnKey: String) {
+  reconfirmations(managedEvent: $managedEvent, returnKey: $returnKey) {
+    id
+    eventId
+    title
+    participant
+    commitment
+    interval
+    conflict
+  }
+}
+mutation RespondToSchedule($eventId: ID!, $ids: [ID!]!, $confirm: Boolean!, $agreed: Boolean!, $returnKey: String) {
+  respondToSchedule(eventId: $eventId, ids: $ids, confirm: $confirm, agreed: $agreed, returnKey: $returnKey)
 }

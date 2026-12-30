@@ -10,7 +10,7 @@ Organizers can handle restricted roles, excess demand, and changes without misle
 
 ## Existing safeguards
 
-Signup and assignment already enforce access, capacity and overlap rules. Authorized cancellation releases a place. Organizers can edit live schedules within limits. A shift cannot move with confirmed registrations or shrink below its confirmed count. Resolve confirmed shifts and supply commitments before moving an event. Once a published event starts, its interval stays locked.
+Signup and assignment already enforce access, capacity and overlap rules. Authorized cancellation releases a place. Organizers can edit live schedules within limits. A shift cannot shrink below the number of confirmed and provisionally held places. A shift that has started cannot move. Once a published event starts, its interval stays locked.
 
 [Informational questions](05-templates-and-series.md#supply-signups-and-qualification-questions) collect optional answers. They do not decide eligibility or reserve capacity. Keep ordinary signup unchanged for shifts without review.
 
@@ -20,9 +20,11 @@ Signup and assignment already enforce access, capacity and overlap rules. Author
 
 [Organizer cancellation](../docs/volunteer-signup.md#organizer-cancellations) covers one shift or selected occurrences, impact preview, permanent history, opt-in email and [eligible credit returns](../docs/billing.md#from-draft-to-published-event). Publication is one-way. Draft deletion and temporary signup closure remain separate actions.
 
+[Rescheduling and reconfirmation](../docs/volunteer-signup.md#schedule-changes) keeps affected places and quantities reserved, closes affected applications and waitlists, and lets account holders and guests respond individually or together for an event. Organizers handle follow-up, can confirm with explicit agreement and can release commitments. The existing cancellation preference also covers schedule changes. No automatic response deadline or reminders apply.
+
 ## Next decisions
 
-Define how volunteers reconfirm rescheduled shifts and supply commitments. Then address reassignment and reductions below confirmed capacity. Keep existing safeguards until the replacement workflow is ready.
+Define how to transfer an assignment to another person, what agreement is needed and how to handle a capacity reduction below the reserved count. Keep current reservations intact until explicitly resolved.
 
 ## Completion evidence
 
@@ -33,12 +35,14 @@ Define how volunteers reconfirm rescheduled shifts and supply commitments. Then 
 - Verify reviewer scope, self-approval and direct assignment. Deny an unrelated manager or administrator. Check privacy, guest access and status on mobile and desktop. Only confirmed bookings enter personal calendars.
 - Check the exact cutoff and either side, including overnight shifts. Test preference changes, missing or unverified addresses and disabled mail. Manual promotion always requires confirmation of agreement.
 - Force a transaction rollback and verify no email is queued. Replay the same promotion and verify one request. Exercise transient retries and permanent failure reporting without losing the confirmed assignment or exposing contact information.
-
 - Verify cancellation across a mixed series, stale previews and retries. Preserve completed work and unselected dates. Check that no promotion is queued and only opted-in committed participants qualify for email.
+
+- Move a booked shift into a conflict. Verify that both the organizer and the volunteer must resolve it before confirmation. Repeat the move to reject stale responses and confirm that declined places stay released.
+- Check that one date change produces one private notice per volunteer across shifts and supplies. Verify guest isolation, approval retention, location-only edits and personal calendar updates.
 
 ## Remaining design work
 
-Define retention for decisions and answers, handling of existing entries when a deployment disables a feature, and how schedule changes affect prior consent. Keep these separate from the agreed review and promotion rules.
+Define retention for decisions and answers and handling of existing entries when a deployment disables a feature. Keep these separate from the agreed review and promotion rules.
 
 ## Dependency
 

@@ -279,7 +279,8 @@ public final class Models {
       QueueRules rules,
       boolean cancelled) {}
 
-  public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict, ShiftQueue.Info queue) {}
+  public record SignupGuidance(
+      UUID shiftId, UUID registrationId, boolean awaiting, boolean conflict, ShiftQueue.Info queue) {}
 
   public record BookedSchedule(String jobName, String startsAt, String endsAt, String timezone) {}
 

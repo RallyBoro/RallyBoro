@@ -72,7 +72,7 @@ public class Calendars {
   private String upcoming(UUID owner) {
     return RallyCalendar.render(
         data.registrations()
-            .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
+            .findByParticipantUserIdAndStatusAndResponseIdIsNullAndBookedEndAfterOrderByBookedStartAscIdAsc(
                 owner, RegistrationStatus.CONFIRMED, Instant.now()));
   }
 
@@ -83,6 +83,7 @@ public class Calendars {
             .filter(r ->
                 owner.equals(r.getParticipant().getUserId())
                     && r.getStatus() == RegistrationStatus.CONFIRMED
+                    && r.getResponseId() == null
                     && r.getBookedEnd().isAfter(Instant.now()))
             .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "This shift is unavailable."));
     return RallyCalendar.render(List.of(booking));

@@ -7,6 +7,19 @@ import java.util.UUID;
 
 @Entity
 public class CancellationNotice extends MailAttempt {
+  private boolean scheduleChange;
+
+  public boolean isScheduleChange() {
+    return scheduleChange;
+  }
+
+  public static CancellationNotice change(
+      UUID operation, UUID user, UUID organization, Instant now, String details, boolean send) {
+    var notice = new CancellationNotice(operation, user, organization, now, details, null, send);
+    notice.scheduleChange = true;
+    return notice;
+  }
+
   private UUID operationId;
   private UUID userId;
   private UUID organizationId;

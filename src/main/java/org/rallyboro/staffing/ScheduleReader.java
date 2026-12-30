@@ -133,7 +133,7 @@ class ScheduleReader {
     RegistrationData row(RegistrationEntity registration, UUID user, String name) {
       return new RegistrationData(
           registration.getId(),
-          registration.getStatus().name(),
+          registration.participationStatus(),
           registration.isCancelledBySchedule(),
           user,
           name,

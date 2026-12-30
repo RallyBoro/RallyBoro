@@ -1,3 +1,4 @@
+import { Reconfirmations } from "./Reconfirmations";
 import { CancelSchedule } from "./Cancellations";
 import { Templates } from "./Templates";
 import { useSignupQuestions } from "./Questions";
@@ -193,12 +194,17 @@ function Schedule({ id }: { id: string }) {
           <span>{event.reference}</span>
         </details>
       </div>
+      {showCoverage && !event.cancelled && (
+        <Reconfirmations managedEvent={event.id} version={event} changed={refresh} />
+      )}
       {event.description && <p className="event-intro">{event.description}</p>}
       {!event.cancelled && (event.canParticipate || event.canManage) && (
         <Supplies
           key={event.id + String(event.signupOpen)}
           eventId={event.id}
           ended={Date.parse(event.endsAt) <= now}
+          version={event}
+          changed={refresh}
           manager={event.canManage}
         />
       )}

@@ -27,9 +27,17 @@ public class Supplies {
 
   public record SupplySelection(UUID id, int revision, int previous, String eventDate) {}
 
-  public record Mine(UUID id, UUID eventId, String title, String eventDate, String name, int quantity, int revision) {}
+  public record Mine(
+      UUID id,
+      UUID eventId,
+      String title,
+      String eventDate,
+      String name,
+      int quantity,
+      int revision,
+      boolean awaiting) {}
 
-  public record Contributor(String name, int quantity) {}
+  public record Contributor(String name, int quantity, boolean awaiting) {}
 
   public record DateOption(UUID id, String eventDate, int revision, int remaining, int mine, boolean open) {}
 
@@ -42,6 +50,7 @@ public class Supplies {
       int revision,
       int remaining,
       int mine,
+      boolean awaiting,
       List<DateOption> dates,
       List<Contributor> contributors) {}
 
@@ -111,7 +120,8 @@ public class Supplies {
               e.getEventDate().toString(),
               item.getName(),
               c.getQuantity(),
-              item.getRevision());
+              item.getRevision(),
+              c.getResponseId() != null);
         })
         .filter(Objects::nonNull)
         .sorted(Comparator.comparing(Mine::eventDate).thenComparing(Mine::name))
@@ -158,7 +168,9 @@ public class Supplies {
           var commitments = byRequest.getOrDefault(item.getId(), List.of());
           var contributors =
               manager
-                  ? commitments.stream().map(c -> new Contributor(names.get(c.getUserId()), c.getQuantity())).toList()
+                  ? commitments.stream()
+                      .map(c -> new Contributor(names.get(c.getUserId()), c.getQuantity(), c.getResponseId() != null))
+                      .toList()
                   : List.<Contributor>of();
           var mine = own(commitments, actor);
           var dates =
@@ -199,6 +211,7 @@ public class Supplies {
               item.getRevision(),
               item.getQuantity() - total(commitments),
               mine == null ? 0 : mine.getQuantity(),
+              mine != null && mine.getResponseId() != null,
               dates,
               contributors);
         })

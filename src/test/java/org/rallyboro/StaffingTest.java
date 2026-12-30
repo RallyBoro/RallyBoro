@@ -29,6 +29,7 @@ import org.rallyboro.persistence.QueueRules;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SystemAdministration;
+import org.rallyboro.staffing.Calendars;
 import org.rallyboro.staffing.CancellationInbox;
 import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
@@ -41,6 +42,8 @@ import org.rallyboro.staffing.Models.QuestionKind;
 import org.rallyboro.staffing.Models.ShiftInput;
 import org.rallyboro.staffing.Models.ShiftRevision;
 import org.rallyboro.staffing.PublicDiscovery;
+import org.rallyboro.staffing.Reconfirmations;
+import org.rallyboro.staffing.Reconfirmations.Pending;
 import org.rallyboro.staffing.ShiftQueue;
 import org.rallyboro.staffing.ShiftQueue.Action;
 import org.rallyboro.staffing.StaffingService;
@@ -71,6 +74,8 @@ class StaffingTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired Cancellations cancellations;
+  @Autowired Reconfirmations responses;
+  @Autowired Calendars calendars;
   @Autowired CancellationInbox notices;
   @Autowired StaffingService service;
   @Autowired SystemAdministration administration;
@@ -840,10 +845,6 @@ class StaffingTest extends PostgresIntegrationTest {
             service.saveShift(
                 owner, new ShiftInput(shift, job.id(), slot.startsAt(), slot.endsAt(), 1, slot.revision())))
         .hasMessageContaining("Capacity");
-    assertThatThrownBy(() ->
-            service.saveShift(
-                owner, new ShiftInput(shift, job.id(), date + "T09:00:00Z", slot.endsAt(), 3, slot.revision())))
-        .hasMessageContaining("moving");
     var resized =
         service.saveShift(owner, new ShiftInput(shift, job.id(), slot.startsAt(), slot.endsAt(), 3, slot.revision()));
     assertThat(resized.remaining()).isOne();
@@ -1071,28 +1072,30 @@ class StaffingTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void saveEvent_ConfirmedShift_RejectsDateChange() {
+  void saveEvent_ConfirmedShift_PreservesPlaceUntilReconfirmed() {
     UUID shift = fixture(2, 10);
     service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
     UUID id =
         db.queryForObject("SELECT event_id FROM job j JOIN shift s ON s.job_id=j.id WHERE s.id=?", UUID.class, shift);
     var e = service.event(actor(OWNER), id);
-    assertThatThrownBy(() ->
-            service.saveEvent(
-                actor(OWNER),
-                new EventInput(
-                    e.id(),
-                    ORG,
-                    e.title(),
-                    e.description(),
-                    e.location(),
-                    LocalDate.parse(e.eventDate()).plusDays(1).toString(),
-                    e.timezone(),
-                    e.visibility(),
-                    e.signupOpen(),
-                    e.revision())))
-        .isInstanceOf(DomainException.class)
-        .hasMessageContaining("confirmed assignments");
+    var moved =
+        service.saveEvent(
+            actor(OWNER),
+            new EventInput(
+                e.id(),
+                ORG,
+                e.title(),
+                e.description(),
+                e.location(),
+                LocalDate.parse(e.eventDate()).plusDays(1).toString(),
+                e.timezone(),
+                e.visibility(),
+                e.signupOpen(),
+                e.revision()));
+    var booking = service.myRegistrations(actor(VOL), 10, 0).getFirst();
+    assertThat(booking.status()).isEqualTo("AWAITING_RECONFIRMATION");
+    assertThat(booking.booked().startsAt()).isEqualTo(moved.eventDate() + "T10:00:00Z");
+    assertThat(moved.jobs().getFirst().shifts().getFirst().remaining()).isOne();
   }
 
   private Browser anonymous() throws Exception {
@@ -1537,5 +1540,174 @@ class StaffingTest extends PostgresIntegrationTest {
         .containsExactly(copies.getFirst().id());
     assertThatThrownBy(() -> cancellations.cancel(owner, selection, impact.version(), null))
         .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void saveShift_ConflictingMove_HoldsCapacityAndChecksConsentAndCurrentSchedule() {
+    var owner = actor(OWNER);
+    var volunteer = actor(VOL);
+    var shift = fixture(1, 10);
+    var row = service.signup(volunteer, shift, VOL, UUID.randomUUID(), false);
+    var other = service.signup(volunteer, fixture(1, 9), VOL, UUID.randomUUID(), false);
+    var event = row.event();
+    var date = event.eventDate();
+    var job = row.shift().jobId();
+    var moved =
+        service.saveShift(
+            owner, new ShiftInput(shift, job, date + "T09:00:00Z", row.shift().endsAt(), 1, row.shift().revision()));
+    assertThat(moved.remaining()).isZero();
+    assertThatThrownBy(() -> service.signup(actor(OTHER), shift, OTHER, UUID.randomUUID(), false))
+        .isInstanceOf(DomainException.class);
+    assertThat(service.signupGuidance(volunteer, event.id()).getFirst().awaiting()).isTrue();
+    assertThat(calendars.download(volunteer, null)).doesNotContain(row.id().toString()).contains(other.id().toString());
+    var pending = responses.pending(volunteer, null).getFirst();
+    assertThat(pending.conflict()).isTrue();
+    assertThat(notices.read(volunteer, 0).notices().getFirst().details())
+        .contains("conflicts")
+        .doesNotContain(other.id().toString());
+    assertThatThrownBy(() -> responses.respond(volunteer, event.id(), List.of(pending.id()), true, false))
+        .hasMessageContaining("conflicts");
+    assertThatThrownBy(() -> responses.respond(owner, event.id(), List.of(pending.id()), true, true))
+        .hasMessageContaining("conflicts");
+    service.cancel(volunteer, other.id(), false);
+    var next =
+        service.saveShift(
+            owner, new ShiftInput(shift, job, date + "T09:30:00Z", row.shift().endsAt(), 1, moved.revision()));
+    assertThatThrownBy(() -> responses.respond(volunteer, event.id(), List.of(pending.id()), true, false))
+        .isInstanceOf(DomainException.class);
+    var latest = responses.pending(owner, event.id()).getFirst();
+    assertThat(latest.conflict()).isFalse();
+    assertThatThrownBy(() -> responses.pending(actor(OTHER), event.id())).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> responses.respond(actor(OTHER), event.id(), List.of(latest.id()), true, true))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> responses.respond(owner, event.id(), List.of(latest.id()), true, false))
+        .hasMessageContaining("agreement");
+    responses.respond(owner, event.id(), List.of(latest.id()), true, true);
+    assertThat(responses.pending(volunteer, null)).isEmpty();
+    assertThat(calendars.download(volunteer, row.id())).contains(row.id().toString());
+    assertThat(service.myRegistrations(volunteer, 10, 0, false).getFirst().booked().startsAt())
+        .isEqualTo(next.startsAt());
+  }
+
+  @Test
+  void saveEvent_ChangedBoundsAndLocation_OnlyRequestsSuppliesAndAllowsManualRemoval() {
+    var owner = actor(OWNER);
+    var shift = fixture(1, 10);
+    var volunteer = actor(VOL);
+    var event = service.signup(volunteer, shift, VOL, UUID.randomUUID(), false).event();
+    var item = supplies.save(owner, new SupplyInput(event.id(), null, null, "Chair", "", true, 5));
+    supplies.commit(volunteer, List.of(new SupplySelection(item, 0, 0, event.eventDate())), 3);
+    var updated =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                event.id(),
+                ORG,
+                event.title(),
+                "",
+                "Library",
+                event.eventDate(),
+                "UTC",
+                "PRIVATE",
+                true,
+                event.revision()));
+    assertThat(responses.pending(volunteer, null)).isEmpty();
+    assertThat(notices.read(volunteer, 0).notices()).hasSize(1);
+    assertThat(notices.read(volunteer, 0).notices().getFirst().details())
+        .contains("Library")
+        .doesNotContain("reconfirm");
+    service.saveEvent(
+        owner,
+        new EventInput(
+            event.id(),
+            ORG,
+            event.title(),
+            "",
+            "Library",
+            event.eventDate(),
+            "UTC",
+            "PRIVATE",
+            true,
+            updated.revision(),
+            null,
+            null,
+            false,
+            event.eventDate() + "T08:00:00Z",
+            event.endsAt()));
+    assertThat(service.myRegistrations(volunteer, 10, 0).getFirst().status()).isEqualTo("CONFIRMED");
+    assertThat(responses.pending(volunteer, null)).hasSize(1);
+    assertThat(supplies.list(owner, event.id()).getFirst().remaining()).isEqualTo(2);
+    responses.respond(owner, event.id(), List.of(responses.pending(volunteer, null).getFirst().id()), false, false);
+    assertThat(supplies.list(owner, event.id()).getFirst().remaining()).isEqualTo(5);
+  }
+
+  @Test
+  void saveEvent_DateChange_ClosesRequestsAndKeepsOnlyOutstandingReservations() {
+    var owner = actor(OWNER);
+    var shift = reviewedShift(true);
+    var event = service.signup(owner, shift, OWNER, UUID.randomUUID(), true).event();
+    var first = queue.join(actor(VOL), shift, UUID.randomUUID(), List.of(), false, null);
+    queue.update(owner, first, Action.APPROVE, false, null);
+    queue.join(actor(OTHER), shift, UUID.randomUUID(), List.of(), false, null);
+    var item = supplies.save(owner, new SupplyInput(event.id(), null, null, "Water", "", false, 3));
+    supplies.commit(owner, List.of(new SupplySelection(item, 0, 0, event.eventDate())), 2);
+    var date = LocalDate.parse(event.eventDate()).plusDays(1);
+    var moved =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                event.id(),
+                ORG,
+                event.title(),
+                "",
+                event.location(),
+                date.toString(),
+                "UTC",
+                "PRIVATE",
+                true,
+                event.revision()));
+    assertThat(queue.list(actor(VOL), null, 0)).isEmpty();
+    assertThat(queue.list(actor(OTHER), null, 0)).isEmpty();
+    assertThat(notices.read(owner, 0).notices()).hasSize(1);
+    var pending = responses.pending(owner, null);
+    assertThat(pending).hasSize(2);
+    responses.respond(owner, event.id(), pending.stream().map(Pending::id).toList(), true, false);
+    assertThat(responses.pending(owner, null)).isEmpty();
+    var second =
+        service.saveEvent(
+            owner,
+            new EventInput(
+                event.id(),
+                ORG,
+                event.title(),
+                "",
+                event.location(),
+                date.plusDays(1).toString(),
+                "UTC",
+                "PRIVATE",
+                true,
+                moved.revision()));
+    var requests = responses.pending(owner, null);
+    assertThat(requests).hasSize(2);
+    responses.respond(
+        owner,
+        event.id(),
+        List.of(requests.stream().filter(r -> r.commitment().equals("Welcome team")).findFirst().orElseThrow().id()),
+        false,
+        false);
+    service.saveEvent(
+        owner,
+        new EventInput(
+            event.id(),
+            ORG,
+            event.title(),
+            "",
+            event.location(),
+            date.plusDays(2).toString(),
+            "UTC",
+            "PRIVATE",
+            true,
+            second.revision()));
+    assertThat(responses.pending(owner, null)).extracting(Pending::commitment).containsExactly("2 × Water");
   }
 }

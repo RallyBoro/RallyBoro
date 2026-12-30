@@ -20,15 +20,17 @@ import org.rallyboro.security.AccountMail;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.AgentTokens;
 import org.rallyboro.security.Contacts;
+import org.rallyboro.staffing.CancellationInbox;
+import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
-import org.rallyboro.staffing.PromotionDelivery;
 import org.rallyboro.staffing.ShiftQueue;
 import org.rallyboro.staffing.ShiftQueue.Action;
+import org.rallyboro.staffing.StaffingMailDelivery;
 import org.rallyboro.staffing.StaffingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,6 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
       "rallyboro.guest-email-enabled=true",
       "rallyboro.approvals-enabled=true",
       "rallyboro.waitlists-enabled=true",
+      "rallyboro.cancellation-email-enabled=true",
       "spring.mail.host=invalid.example.test",
       "rallyboro.email.from=sender@example.test",
       "rallyboro.email.origin=https://alpha.example.test:10000",
@@ -234,6 +237,8 @@ class AccountEmailTest extends PostgresIntegrationTest {
   @Autowired TransactionTemplate transactions;
   @Autowired PersistenceRepositories data;
   @Autowired Guests guests;
+  @Autowired Cancellations cancellations;
+  @Autowired CancellationInbox notices;
   @Autowired StaffingService staffing;
   @Autowired EventInvitations invitations;
 
@@ -290,6 +295,10 @@ class AccountEmailTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> guests.resume(ticket, key, "local")).isInstanceOf(DomainException.class);
     assertThatThrownBy(() -> guests.portal(key, 10, 0)).isInstanceOf(DomainException.class);
     assertThat(guests.portal(next, 10, 0).displayName()).isEqualTo("Visitor");
+    var guestActor = guests.supplyActor(next);
+    assertThat(notices.read(guestActor, 0).subscribed()).isFalse();
+    notices.subscribe(guestActor, true, email);
+    assertThat(notices.read(guestActor, 0).subscribed()).isTrue();
     db.update("update guest_access set expires_at=now() where event_id=? and email_tag is not null", event.id());
     assertThatThrownBy(() -> guests.portal(next, 10, 0)).isInstanceOf(DomainException.class);
   }
@@ -407,7 +416,7 @@ class AccountEmailTest extends PostgresIntegrationTest {
 
   @Autowired ShiftQueue queue;
 
-  @Autowired PromotionDelivery delivery;
+  @Autowired StaffingMailDelivery delivery;
 
   @Test
   void cancel_VerifiedWaitlistConsent_CreatesOneBookingAndDeliversOnce() throws Exception {
@@ -440,5 +449,45 @@ class AccountEmailTest extends PostgresIntegrationTest {
     delivery.deliver();
     assertThat(inbox.read(email)).contains("Welcome team");
     assertThat(inbox.messages).isEmpty();
+  }
+
+  @Test
+  void cancel_OptedInVolunteerWithTwoShifts_SendsOnePersonalNotice() throws Exception {
+    String host = "cancelhost@example.test", email = "cancelvolunteer@example.test";
+    var account = accounts.register("cancelhost", "Host", PASSWORD, host, code(null, host), "local");
+    var person = accounts.register("cancelvolunteer", "Volunteer", PASSWORD, email, code(null, email), "local");
+    var manager = new Actor(account.id(), null, false, true);
+    var user = new Actor(person.id(), null, false, true);
+    UUID org = organizations.create(manager, "Queue").id();
+    organizations.accept(user, organizations.invite(manager, org, false, false, null).token());
+    String date = LocalDate.now().plusDays(7).toString();
+    var event =
+        staffing.saveEvent(manager, new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
+    var job =
+        staffing.saveJob(
+            manager, new JobInput(null, event.id(), "Welcome team", "", "", null, null, new QueueRules(false, true)));
+    var shift =
+        staffing.saveShift(manager, new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 1));
+    staffing.saveEvent(
+        manager, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC", "PRIVATE", true, event.revision()));
+
+    var other =
+        staffing.saveShift(manager, new ShiftInput(null, job.id(), date + "T11:00:00Z", date + "T12:00:00Z", 2));
+    staffing.signup(user, shift.id(), user.id(), UUID.randomUUID(), false);
+    staffing.signup(user, other.id(), user.id(), UUID.randomUUID(), false);
+    staffing.signup(manager, other.id(), manager.id(), UUID.randomUUID(), false);
+    var selection = new Cancellations.Selection(List.of(event.id()), null);
+    assertThat(cancellations.preview(manager, selection).emails()).isZero();
+    notices.subscribe(user, true, null);
+    var impact = cancellations.preview(manager, selection);
+    assertThat(impact.emails()).isOne();
+    cancellations.cancel(manager, selection, impact.version(), "Storm");
+    delivery.deliver();
+    delivery.deliver();
+    assertThat(inbox.read(email)).contains("Welcome", "Storm");
+    assertThat(inbox.messages).isEmpty();
+    assertThat(notices.read(manager, 0).notices()).hasSize(1);
+    notices.subscribe(user, false, null);
+    assertThat(notices.read(user, 0).subscribed()).isFalse();
   }
 }

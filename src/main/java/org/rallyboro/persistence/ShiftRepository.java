@@ -11,4 +11,6 @@ public interface ShiftRepository extends LockedRepository<ShiftEntity, UUID> {
   long countByJobIdAndRemovedFalse(UUID job);
 
   long countByJobEventIdAndRemovedFalse(UUID event);
+
+  void deleteByJobEventId(UUID eventId);
 }

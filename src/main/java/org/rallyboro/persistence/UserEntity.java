@@ -9,6 +9,16 @@ import java.util.UUID;
 @Entity
 @Table(name = "app_user")
 public class UserEntity {
+  private byte[] cancellationRecipient;
+
+  public byte[] getCancellationRecipient() {
+    return cancellationRecipient;
+  }
+
+  public void setCancellationRecipient(byte[] value) {
+    cancellationRecipient = value;
+  }
+
   @Id
   @Column(name = "id")
   private UUID id;

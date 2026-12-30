@@ -164,7 +164,7 @@ function DetailsFields({ event }: { event?: Event }) {
             }
           }}
         >
-          <option value="HIDDEN">Draft — organizers only</option>
+          {!event?.published && <option value="HIDDEN">Draft — organizers only</option>}
           <option value="PRIVATE">Publish privately — members and invited attendees</option>
           <option value="PUBLIC">Publish publicly — anyone with the link</option>
         </select>
@@ -544,6 +544,24 @@ export function EventEditor() {
     return result.saveJob.id;
   }
 
+  async function deleteDraft(draft: Event) {
+    if (busy || !confirm("Delete this draft and its jobs, shifts and supply requests? This cannot be undone.")) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await client.request(G.DeleteDraftDocument, { id: draft.id, revision: draft.revision });
+      if (editor.current) {
+        delete editor.current.dataset.unsaved;
+      }
+      void navigate("/events", { replace: true });
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove(job: Job, shift?: Shift) {
     const target = shift
       ? "the " + time.formatRange(new Date(shift.startsAt), new Date(shift.endsAt)) + " shift for " + job.name
@@ -664,6 +682,14 @@ export function EventEditor() {
     );
   }
 
+  if (event?.cancelled) {
+    return (
+      <section className="panel">
+        <h1>Event cancelled</h1>
+        <Link to={"/events/" + event.id}>View event</Link>
+      </section>
+    );
+  }
   const shifts = event?.jobs.flatMap((j) => j.shifts) ?? [];
   const hasBookings = shifts.some((s) => s.filled > 0);
   const zoneOk = !event || supportedZone(event.timezone);
@@ -752,10 +778,8 @@ export function EventEditor() {
               ) : (
                 <div className="editor-slot-summary">
                   <strong>{range}</strong>
-                  <span>
-                    {s.filled} of {s.capacity} filled
-                  </span>
-                  {zoneOk && (
+                  <span>{s.cancelled ? "Cancelled" : s.filled + " of " + s.capacity + " filled"}</span>
+                  {!s.cancelled && zoneOk && (
                     <button
                       type="button"
                       aria-label={"Edit shift for " + job.name + " " + range}
@@ -807,9 +831,7 @@ export function EventEditor() {
             {event.location && <p className="small muted">{event.location}</p>}
             <p className="editor-visibility">
               {event.visibility === "HIDDEN"
-                ? event.firstPublishedAt
-                  ? "Unpublished"
-                  : "Draft"
+                ? "Draft"
                 : event.visibility === "PRIVATE"
                   ? "Published · Private"
                   : event.discoverable && publicDiscoveryEnabled
@@ -822,7 +844,14 @@ export function EventEditor() {
             {savedHere(event.id)}
           </>
         ) : (
-          form("Event details", "Save event", <DetailsFields event={event} />, saveEvent, "Event saved.")
+          form(
+            "Event details",
+            "Save event",
+            <DetailsFields event={event} />,
+            saveEvent,
+            "Event saved.",
+            event && !event.firstPublishedAt ? { label: "Delete draft", run: () => deleteDraft(event) } : undefined,
+          )
         )}
       </section>
       {event && (

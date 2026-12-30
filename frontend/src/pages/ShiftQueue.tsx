@@ -167,6 +167,7 @@ const statuses = {
   WAITLISTED: "Waitlisted",
   DECLINED: "Declined",
   CONFIRMED: "Confirmed",
+  CANCELLED: "Cancelled",
   WITHDRAWN: "Withdrawn",
 };
 export function Requests({

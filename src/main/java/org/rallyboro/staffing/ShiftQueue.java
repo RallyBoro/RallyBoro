@@ -176,7 +176,10 @@ public class ShiftQueue {
 
   private boolean open(ShiftEntity shift) {
     var event = shift.getJob().getEvent();
-    return event.isPublished() && event.isSignupOpen() && shift.getEndsAt().isAfter(Instant.now());
+    return !shift.isCancelled()
+        && event.isPublished()
+        && event.isSignupOpen()
+        && shift.getEndsAt().isAfter(Instant.now());
   }
 
   private boolean room(ShiftEntity shift) {
@@ -260,7 +263,7 @@ public class ShiftQueue {
         "Automatic promotion is unavailable.");
     row.setRecipient(
         mail.orElseThrow()
-            .promotionRecipient(
+            .verifiedRecipient(
                 row.getId(),
                 data.credentials().findById(user).orElse(null),
                 guestMail ? data.guests().findById(user).orElse(null) : null,
@@ -273,7 +276,7 @@ public class ShiftQueue {
     }
     UUID user = row.getUser().getId();
     return mail.get()
-        .promotionAddress(
+        .verifiedAddress(
             row.getId(),
             row.getRecipient(),
             data.credentials().findById(user).orElse(null),

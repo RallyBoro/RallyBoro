@@ -215,11 +215,12 @@ export function today(timezone: string, now = Date.now()) {
   return ["year", "month", "day"].map((type) => parts.find((p) => p.type === type)?.value).join("-");
 }
 
-export function shiftOpen(shift: { endsAt: string }, now: number) {
-  return Date.parse(shift.endsAt) > now;
+export function shiftOpen(shift: { endsAt: string; cancelled?: boolean }, now: number) {
+  return !shift.cancelled && Date.parse(shift.endsAt) > now;
 }
 
 type Schedule = Pick<G.EventFieldsFragment, "signupOpen" | "jobs" | "eventDate" | "timezone"> & {
+  cancelled?: boolean;
   visibility?: string;
   endsAt?: string;
   firstPublishedAt?: string | null;
@@ -229,11 +230,10 @@ export function availability(event: Schedule, now: number) {
   const active = shifts.filter((s) => shiftOpen(s, now));
   const openings = active.reduce((n, s) => n + s.remaining, 0);
   const ended = event.endsAt ? Date.parse(event.endsAt) <= now : shifts.length > 0 && !active.length;
-  const label =
-    event.visibility === "HIDDEN"
-      ? event.firstPublishedAt
-        ? "Unpublished"
-        : "Draft"
+  const label = event.cancelled
+    ? "Cancelled"
+    : event.visibility === "HIDDEN"
+      ? "Draft"
       : ended
         ? "Ended"
         : !event.signupOpen

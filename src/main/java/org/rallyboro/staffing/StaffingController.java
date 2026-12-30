@@ -137,6 +137,11 @@ public class StaffingController {
   }
 
   @MutationMapping
+  public boolean deleteDraft(Principal principal, @Argument UUID id, @Argument int revision) {
+    return service.deleteDraft(access.actor(principal), id, revision);
+  }
+
+  @MutationMapping
   public boolean deleteShift(Principal principal, @Argument UUID id, @Argument int revision) {
     return service.deleteShift(access.actor(principal), id, revision);
   }

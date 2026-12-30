@@ -75,7 +75,7 @@ export function EvaluationPricing() {
       <h1>Planned pricing</h1>
       <p>
         Publishing is free during evaluation. Events published now can stay published for free. After evaluation, you’ll
-        need coverage to publish, republish or change an event’s dates or times.
+        need coverage to publish or change an event’s dates or times.
       </p>
       <p>
         Both options include every feature. Volunteers always participate for free. Prices are in USD and include any
@@ -198,7 +198,10 @@ export function OrganizerBilling() {
           <p>
             <strong>Total · {price.format(selection.amountCents / 100)} USD</strong> including any applicable tax
           </p>
-          <p>One-time purchase. No automatic renewal. Purchases and credit redemptions are final.</p>
+          <p>
+            One-time purchase. No automatic renewal. Purchases are final. Event credits never expire. Cancel an event at
+            least 24 hours before both its original and current scheduled start times to recover its credit.
+          </p>
           {selection.id && (
             <p>Only continue if you haven’t paid for this purchase. A previous checkout may still complete.</p>
           )}

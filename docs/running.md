@@ -133,6 +133,12 @@ The application sends verification codes, reset links and account security notic
 
 Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exercise account recovery and private guest links against a disposable Mailpit inbox and PostgreSQL database. Repeat with `RALLYBORO_GUEST_EMAIL_ENABLED=true scripts/test-email-ui.sh` to check verified guest access. Repeat with `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING=true scripts/test-email-ui.sh` to exercise required email. No external mail credentials are needed.
 
+## Cancellation email
+
+Set `RALLYBORO_CANCELLATION_EMAIL_ENABLED=true` with working SMTP and verified email configured to offer cancellation email. The default is off. Account holders opt in under Account. Guests also need guest email verification enabled and must reenter their verified address through their private link. Keep the encryption key backed up. The address is encrypted and checked against current verification at delivery. Participants can opt out independently of waitlist promotion.
+
+The preview shows email eligibility, not guaranteed delivery. The worker makes up to five attempts. Delivery errors do not undo the cancellation. Affected participants can always read their private notices in the application. No reminder or broadcast mail is enabled.
+
 ## Optional contact sharing
 
 V16 adds encrypted account contact fields and per-membership sharing. Back up the database before upgrading. With the email overlay, the existing encryption key also derives separate keys for contact phone numbers and email addresses. To enable contacts independently, configure `rallyboro.contact.key` (environment variable `RALLYBORO_CONTACT_KEY` or a Spring config-tree secret) with a base64-encoded 32-byte random key. Back it up securely outside the database. Keep the same key across restarts and changes to mail configuration. If no key is available, the app disables contact collection.
@@ -331,7 +337,7 @@ Only signed-in browser accounts can use these tools. Organization ownership gran
 
 Use `RALLYBORO_BILLING_MODE=DISABLED` for a free deployment without billing messages. Set `RALLYBORO_BILLING_MODE=EVALUATION` for free publishing with an organizer notice and read-only **Pricing** page. Evaluation validates the price catalog, requires no processors and leaves balances and purchase records untouched. Neither mode processes payments or callbacks. Resolve any outstanding payments before leaving paid mode.
 
-This setting replaces the previous boolean switch. Update the environment and recreate the app container. To enforce paid publication, explicitly select `ENABLED`. Events published before the switch can stay published without charge. Republishing or changing a published interval triggers the usual funding check.
+This setting replaces the previous boolean switch. Update the environment and recreate the app container. To enforce paid publication, explicitly select `ENABLED`. Events published before the switch can stay published without charge. Changing a published interval triggers the usual funding check.
 
 Keep payment collection disabled in production until launch checks pass. The Stripe and PayPal adapters are available for integration testing. Organizer checkout is available for sandbox testing. Enabling billing also enforces coverage for publication and published schedule changes. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
 
@@ -353,7 +359,7 @@ For PayPal, supply `RALLYBORO_PAYPAL_CLIENT_ID`, `RALLYBORO_PAYPAL_CLIENT_SECRET
 
 With billing enabled, organizers can open **Billing** next to the organization selector. Pick a credit pack or prepaid pass and review the recipient, resulting balance or estimated expiration and total. To switch methods after abandoning checkout, use **Review pending purchase** in purchase history. If payment may have succeeded, refresh history and wait for confirmation before retrying.
 
-Publishing private or public events, republishing them and moving a published interval require coverage. The editor and **Open signups** ask before using a credit. Without coverage, keep the editor open and use the billing link in a new tab. Retry the save after payment is confirmed. Existing published events remain usable without retroactive charges.
+Publishing private or public events and moving a published interval require coverage. The editor and **Open signups** ask before using a credit. Without coverage, keep the editor open and use the billing link in a new tab. Retry the save after payment is confirmed. Existing published events remain usable without retroactive charges.
 
 Before launch, verify each method in its sandbox with a disposable organization. Check approval, cancellation, delayed settlement, repeated notifications, and an exceptional full refund of a duplicate payment. Compare purchase history and entitlements with the processor records after each step. Local HTTP fixtures do not exercise hosted browser screens or real notification delivery.
 
@@ -377,4 +383,4 @@ Set defaults on a job and override each option separately on individual shifts. 
 
 Automatic promotion requires working SMTP, explicit consent for that shift and a verified email address. Guests must also have guest email verification enabled and reenter the verified address. The app stores an encrypted delivery address for the request and clears it on withdrawal, opt-out, decline, manual confirmation or completion of delivery attempts. Keep the email encryption key backed up. Manual promotion works without mail.
 
-Cancellation and capacity increases can trigger automatic promotion. The app checks eligibility against the shift start instant. Each promotion queues one confirmation in the registration transaction. The worker retries delivery up to five attempts. A delivery failure leaves the registration confirmed and appears in organizer review. Check SMTP configuration and contact the volunteer separately. As with other SMTP clients, an interruption after the mail server accepts a message but before delivery is recorded can result in a duplicate email.
+An individual registration withdrawal or a capacity increase can trigger automatic promotion. Cancelling an event or shift never triggers promotion. The app checks eligibility against the shift start instant. Each promotion queues one confirmation in the registration transaction. The worker retries delivery up to five attempts. A delivery failure leaves the registration confirmed and appears in organizer review. Check SMTP configuration and contact the volunteer separately. As with other SMTP clients, an interruption after the mail server accepts a message but before delivery is recorded can result in a duplicate email.

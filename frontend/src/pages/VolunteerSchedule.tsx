@@ -10,6 +10,9 @@ type Guidance = G.EventQuery["signupGuidance"];
 export type SignupFeedback = { shiftId: string; error?: string };
 
 export function shiftStatus(event: Schedule, shift: G.SlotFragment, own: Guidance[number] | undefined, now: number) {
+  if (shift.cancelled) {
+    return "Cancelled";
+  }
   if (own?.registrationId) {
     return "Registered";
   }
@@ -79,7 +82,9 @@ export function VolunteerSchedule({
           You can still manage your existing registrations.
         </p>
       )}
-      {!active.length ? (
+      {event.cancelled ? (
+        <p className="info">Event cancelled</p>
+      ) : !active.length ? (
         <p className="info">All shifts have ended.</p>
       ) : (
         !event.signupOpen && (

@@ -113,6 +113,7 @@ public class PublicDiscovery {
         event.getTimezone(),
         event.getOrganization().getName(),
         event.isSignupOpen(),
+        event.isCancelled(),
         reader.schedule(id));
   }
 

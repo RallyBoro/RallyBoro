@@ -14,6 +14,23 @@ import java.util.UUID;
 @Entity
 @Table(name = "shift")
 public class ShiftEntity {
+  private Instant cancelledAt;
+  private UUID cancelledBy;
+
+  @Column(length = 500)
+  private String cancellationReason;
+
+  public boolean isCancelled() {
+    return cancelledAt != null;
+  }
+
+  public void cancel(UUID actor, Instant now, String reason) {
+    cancelledAt = now;
+    cancelledBy = actor;
+    cancellationReason = reason;
+    advanceRevision();
+  }
+
   @Embedded private QueueRules queueRules;
 
   public QueueRules getQueueRules() {

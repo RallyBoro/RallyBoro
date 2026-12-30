@@ -321,6 +321,7 @@ public class StaffingService {
     var event = lockEvent(id);
     access.requireEvent(actor, id, event.getOrganizationId());
     access.write(actor);
+    require(!event.isCancelled(), DomainErrorCode.CLOSED, "Event cancelled.");
     return event;
   }
 
@@ -421,6 +422,9 @@ public class StaffingService {
       return;
     }
     for (var shift : data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(event.getId())) {
+      if (shift.isCancelled()) {
+        continue;
+      }
       if (moved) {
         var movedStart = moveTime(shift.getStartsAt(), event, day, zone);
         var movedEnd = moveTime(shift.getEndsAt(), event, day, zone);
@@ -489,6 +493,10 @@ public class StaffingService {
     } else {
       event = editable(actor, input.id());
       require(
+          publish || !event.isPublished(),
+          DomainErrorCode.CONFLICT,
+          "Published events cannot return to draft. Close signup or cancel instead.");
+      require(
           event.getOrganizationId().equals(input.organizationId()),
           DomainErrorCode.INVALID_INPUT,
           "An event cannot change organizations.");
@@ -516,15 +524,12 @@ public class StaffingService {
             || !event.getEndsAt().equals(previousEnd))) {
       billing.fundOccurrence(actor, fundingOrg, event, confirmCredit);
     }
-    if (publish != event.isPublished()) {
+    if (publish && !event.isPublished()) {
       data.audit()
           .persist(
               new AccessAuditEntity(
-                  event.getOrganizationId(),
-                  actor.id(),
-                  publish ? AccessAuditAction.EVENT_PUBLISHED : AccessAuditAction.EVENT_UNPUBLISHED,
-                  event.getId()));
-      event.publish(publish);
+                  event.getOrganizationId(), actor.id(), AccessAuditAction.EVENT_PUBLISHED, event.getId()));
+      event.publish();
     }
     event.setTitle(title);
     event.setDescription(description);
@@ -554,6 +559,7 @@ public class StaffingService {
     data.organizations().lockById(org).orElseThrow(StaffingService::unavailable);
     access.requireOrganizer(actor, org);
     var source = lockEvent(sourceId);
+    require(!source.isCancelled(), DomainErrorCode.CLOSED, "Event cancelled.");
     require(source.getRevision() == revision, DomainErrorCode.CONFLICT, "Event changed. Refresh and try again.");
     validateSeries(source, requested, null);
     var series = data.series().findById(source.getSeriesId()).orElseThrow();
@@ -656,7 +662,10 @@ public class StaffingService {
   }
 
   private ShiftEntity activeShift(UUID id) {
-    return data.shifts().lockById(id).filter(shift -> !shift.isRemoved()).orElseThrow(StaffingService::unavailable);
+    return data.shifts()
+        .lockById(id)
+        .filter(shift -> !shift.isRemoved() && !shift.isCancelled())
+        .orElseThrow(StaffingService::unavailable);
   }
 
   private void requireUnbookedJob(UUID jobId) {
@@ -664,6 +673,26 @@ public class StaffingService {
         !data.registrations().existsByShiftJobIdAndStatus(jobId, RegistrationStatus.CONFIRMED),
         DomainErrorCode.CONFLICT,
         "Remove confirmed registrations before changing this job.");
+  }
+
+  @Transactional
+  public boolean deleteDraft(Actor actor, UUID id, int revision) {
+    var event = editable(actor, id);
+    require(
+        event.getFirstPublishedAt() == null && !event.isPublished() && event.getRevision() == revision,
+        DomainErrorCode.CONFLICT,
+        "Only an unchanged, never-published draft can be deleted.");
+    require(
+        !data.invitations().existsByEventId(id),
+        DomainErrorCode.CONFLICT,
+        "A manager invitation references this draft.");
+    data.attendees().deleteByIdEventId(id);
+    data.managers().deleteByIdEventId(id);
+    data.supplies().deleteAll(data.supplies().findByEventIdOrderByName(id));
+    data.shifts().deleteByJobEventId(id);
+    data.jobs().deleteByEventId(id);
+    data.events().delete(event);
+    return true;
   }
 
   @Transactional
@@ -692,6 +721,10 @@ public class StaffingService {
             && current.stream().allMatch(s -> expected.contains(new ShiftRevision(s.getId(), s.getRevision()))),
         DomainErrorCode.CONFLICT,
         "Job or shifts changed. Reload before deleting.");
+    require(
+        current.stream().noneMatch(ShiftEntity::isCancelled),
+        DomainErrorCode.CONFLICT,
+        "Keep cancelled shifts for history.");
     requireUnbookedJob(id);
     queue.requireEmptyJob(id);
     current.forEach(ShiftEntity::remove);
@@ -945,7 +978,7 @@ public class StaffingService {
     }
     require(event.isSignupOpen() && event.isPublished(), DomainErrorCode.CLOSED, "Signup is closed for this event.");
     shift = data.shifts().lockById(shiftId).orElseThrow(StaffingService::unavailable);
-    if (shift.isRemoved()) {
+    if (shift.isRemoved() || shift.isCancelled()) {
       throw unavailable();
     }
     require(event.getEndsAt().isAfter(Instant.now()), DomainErrorCode.CLOSED, "This event date has passed.");
@@ -990,6 +1023,9 @@ public class StaffingService {
     }
     data.participants().lockById(participant.getId()).orElseThrow(StaffingService::unavailable);
     registration = data.registrations().lockById(id).orElseThrow(StaffingService::unavailable);
+    if (registration.isCancelledBySchedule()) {
+      return registration(actor, registration);
+    }
     boolean released = registration.getStatus() == RegistrationStatus.CONFIRMED;
     registration.setStatus(RegistrationStatus.CANCELLED);
     registration.setUpdatedAt(Instant.now());

@@ -259,7 +259,7 @@
     flex-basis: 100%;
   }
   .coverage-slot > header > button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     padding-inline: 0.5rem;
     align-self: stretch;
   }

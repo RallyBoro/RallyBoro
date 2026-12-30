@@ -58,6 +58,7 @@ class ScheduleReader {
         event.isPublished(),
         event.getFirstPublishedAt() == null ? null : event.getFirstPublishedAt().toString(),
         event.getPublishedAt() == null ? null : event.getPublishedAt().toString(),
+        event.isCancelled(),
         schedule(event.getId()));
   }
 
@@ -100,10 +101,11 @@ class ScheduleReader {
         shift.getEndsAt().toString(),
         shift.getCapacity(),
         filled,
-        shift.getCapacity() - filled,
+        shift.isCancelled() ? 0 : shift.getCapacity() - filled,
         shift.getRevision(),
         Questions.read(shift.getQuestions()),
-        shift.getQueueRules());
+        shift.getQueueRules(),
+        shift.isCancelled());
   }
 
   static BookedSchedule booked(RegistrationEntity row) {
@@ -132,6 +134,7 @@ class ScheduleReader {
       return new RegistrationData(
           registration.getId(),
           registration.getStatus().name(),
+          registration.isCancelledBySchedule(),
           user,
           name,
           Access.reference(event.id(), user),

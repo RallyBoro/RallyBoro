@@ -124,7 +124,7 @@ public class EventInvitations {
   }
 
   private Invitation usable(Actor actor, EventInvitationEntity invitation, EventEntity event) {
-    require(event.getVisibility() != EventVisibility.HIDDEN);
+    require(!event.isCancelled() && event.getVisibility() != EventVisibility.HIDDEN);
     var result = view(invitation, event);
     if (invitation.isReusable() && claimed(invitation, actor.id())) {
       require(access.participate(actor, event.getId(), event.getOrganizationId()));
@@ -171,7 +171,7 @@ public class EventInvitations {
       Actor actor, UUID eventId, boolean allowGuests, boolean reusable, Integer days, UUID replaceId) {
     var event = lockEvent(eventId);
     manager(actor, event);
-    if (event.getVisibility() == EventVisibility.HIDDEN) {
+    if (event.isCancelled() || event.getVisibility() == EventVisibility.HIDDEN) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Make the event visible before inviting volunteers.");
     }
     if (reusable) {
@@ -335,6 +335,7 @@ public class EventInvitations {
   void requireGuestAvailable(LockedInvitation locked) {
     require(
         locked.invitation().isAllowGuests()
+            && !locked.event().isCancelled()
             && locked.event().getVisibility() != EventVisibility.HIDDEN
             && view(locked.invitation(), locked.event()).invitationStatus() == InvitationStatus.AVAILABLE);
   }

@@ -29,6 +29,8 @@ import org.rallyboro.persistence.QueueRules;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SystemAdministration;
+import org.rallyboro.staffing.CancellationInbox;
+import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.EventInput;
@@ -68,6 +70,8 @@ import tools.jackson.databind.ObjectMapper;
 class StaffingTest extends PostgresIntegrationTest {
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
+  @Autowired Cancellations cancellations;
+  @Autowired CancellationInbox notices;
   @Autowired StaffingService service;
   @Autowired SystemAdministration administration;
   @Autowired Templates templates;
@@ -102,6 +106,7 @@ class StaffingTest extends PostgresIntegrationTest {
         "DELETE FROM mutation_receipt",
         "DELETE FROM promotion_email",
         "DELETE FROM shift_request",
+        "DELETE FROM cancellation_notice",
         "DELETE FROM registration",
         "DELETE FROM event_attendee",
         "DELETE FROM shift",
@@ -518,22 +523,21 @@ class StaffingTest extends PostgresIntegrationTest {
                     "2031-06-01T19:00:00Z",
                     "2031-06-02T19:00:01Z")))
         .isInstanceOf(DomainException.class);
-    var hidden =
-        service.saveEvent(
-            owner,
-            new EventInput(
-                event.id(), ORG, "Night", "", "", event.eventDate(), "UTC", "HIDDEN", false, event.revision()));
-    assertThat(hidden.published()).isFalse();
-    assertThat(hidden.publishedAt()).isNull();
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                owner,
+                new EventInput(
+                    event.id(), ORG, "Night", "", "", event.eventDate(), "UTC", "HIDDEN", false, event.revision())))
+        .isInstanceOf(DomainException.class);
     var published =
         service.saveEvent(
             owner,
             new EventInput(
-                event.id(), ORG, "Night", "", "", event.eventDate(), "UTC", "PRIVATE", true, hidden.revision()));
+                event.id(), ORG, "Night", "", "", event.eventDate(), "UTC", "PRIVATE", true, event.revision()));
     assertThat(published.firstPublishedAt()).isNotNull().isEqualTo(event.firstPublishedAt());
     assertThat(published.startsAt()).isEqualTo(event.startsAt());
     assertThat(db.queryForObject("SELECT count(*) FROM access_audit WHERE target_id = ?", Integer.class, event.id()))
-        .isEqualTo(3);
+        .isOne();
   }
 
   @Test
@@ -1460,5 +1464,78 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> queue.update(owner, application, Action.APPROVE, false, null))
         .isInstanceOf(DomainException.class);
     assertThat(queue.list(owner, id, 0).getFirst().status()).isEqualTo(QueueStatus.PENDING);
+  }
+
+  @Test
+  void cancel_ReviewedShift_RechecksImpactAndClosesQueueWithoutTouchingSupplies() {
+    var owner = actor(OWNER);
+    var shift = reviewedShift(true);
+    var event = service.event(owner, eventForShift(shift));
+    var item = supplies.save(owner, new SupplyInput(event.id(), null, null, "Table", "", true, 4));
+    supplies.commit(actor(VOL), List.of(new SupplySelection(item, 0, 0, event.eventDate())), 2);
+    var selection = new Cancellations.Selection(List.of(event.id()), shift);
+    assertThatThrownBy(() -> cancellations.preview(actor(VOL), selection)).isInstanceOf(DomainException.class);
+    var before = cancellations.preview(owner, selection);
+    service.signup(owner, shift, OWNER, UUID.randomUUID(), true);
+    var first = queue.join(actor(VOL), shift, UUID.randomUUID(), List.of(), false, null);
+    queue.update(owner, first, Action.APPROVE, false, null);
+    queue.join(actor(OTHER), shift, UUID.randomUUID(), List.of(), false, null);
+    assertThatThrownBy(() -> cancellations.cancel(owner, selection, before.version(), null))
+        .isInstanceOf(DomainException.class);
+    var impact = cancellations.preview(owner, selection);
+    assertThat(impact.registrations()).isOne();
+    assertThat(impact.waiting()).isOne();
+    assertThat(impact.pending()).isOne();
+    assertThat(impact.supplies()).isZero();
+    cancellations.cancel(owner, selection, impact.version(), "Rain");
+    assertThat(notices.read(actor(VOL), 0).notices().getFirst().reason()).isEqualTo("Rain");
+    assertThat(
+            db.queryForObject(
+                "select count(*) from shift_request where shift_id=? and status='CANCELLED'", Integer.class, shift))
+        .isEqualTo(2);
+    assertThatThrownBy(() -> service.signup(owner, shift, OWNER, UUID.randomUUID(), true))
+        .isInstanceOf(DomainException.class);
+    var whole = new Cancellations.Selection(List.of(event.id()), null);
+    var remaining = cancellations.preview(owner, whole);
+    assertThat(remaining.supplies()).isOne();
+    assertThat(remaining.shifts()).isZero();
+    assertThat(remaining.emails()).isZero();
+    cancellations.cancel(owner, whole, remaining.version(), null);
+    assertThat(service.event(owner, event.id()).cancelled()).isTrue();
+    assertThat(db.queryForObject("select count(*) from supply_commitment where cancelled", Integer.class)).isOne();
+  }
+
+  @Test
+  void cancel_SelectedSeriesDates_LeavesOtherDatesAndRejectsUnrelatedEvents() {
+    var owner = actor(OWNER);
+    var source = service.event(owner, eventForShift(fixture(1, 9)));
+    var date = LocalDate.parse(source.eventDate());
+    var copies =
+        service.addEventDates(
+            owner,
+            source.id(),
+            source.revision(),
+            List.of(date.plusDays(1).toString(), date.plusDays(2).toString(), date.plusDays(3).toString()));
+    var draft = copies.getLast();
+    assertThat(service.deleteDraft(owner, draft.id(), draft.revision())).isTrue();
+    for (var copy : copies.subList(0, 2)) {
+      service.saveEvent(
+          owner,
+          new EventInput(
+              copy.id(), ORG, copy.title(), "", "", copy.eventDate(), "UTC", "PRIVATE", true, copy.revision()));
+    }
+    assertThat(cancellations.dates(owner, source.id())).hasSize(3);
+    var other = eventForShift(fixture(1, 13));
+    assertThatThrownBy(
+            () -> cancellations.preview(owner, new Cancellations.Selection(List.of(source.id(), other), null)))
+        .isInstanceOf(DomainException.class);
+    var selection = new Cancellations.Selection(List.of(source.id(), copies.get(1).id()), null);
+    var impact = cancellations.preview(owner, selection);
+    cancellations.cancel(owner, selection, impact.version(), null);
+    assertThat(cancellations.dates(owner, source.id()))
+        .extracting(Cancellations.DateOption::id)
+        .containsExactly(copies.getFirst().id());
+    assertThatThrownBy(() -> cancellations.cancel(owner, selection, impact.version(), null))
+        .isInstanceOf(DomainException.class);
   }
 }

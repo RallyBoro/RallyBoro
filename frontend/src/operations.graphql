@@ -1,4 +1,5 @@
 fragment Slot on Shift {
+  cancelled
   rules {
     approvalRequired
     waitlistEnabled
@@ -34,6 +35,7 @@ fragment JobFields on Job {
   }
 }
 fragment EventFields on Event {
+  cancelled
   startsAt
   endsAt
   published
@@ -69,6 +71,7 @@ fragment Booked on BookedSchedule {
   timezone
 }
 fragment RegistrationFields on Registration {
+  cancelledBySchedule
   id
   status
   reference
@@ -407,6 +410,7 @@ query PublicEvents($input: PublicSearchInput!, $offset: Int!) {
 }
 query PublicEvent($id: ID!) {
   publicEvent(id: $id) {
+    cancelled
     id
     organizationId
     title
@@ -558,6 +562,7 @@ query GuestPortal($returnKey: String!, $eventId: ID) {
     displayName
     reference
     event {
+      cancelled
       startsAt
       endsAt
       id
@@ -922,4 +927,50 @@ mutation UpdateShiftRequest(
   $returnKey: String
 ) {
   updateShiftRequest(id: $id, action: $action, contacted: $contacted, guestEmail: $guestEmail, returnKey: $returnKey)
+}
+
+query CancellationDates($eventId: ID!) {
+  cancellationDates(eventId: $eventId) {
+    id
+    date
+    title
+    registrations
+    supplies
+  }
+}
+query CancellationPreview($selection: CancellationSelection!) {
+  cancellationPreview(selection: $selection) {
+    version
+    registrations
+    shifts
+    pending
+    waiting
+    supplies
+    emails
+    participants
+    credits
+  }
+}
+mutation CancelSchedule($selection: CancellationSelection!, $version: String!, $reason: String) {
+  cancelSchedule(selection: $selection, version: $version, reason: $reason) {
+    credits
+  }
+}
+query CancellationInbox($returnKey: String, $page: Int!) {
+  cancellationInbox(returnKey: $returnKey, page: $page) {
+    available
+    subscribed
+    notices {
+      id
+      createdAt
+      details
+      reason
+    }
+  }
+}
+mutation SetCancellationEmail($returnKey: String, $subscribed: Boolean!, $guestEmail: String) {
+  setCancellationEmail(returnKey: $returnKey, subscribed: $subscribed, guestEmail: $guestEmail)
+}
+mutation DeleteDraft($id: ID!, $revision: Int!) {
+  deleteDraft(id: $id, revision: $revision)
 }

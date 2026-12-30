@@ -5,6 +5,7 @@ public enum QueueStatus {
   WAITLISTED,
   DECLINED,
   WITHDRAWN,
+  CANCELLED,
   CONFIRMED;
 
   public boolean active() {

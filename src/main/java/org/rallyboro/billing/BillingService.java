@@ -213,6 +213,25 @@ public class BillingService {
     return result;
   }
 
+  public static boolean restorable(EventEntity event, Instant now) {
+    Instant cutoff = now.plus(1, ChronoUnit.DAYS);
+    return event.isCreditRedeemed()
+        && !event.isCancelled()
+        && event.getOriginalPublishedStart() != null
+        && !event.getOriginalPublishedStart().isBefore(cutoff)
+        && !event.getStartsAt().isBefore(cutoff);
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void restore(Actor actor, OrganizationEntity org, EventEntity event, Instant now) {
+    if (!org.getId().equals(event.getOrganizationId()) || !restorable(event, now)) {
+      throw missing();
+    }
+    org.setEventCredits(Math.incrementExact(org.getEventCredits()));
+    event.markRestored();
+    journal.append(new CreditLedgerEntity(org.getId(), actor.id(), now, 1, null, null, event.getId()));
+  }
+
   // Check a proposed interval using only the already loaded operational state.
   public Funding funding(OrganizationEntity org, boolean redeemed, Instant start, Instant end) {
     if (!policy.enabled()) {
@@ -256,7 +275,8 @@ public class BillingService {
     if (!confirmCredit) {
       throw new DomainException(
           DomainErrorCode.CREDIT_CONFIRMATION_REQUIRED,
-          "Use one organization event credit for this event? Credit redemption is final.");
+          "Use one organization event credit for this event? "
+              + "Cancel at least 24 hours before both the original and current starts to recover this credit.");
     }
     org.setEventCredits(org.getEventCredits() - 1);
     event.markCreditRedeemed();

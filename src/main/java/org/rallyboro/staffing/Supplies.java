@@ -84,7 +84,7 @@ public class Supplies {
   }
 
   public List<Mine> mine(Actor actor) {
-    var rows = data.commitments().findByUserId(actor.id());
+    var rows = data.commitments().findByUserIdAndCancelledFalse(actor.id());
     if (rows.isEmpty()) {
       return List.of();
     }
@@ -136,7 +136,7 @@ public class Supplies {
     var events =
         data.events().findAllById(items.stream().map(SupplyEntity::getEventId).distinct().toList()).stream()
             .collect(Collectors.toMap(EventEntity::getId, Function.identity()));
-    var rows = data.commitments().findByRequestIdIn(items.stream().map(SupplyEntity::getId).toList());
+    var rows = data.commitments().findByRequestIdInAndCancelledFalse(items.stream().map(SupplyEntity::getId).toList());
     var byRequest = rows.stream().collect(Collectors.groupingBy(CommitmentEntity::getRequestId));
     var localIds = local.stream().map(SupplyEntity::getId).collect(Collectors.toSet());
     Map<UUID, String> names =
@@ -209,6 +209,7 @@ public class Supplies {
     access.write(actor);
     var event = data.events().lockById(id).orElseThrow(Supplies::unavailable);
     access.requireEvent(actor, id, event.getOrganizationId());
+    check(!event.isCancelled(), "Event cancelled.");
     check(event.getEndsAt().isAfter(Instant.now()), "The event has ended.");
     return event;
   }
@@ -235,7 +236,7 @@ public class Supplies {
             .filter(i -> i.getEventId().equals(event.getId()))
             .orElseThrow(Supplies::unavailable);
     current(input.revision() != null && input.revision() == item.getRevision());
-    var entries = data.commitments().findByRequestIdIn(List.of(item.getId()));
+    var entries = data.commitments().findByRequestIdInAndCancelledFalse(List.of(item.getId()));
     check(input.quantity() >= total(entries), "Quantity cannot be below the committed amount.");
     check(
         entries.isEmpty()
@@ -278,11 +279,12 @@ public class Supplies {
             .collect(Collectors.toMap(EventEntity::getId, Function.identity()));
     var first = data.supplies().lockById(ids.getFirst()).orElseThrow(Supplies::unavailable);
     var rows =
-        data.commitments().findByRequestIdIn(ids).stream()
+        data.commitments().findByRequestIdInAndCancelledFalse(ids).stream()
             .collect(Collectors.groupingBy(CommitmentEntity::getRequestId));
     for (var selection : dates) {
       var item = data.supplies().lockById(selection.id()).orElseThrow(Supplies::unavailable);
       var event = events.get(item.getEventId());
+      check(!event.isCancelled(), "Event cancelled.");
       boolean personalWithdrawal =
           quantity == 0
               && own(rows.getOrDefault(item.getId(), List.of()), actor) != null

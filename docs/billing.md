@@ -32,7 +32,7 @@ The following settings control deployment access and provider availability.
 
 The [catalog settings](running.md#billing-foundation) configure credit packs and pass durations with tax-inclusive USD prices. Each provider accepts `ACTIVE`, `RETIRING` or `DISABLED`. Supply credentials separately through secrets or environment variables. When billing is enabled, validate credentials and configuration for active and retiring providers. A retiring provider cannot satisfy the active-provider requirement.
 
-Evaluation is a deliberate deployment choice. Missing credentials or retiring the last active provider in paid mode must never silently start an evaluation. During evaluation, show a nonblocking notice when creating or publishing an event. Organization organizers can preview planned prices. Volunteers see no billing prompts. Unchanged published events remain valid after evaluation ends. The next publication, republication or change to a published interval follows the current funding rules.
+Evaluation is a deliberate deployment choice. Missing credentials or retiring the last active provider in paid mode must never silently start an evaluation. During evaluation, show a nonblocking notice when creating or publishing an event. Organization organizers can preview planned prices. Volunteers see no billing prompts. Unchanged published events remain valid after evaluation ends. The next publication or change to a published interval follows the current funding rules.
 
 There is no processor-free credit mode. Event visibility, access permissions, signup availability and notification eligibility remain independent of payment. Privacy safeguards, API rate limits and protections against automated creation and publication apply on every deployment. Keep notification volume restricted independently of purchases. No plan imposes commercial limits on volunteers, organizers, jobs or shifts. Organizers can still set staffing capacities.
 
@@ -42,7 +42,7 @@ Show **Buy event credits** and **Buy a prepaid pass** separately. Identify the r
 
 Show the following terms before payment.
 
-> All purchases and credit redemptions are final. Event credits never expire. Prepaid passes do not automatically renew.
+> Purchases are final. Cancel a credit-funded event at least 24 hours before both its original and current start to get the credit back. Event credits never expire. Prepaid passes do not automatically renew.
 
 There is no customer refund workflow. Correct duplicate or erroneous charges and handle required reversals and chargebacks through the originating provider. Preserve the original payment and its correction in the audit history.
 
@@ -147,26 +147,28 @@ When replacing a provider, activate its replacement before retiring the old one.
 | --- | --- | --- |
 | `organization.event_credits` | Integer, zero | Available event credits |
 | `organization.pass_expires_at` | Nullable timestamp with time zone, null | Single UTC expiration instant |
-| `event.credit_redeemed` | Boolean, false | Permanent credit coverage for this occurrence |
+| `event.credit_redeemed` | Boolean, false | Records whether this occurrence redeemed a credit |
+| `event.credit_restored` | Boolean, false | Records the one-time return on cancellation |
 
 These fields are authoritative. Do not sum ledger entries, search for the last extension or rebuild balances during normal operation. Reading coverage costs the same regardless of history length.
 
 ### Transactional writes
 
-Only the application’s `BillingService` changes these fields. It owns credit redemption, paid credit and pass fulfillment, and administrator grants. Use [typed JPA transactions and pessimistic locking](decisions/005-jpa-persistence.md#transactions-and-locking). Application code writes the audit records explicitly, without database triggers.
+Only the application’s `BillingService` changes these fields. It owns credit redemption and restoration, paid credit and pass fulfillment, and administrator grants. Use [typed JPA transactions and pessimistic locking](decisions/005-jpa-persistence.md#transactions-and-locking). Application code writes the audit records explicitly, without database triggers.
 
 | Operation | State change | Append-only audit record |
 | --- | --- | --- |
 | Apply credit purchase | Increment the organization counter by the purchased quantity | Credit ledger entry with positive delta and purchase ID |
 | Redeem a credit | Decrement once and set the occurrence flag | Credit ledger entry with delta −1 and event ID |
+| Cancel an eligible event | Increment once and set the restoration flag | Credit ledger entry with delta +1 and event ID |
 | Apply pass purchase | Extend the single expiration using the purchased days | Pass ledger entry with purchase ID, days, previous and new expiration |
 | Grant credits or pass days | Apply the corresponding increment or extension | Matching ledger entry linked to the administrator and required reason |
 
 Record the organization, action, actor, UTC timestamp and source reference on each ledger entry.
 
-Lock the organization first, then the affected event for publication or rescheduling. Refresh locked rows before checking permissions, revisions, funding and available credits. Before redeeming, verify that the occurrence has no prior redemption and the counter is positive. For a purchase, serialize fulfillment against the purchase record as well. Commit the state change, any publication or schedule change, purchase fulfillment and corresponding audit writes in the same database transaction. If any write fails, roll back all local changes. Reconcile an external payment that already settled by retrying the same purchase safely.
+Lock the organization first, then the affected events in stable ID order for publication, rescheduling or cancellation. Refresh locked rows before checking permissions, revisions, funding and available credits. Before redeeming, verify that the occurrence has no prior redemption and the counter is positive. For a purchase, serialize fulfillment against the purchase record as well. Commit the state change, any publication or schedule change, purchase fulfillment and corresponding audit writes in the same database transaction. If any write fails, roll back all local changes. Reconcile an external payment that already settled by retrying the same purchase safely.
 
-Flyway migrations enforce nonnegative credit balances, valid organization references, one fulfillment per purchase across both products and at most one redemption per event. Preserve redemption history after deletion. Use database permissions to allow the runtime role to append and read ledger entries while denying updates and deletes. Corrections append a new entry with its reason.
+Flyway migrations enforce nonnegative credit balances, valid organization references, one fulfillment per purchase across both products and at most one debit and one restoration per event. Preserve both entries. Use database permissions to allow the runtime role to append and read ledger entries while denying updates and deletes. Corrections append a new entry with its reason.
 
 ### Reporting and reconciliation
 
@@ -174,18 +176,20 @@ Use `credit_ledger` and `pass_ledger` only for audit, reporting and reconciliati
 
 ## From draft to published event
 
-**Only published events with signup open can accept new registrations or assignments.** Enforce this on the server for every deployment. Drafts may remain unpublished indefinitely. Creating, copying, previewing or moving a draft never enables participation. Invitations, guest links, QR codes and direct API requests cannot bypass publication. A private event can be published without appearing in public search. Unpublishing closes signup.
+**Only published events with signup open can accept new registrations or assignments.** Enforce this on the server for every deployment. Drafts may remain unpublished indefinitely. Creating, copying, previewing or moving a draft never enables participation. Invitations, guest links, QR codes and direct API requests cannot bypass publication. A private event can be published without appearing in public search. Publication is permanent. Closing signup preserves existing commitments.
 
 Drafting, copying and previewing remain free. A new organization has zero credits. Each series occurrence is independent and copies inherit no funding or publication history.
 
-Check funding only on **first publication, republication or a change to a published event's start or end instant**. Apply the same rule to private, public and unlisted events, including events with no shifts. Editing a draft defers the check until publication. Closing or reopening signup, unpublishing, and editing descriptions, jobs, shifts, supplies or questions never trigger a billing check by themselves.
+Check funding only on **first publication or a change to a published event's start or end instant**. Apply the same rule to private, public and unlisted events, including events with no shifts. Editing a draft defers the check until publication. Closing or reopening signup and editing descriptions, jobs, shifts, supplies or questions never trigger a billing check by themselves.
 
-1. In `DISABLED` or `EVALUATION`, skip funding entirely. If `credit_redeemed` is true, the occurrence is already covered, including after rescheduling or republication.
+1. In `DISABLED` or `EVALUATION`, skip funding entirely. If `credit_redeemed` is true, the occurrence is already covered, including after rescheduling.
 2. Otherwise use an active pass if it covers the entire event interval. An event may end exactly at expiration. There is no grace period or assumed renewal. Leave the credit counter and redemption flag unchanged.
 3. Otherwise show the cost before committing the action. Redeem one available credit atomically with successful publication or the interval change. If uncovered, leave the draft or original published schedule intact. An organization organizer can buy credits or extend the pass.
-4. Preserve redemption permanently. Unpublishing, deleting an occurrence or later buying a pass never returns a credit.
+4. Capture the original scheduled start in UTC at first publication. Rescheduling never changes that value.
 
-Enabling or re-enabling billing never charges existing events retroactively. Treat events published while billing was off as valid at publication with `credit_redeemed = false`, unless they already redeemed a credit. Preserve existing counters, expirations and redemption flags across configuration changes. Pass expiration leaves unchanged events, signup access and commitments intact. Apply the normal rules at the next republication or published interval change.
+Cancelling a credit-funded occurrence at least 24 elapsed hours before **both** its original and current start returns one credit. Exactly 24 hours qualifies. Moving a date later cannot reopen the window. Moving it earlier can shorten the window. Evaluate each date at confirmation. In the cancellation transaction, increment the organization balance, mark the credit restored and append a +1 ledger entry alongside the original debit. Cancelling a shift, withdrawing a booking or deleting a draft returns nothing. Free and pass-funded events return nothing. Cancellation never extends a pass or issues a monetary refund.
+
+Enabling or re-enabling billing never charges existing events retroactively. Treat events published while billing was off as valid at publication with `credit_redeemed = false`, unless they already redeemed a credit. Preserve existing counters, expirations and redemption flags across configuration changes. Pass expiration leaves unchanged events, signup access and commitments intact. Apply the normal rules at the next published interval change.
 
 If coverage ends at midnight starting July 1, a June 30 event ending at midnight is covered. A June 30 event ending at 2 AM on July 1 requires a credit or extended coverage.
 
@@ -204,7 +208,7 @@ Split longer schedules into separate occurrences in a series. Crossing midnight 
 
 Before the scheduled start, an organizer may correct or postpone the event without a cutoff, including for last-minute weather changes. Resolve confirmed shifts and supply commitments before moving the event. Never move it into the past. Keep its identity and history. A credit follows its occurrence without another charge. For a pass-funded event, recheck the entire replacement interval and require an extension or a credit if uncovered. Leave the original schedule intact if coverage cannot be secured.
 
-At the scheduled start, lock the published event's time interval permanently. Neither changing shifts nor unpublishing can extend or reset it. This lock concerns the event interval only. Keep staffing changes and cancellations visible to affected volunteers even without outbound notifications.
+At the scheduled start, lock the published event's time interval permanently. Changing shifts cannot extend or reset it. This lock concerns the event interval only. Keep staffing changes and cancellations visible to affected volunteers even without outbound notifications.
 
 ## Remaining decisions
 

@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,8 +33,10 @@ import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.billing.Payments;
 import org.rallyboro.billing.Purchases;
 import org.rallyboro.billing.Purchases.CheckoutInput;
+import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.OrganizationRepository;
 import org.rallyboro.security.Access.Actor;
+import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.Models.EventData;
 import org.rallyboro.staffing.Models.EventInput;
@@ -76,6 +79,8 @@ class BillingTest extends PostgresIntegrationTest {
   @Autowired BillingService billing;
   @Autowired Purchases purchases;
   @Autowired OrganizationRepository organizations;
+  @Autowired Cancellations cancellations;
+
   @Autowired StaffingService staffing;
 
   @Autowired JdbcTemplate db;
@@ -364,7 +369,7 @@ class BillingTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void saveEvent_CreditRequiresConfirmation_RedemptionSurvivesMovingAndRepublishing() {
+  void saveEvent_CreditRequiresConfirmation_RedemptionSurvivesMovingAndCannotUnpublish() {
     billing.grant(ADMIN, new GrantInput(org, EVENT_CREDITS, 2, "Test", UUID.randomUUID()));
     var input = eventInput(null, 5, "PUBLIC", false);
     assertThatThrownBy(() -> staffing.saveEvent(owner, input))
@@ -373,8 +378,9 @@ class BillingTest extends PostgresIntegrationTest {
     assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(2);
     var published = staffing.saveEvent(owner, input, true);
     var moved = staffing.saveEvent(owner, eventInput(published, 6, "PRIVATE", true));
-    var hidden = staffing.saveEvent(owner, eventInput(moved, 6, "HIDDEN", false));
-    var again = staffing.saveEvent(owner, eventInput(hidden, 7, "PRIVATE", false));
+    assertThatThrownBy(() -> staffing.saveEvent(owner, eventInput(moved, 6, "HIDDEN", false)))
+        .isInstanceOf(DomainException.class);
+    var again = staffing.saveEvent(owner, eventInput(moved, 7, "PRIVATE", false));
     assertThat(again.published()).isTrue();
     assertThat(billing.account(owner, org, 0).balance().credits()).isOne();
   }
@@ -393,17 +399,15 @@ class BillingTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void saveEvent_PassExpired_SignupToggleStaysFreeButRepublicationRequiresCoverage() {
+  void saveEvent_PassExpired_SignupToggleStaysFreeButMovingRequiresCoverage() {
     billing.grant(ADMIN, new GrantInput(org, PASS, 32, "Test", UUID.randomUUID()));
     var published = staffing.saveEvent(owner, eventInput(null, 5, "PRIVATE", false));
     db.update("UPDATE organization SET pass_expires_at = null WHERE id = ?", org);
     var open = staffing.saveEvent(owner, eventInput(published, 5, "PRIVATE", true));
-    var hidden = staffing.saveEvent(owner, eventInput(open, 5, "HIDDEN", false));
-    var draft = staffing.saveEvent(owner, eventInput(hidden, 8, "HIDDEN", false));
-    assertThatThrownBy(() -> staffing.saveEvent(owner, eventInput(draft, 8, "PRIVATE", true), true))
+    assertThatThrownBy(() -> staffing.saveEvent(owner, eventInput(open, 8, "PRIVATE", true), true))
         .isInstanceOfSatisfying(
             DomainException.class, error -> assertThat(error.code()).isEqualTo("COVERAGE_REQUIRED"));
-    assertThat(staffing.event(owner, draft.id()).published()).isFalse();
+    assertThat(staffing.event(owner, open.id()).published()).isTrue();
   }
 
   @Test
@@ -442,5 +446,38 @@ class BillingTest extends PostgresIntegrationTest {
       db.execute("ALTER TABLE credit_ledger DROP CONSTRAINT reject_test");
     }
     assertThat(billing.grant(ADMIN, input).credits()).isEqualTo(23);
+  }
+
+  @Test
+  void cancel_CreditFundedEvent_ReturnsOneCreditAndPreservesDebit() {
+    billing.grant(ADMIN, new GrantInput(org, EVENT_CREDITS, 1, "Test", UUID.randomUUID()));
+    var event = staffing.saveEvent(owner, eventInput(null, 5, "PRIVATE", false), true);
+    var selection = new Cancellations.Selection(List.of(event.id()), null);
+    var impact = cancellations.preview(owner, selection);
+    assertThat(impact.credits()).isOne();
+    cancellations.cancel(owner, selection, impact.version(), null);
+    assertThatThrownBy(() -> cancellations.cancel(owner, selection, impact.version(), null))
+        .isInstanceOf(DomainException.class);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isOne();
+    assertThat(
+            db.queryForList(
+                "SELECT delta FROM credit_ledger WHERE event_id=? ORDER BY delta", Integer.class, event.id()))
+        .containsExactly(-1, 1);
+  }
+
+  @Test
+  void restorable_RescheduledEvent_RequiresFullDayBeforeBothStarts() {
+    var now = Instant.parse("2032-05-01T00:00:00Z");
+    var cutoff = now.plus(Duration.ofDays(1));
+    var event = new EventEntity(UUID.randomUUID());
+    event.setWindow(cutoff, cutoff.plusSeconds(60));
+    event.publish();
+    assertThat(BillingService.restorable(event, now)).isFalse();
+    event.markCreditRedeemed();
+    assertThat(BillingService.restorable(event, now)).isTrue();
+    event.setWindow(cutoff.minusSeconds(1), cutoff);
+    assertThat(BillingService.restorable(event, now)).isFalse();
+    event.setWindow(cutoff.plusSeconds(100), cutoff.plusSeconds(200));
+    assertThat(BillingService.restorable(event, now.plusSeconds(1))).isFalse();
   }
 }

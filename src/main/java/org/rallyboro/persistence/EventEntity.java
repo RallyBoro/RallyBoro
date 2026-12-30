@@ -18,6 +18,25 @@ import org.rallyboro.domain.EventVisibility;
 @Entity
 @Table(name = "event")
 public class EventEntity {
+  private Instant cancelledAt;
+  private UUID cancelledBy;
+
+  @Column(length = 500)
+  private String cancellationReason;
+
+  public boolean isCancelled() {
+    return cancelledAt != null;
+  }
+
+  public void cancel(UUID actor, Instant now, String reason) {
+    cancelledAt = now;
+    cancelledBy = actor;
+    cancellationReason = reason;
+    signupOpen = false;
+    discoverable = false;
+    revision++;
+  }
+
   @Id
   @Column(name = "id")
   private UUID id;
@@ -97,14 +116,22 @@ public class EventEntity {
     endsAt = end;
   }
 
-  public void publish(boolean publish) {
-    if (!publish) {
-      publishedAt = null;
-    } else if (publishedAt == null) {
-      publishedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-      if (firstPublishedAt == null) {
-        firstPublishedAt = publishedAt;
-      }
+  private Instant originalPublishedStart;
+  private boolean creditRestored;
+
+  public Instant getOriginalPublishedStart() {
+    return originalPublishedStart;
+  }
+
+  public void markRestored() {
+    creditRestored = true;
+  }
+
+  public void publish() {
+    publishedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    if (firstPublishedAt == null) {
+      firstPublishedAt = publishedAt;
+      originalPublishedStart = startsAt;
     }
   }
 

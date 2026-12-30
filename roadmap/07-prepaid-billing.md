@@ -12,7 +12,7 @@ Implement the [event credit and prepaid pass design](../docs/billing.md) so occa
 
 **Further transaction processor work is deferred** pending the sole proprietorship and DBA arrangements. Keep payment collection disabled in production. Continue staffing development independently. The remaining processor work includes sandbox validation, reconciliation against processor records and recovery rehearsals.
 
-[PR #61](https://github.com/RallyBoro/RallyBoro/pull/61) delivered organizer checkout. [PR #62](https://github.com/RallyBoro/RallyBoro/pull/62) added publication enforcement. Hosts can select `EVALUATION` to explain future pricing while publication stays free. Production payment collection remains disabled.
+[PR #61](https://github.com/RallyBoro/RallyBoro/pull/61) delivered organizer checkout. [PR #62](https://github.com/RallyBoro/RallyBoro/pull/62) added publication enforcement. [PR #65](https://github.com/RallyBoro/RallyBoro/pull/65) added evaluation notices. Hosts can select `EVALUATION` to explain future pricing while publication stays free. Production payment collection remains disabled.
 
 ## Dependencies and release boundary
 
@@ -30,7 +30,7 @@ The administrator and [billing foundation](../docs/running.md#billing-foundation
 2. **Billing foundation and grants.** Implement [operational billing state](../docs/billing.md#operational-billing-state), the configurable USD catalog, a unified purchase table, payment attempts and separate append-only credit and pass ledgers. Centralize updates in `BillingService` with pessimistic locking, explicit audit writes and Flyway constraints. Support complimentary credits and pass extensions only for configured administrators. Default billing off.
 3. **Payment providers.** Define the [common interface](../docs/billing.md#provider-responsibilities), a test-only adapter and both Stripe and PayPal adapters. Support hosted checkout, status lookup, authenticated webhooks, exceptional reversals and reconciliation. Require at least one active provider when enabled. Support retirement without losing access to earlier transactions.
 4. **Organizer checkout.** Show the receiving organization, final tax-inclusive price, credit quantity or pass days and resulting balance or expiration. Disclose final purchases and redemptions. Offer card, PayPal or both and allow switching methods on one purchase. Preserve purchase history and apply each purchase exactly once.
-5. **Publication and schedule changes.** Apply [occurrence funding rules](../docs/billing.md#from-draft-to-published-event) on publication, republication and changes to a published interval. Preserve existing redemptions and use pass coverage before spending a new credit. Retain the start-time lock and commitment safeguards. Keep participation checks independent of billing.
+5. **Publication and schedule changes.** Apply [occurrence funding rules](../docs/billing.md#from-draft-to-published-event) on publication and changes to a published interval. Preserve existing redemptions and use pass coverage before spending a new credit. Retain the start-time lock and commitment safeguards. Keep participation checks independent of billing.
 
 Before launch, rehearse payment recovery, disputes, duplicate-charge correction and provider replacement. Verify tax-inclusive reporting and reconciliation against processor exports. Exercise abuse protections without introducing feature tiers or commercial staffing limits. Defer cross-deployment transfers to phase 8.
 
@@ -56,9 +56,9 @@ Before launch, rehearse payment recovery, disputes, duplicate-charge correction 
 
 ### Publication and edits
 
-- Enable billing with existing events and repeat after disabling it. Leave unchanged events and prior redemptions intact. Check a previously free event on republication or a published interval change. Editing a description, job, shift, question or supply request and toggling signup must never spend a credit.
+- Enable billing with existing events and repeat after disabling it. Leave unchanged events and prior redemptions intact. Check a previously free event on a published interval change. Editing a description, job, shift, question or supply request and toggling signup must never spend a credit.
 - Keep a draft indefinitely, move it and copy it. Reject new account and guest signups and organizer assignments against every unpublished occurrence, including through invitations, QR codes and direct API requests. Verify that publication alone cannot override closed signup or access restrictions.
 - Start each organization with zero credits and no pass. Cover private and unlisted events with no shifts as well as public events.
-- Publish separate dates in one series, including a three-day festival. Verify 24 elapsed hours across midnight and clock changes. Reject longer intervals. Concurrent publication, retry and republication must never double-charge. Failed publication spends nothing. Deletion restores nothing.
+- Publish separate dates in one series, including a three-day festival. Verify 24 elapsed hours across midnight and clock changes. Reject longer intervals. Concurrent publication and retries must never double-charge. Failed publication spends nothing. Verify a single credit return per cancelled credit-funded occurrence at least 24 hours before both scheduled starts. Test rescheduling in either direction, mixed series coverage, replay and the exact cutoff.
 - Exercise an event ending exactly at pass expiration and one crossing it. Verify pass precedence, preserved credits, advance extensions, expiration without renewal and continued access to commitments.
 - Postpone a credit-funded event just before it begins. Move a pass-funded event outside coverage with and without replacement funding. Reject changes into the past or changes to the interval once the event starts.

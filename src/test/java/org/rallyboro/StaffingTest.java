@@ -23,6 +23,7 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.QueueStatus;
 import org.rallyboro.persistence.EventRepository;
 import org.rallyboro.persistence.QueueRules;
@@ -46,6 +47,10 @@ import org.rallyboro.staffing.Reconfirmations;
 import org.rallyboro.staffing.Reconfirmations.Pending;
 import org.rallyboro.staffing.ShiftQueue;
 import org.rallyboro.staffing.ShiftQueue.Action;
+import org.rallyboro.staffing.StaffingAdjustments;
+import org.rallyboro.staffing.StaffingAdjustments.Change;
+import org.rallyboro.staffing.StaffingAdjustments.Plan;
+import org.rallyboro.staffing.StaffingAdjustments.Target;
 import org.rallyboro.staffing.StaffingService;
 import org.rallyboro.staffing.Supplies;
 import org.rallyboro.staffing.Supplies.SupplyInput;
@@ -78,6 +83,7 @@ class StaffingTest extends PostgresIntegrationTest {
   @Autowired Calendars calendars;
   @Autowired CancellationInbox notices;
   @Autowired StaffingService service;
+  @Autowired StaffingAdjustments adjustments;
   @Autowired SystemAdministration administration;
   @Autowired Templates templates;
   @Autowired Supplies supplies;
@@ -111,6 +117,7 @@ class StaffingTest extends PostgresIntegrationTest {
         "DELETE FROM mutation_receipt",
         "DELETE FROM promotion_email",
         "DELETE FROM shift_request",
+        "DELETE FROM staffing_adjustment",
         "DELETE FROM cancellation_notice",
         "DELETE FROM registration",
         "DELETE FROM event_attendee",
@@ -1709,5 +1716,153 @@ class StaffingTest extends PostgresIntegrationTest {
             true,
             second.revision()));
     assertThat(responses.pending(owner, null)).extracting(Pending::commitment).containsExactly("2 × Water");
+  }
+
+  @Test
+  void adjustStaffing_WaitlistedReplacement_RequiresAgreementAndPreservesQueue() {
+    var owner = actor(OWNER);
+    var shift = reviewedShift(true);
+    var booking = service.signup(owner, shift, OWNER, UUID.randomUUID(), true);
+    var first = queue.join(actor(VOL), shift, UUID.randomUUID(), List.of(), false, null);
+    var second = queue.join(actor(OTHER), shift, UUID.randomUUID(), List.of(), false, null);
+    queue.update(owner, first, Action.APPROVE, false, null);
+    queue.update(owner, second, Action.APPROVE, false, null);
+    var target = new Target(booking.event().id(), shift, null);
+    assertThatThrownBy(() -> adjustments.roster(actor(VOL), target)).isInstanceOf(DomainException.class);
+    var version = adjustments.roster(owner, target).version();
+    var changes = List.of(new Change(booking.id(), 0, null, OTHER));
+    assertThatThrownBy(() -> adjustments.apply(owner, new Plan(target, version, 1, changes, false)))
+        .isInstanceOfSatisfying(
+            DomainException.class, error -> assertThat(error.errorCode()).isEqualTo(DomainErrorCode.INVALID_INPUT));
+    assertThat(adjustments.roster(owner, target).version()).isEqualTo(version);
+    assertThat(queue.list(actor(OTHER), null, 0).getFirst().position()).isEqualTo(2);
+    var plan = new Plan(target, version, 1, changes, true);
+    assertThatThrownBy(() -> adjustments.apply(actor(VOL), plan)).isInstanceOf(DomainException.class);
+    adjustments.apply(owner, plan);
+    assertThatThrownBy(() -> adjustments.apply(owner, plan)).hasMessageContaining("changed");
+    assertThat(queue.list(actor(VOL), null, 0).getFirst().position()).isOne();
+    assertThat(queue.list(actor(OTHER), null, 0)).isEmpty();
+    assertThat(service.signupGuidance(actor(OTHER), target.eventId()).getFirst().registrationId()).isNotNull();
+    assertThat(notices.read(owner, 0).notices()).hasSize(1);
+    assertThat(notices.read(actor(OTHER), 0).notices()).hasSize(1);
+    assertThat(notices.read(actor(VOL), 0).notices()).isEmpty();
+    assertThat(
+            db.queryForObject(
+                "SELECT actor_id FROM staffing_adjustment WHERE original_id=? AND replacement_id IS NOT NULL",
+                UUID.class,
+                booking.id()))
+        .isEqualTo(OWNER);
+  }
+
+  @Test
+  void adjustStaffing_ConflictingTransfer_RollsBackBeforeMovingToOverlappingDestination() {
+    var owner = actor(OWNER);
+    var shift = fixture(1, 9);
+    var booking = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
+    var other = fixture(1, 9);
+    service.signup(actor(OTHER), other, OTHER, UUID.randomUUID(), false);
+    var event = booking.event();
+    var destination =
+        service.saveShift(
+            owner,
+            new ShiftInput(
+                null, booking.shift().jobId(), event.eventDate() + "T09:30:00Z", event.eventDate() + "T10:30:00Z", 1));
+    var target = new Target(event.id(), shift, null);
+    var version = adjustments.roster(owner, target).version();
+    for (var change : List.of(new Change(booking.id(), 0, null, OTHER), new Change(booking.id(), 0, other, null))) {
+      assertThatThrownBy(() -> adjustments.apply(owner, new Plan(target, version, 1, List.of(change), true)))
+          .isInstanceOf(DomainException.class);
+      assertThat(adjustments.roster(owner, target).places().getFirst().id()).isEqualTo(booking.id());
+      assertThat(notices.read(actor(VOL), 0).notices()).isEmpty();
+    }
+    adjustments.apply(
+        owner, new Plan(target, version, 1, List.of(new Change(booking.id(), 0, destination.id(), null)), true));
+    assertThat(adjustments.roster(owner, target).places()).isEmpty();
+    assertThat(adjustments.roster(owner, new Target(event.id(), destination.id(), null)).places()).hasSize(1);
+    assertThat(notices.read(actor(VOL), 0).notices())
+        .singleElement()
+        .satisfies(n -> assertThat(n.details()).contains("Released from", "Confirmed for"));
+  }
+
+  @Test
+  void adjustStaffing_ProvisionalPlaces_ReleasesOnlySelectedAndRejectsInvalidTotals() {
+    var owner = actor(OWNER);
+    var shift = fixture(3, 9);
+    var booking = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
+    var kept = service.signup(actor(OTHER), shift, OTHER, UUID.randomUUID(), false);
+    var event = booking.event();
+    service.saveShift(
+        owner,
+        new ShiftInput(
+            shift,
+            booking.shift().jobId(),
+            event.eventDate() + "T09:15:00Z",
+            booking.shift().endsAt(),
+            3,
+            booking.shift().revision()));
+    var target = new Target(event.id(), shift, null);
+    var version = adjustments.roster(owner, target).version();
+    var release = new Change(booking.id(), 0, null, null);
+    for (var invalid :
+        List.of(
+            new Plan(target, version, 0, List.of(release), false),
+            new Plan(target, version, 2, List.of(release), false),
+            new Plan(target, version, 1, List.of(release, release), false))) {
+      assertThatThrownBy(() -> adjustments.apply(owner, invalid)).isInstanceOf(DomainException.class);
+    }
+    adjustments.apply(owner, new Plan(target, version, 1, List.of(release), false));
+    var roster = adjustments.roster(owner, target);
+    assertThat(roster.capacity()).isOne();
+    assertThat(roster.places())
+        .singleElement()
+        .satisfies(p -> {
+          assertThat(p.awaiting()).isTrue();
+          assertThat(p.id()).isEqualTo(kept.id());
+        });
+    assertThat(responses.pending(actor(VOL), null)).isEmpty();
+  }
+
+  @Test
+  void adjustStaffing_SupplyReductions_ChecksStaleAmountsAndPreservesHistory() {
+    var owner = actor(OWNER);
+    var event = service.event(owner, eventForShift(fixture(1, 9)));
+    var item = supplies.save(owner, new SupplyInput(event.id(), null, null, "Chairs", "", true, 8));
+    var dates = List.of(new SupplySelection(item, 0, 0, event.eventDate()));
+    supplies.commit(actor(VOL), dates, 4);
+    supplies.commit(actor(OTHER), dates, 2);
+    var target = new Target(event.id(), null, item);
+    var roster = adjustments.roster(owner, target);
+    var changes = roster.places().stream().map(p -> new Change(p.id(), p.quantity() == 4 ? 3 : 0, null, null)).toList();
+    supplies.commit(actor(OTHER), List.of(new SupplySelection(item, 0, 2, event.eventDate())), 1);
+    assertThatThrownBy(() -> adjustments.apply(owner, new Plan(target, roster.version(), 3, changes, false)))
+        .hasMessageContaining("changed");
+    adjustments.apply(owner, new Plan(target, adjustments.roster(owner, target).version(), 3, changes, false));
+    var result = adjustments.roster(owner, target);
+    assertThat(result.capacity()).isEqualTo(3);
+    assertThat(result.places()).extracting(StaffingAdjustments.Place::quantity).containsExactly(3);
+    assertThat(
+            db.queryForObject(
+                "SELECT sum(previous_quantity) FROM staffing_adjustment WHERE supply_id=?", Integer.class, item))
+        .isEqualTo(5);
+    assertThat(notices.read(actor(OTHER), 0).notices().getFirst().details()).contains("1 to 0");
+  }
+
+  @Test
+  void adjustStaffing_ConcurrentReplacements_CommitsOnlyOneTransfer() throws Exception {
+    var owner = actor(OWNER);
+    var shift = fixture(1, 9);
+    var booking = service.signup(owner, shift, OWNER, UUID.randomUUID(), true);
+    var target = new Target(booking.event().id(), shift, null);
+    var version = adjustments.roster(owner, target).version();
+    var first = new Plan(target, version, 1, List.of(new Change(booking.id(), 0, null, VOL)), true);
+    var second = new Plan(target, version, 1, List.of(new Change(booking.id(), 0, null, OTHER)), true);
+    var results =
+        race(
+            () -> ConcurrentRequests.attempt("CONFLICT", () -> adjustments.apply(owner, first)),
+            () -> ConcurrentRequests.attempt("CONFLICT", () -> adjustments.apply(owner, second)));
+    assertThat(results).containsExactlyInAnyOrder(true, false);
+    assertThat(adjustments.roster(owner, target).places()).hasSize(1);
+    assertThat(db.queryForObject("SELECT count(*) FROM staffing_adjustment", Integer.class)).isOne();
+    assertThat(db.queryForObject("SELECT count(*) FROM cancellation_notice", Integer.class)).isEqualTo(2);
   }
 }

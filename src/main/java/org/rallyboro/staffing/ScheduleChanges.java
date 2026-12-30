@@ -134,7 +134,16 @@ public class ScheduleChanges {
         }
       }
     }
-    UUID operation = UUID.randomUUID();
+    send(event, now, UUID.randomUUID(), messages, committed, locationChanged);
+  }
+
+  void send(
+      EventEntity event,
+      Instant now,
+      UUID operation,
+      Map<UUID, List<String>> messages,
+      Set<UUID> committed,
+      boolean locationChanged) {
     String summary =
         event.getTitle() + " · " + range(event.getStartsAt(), event.getEndsAt(), event.getTimezone()) + "\n";
     if (locationChanged) {

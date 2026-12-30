@@ -68,6 +68,14 @@ Organizers can review outstanding responses, release a commitment or explicitly 
 
 Each save produces one private notice per affected participant. Combine all affected shifts and supplies into one message. The shared cancellation and schedule change preference enables one email for an eligible committed volunteer, including any conflict warning. People with only a closed application or waitlist entry receive an in-app notice. Email delivery is independent of the response workflow.
 
+## Reassignment and capacity reductions
+
+In event coverage, organizers and managers for that occurrence can choose **Reassign** to replace a volunteer on the same shift or move them to an available shift on that date. Signup must be open. Confirm the receiving volunteer agreed before saving. The normal access, approval and conflict checks apply, ignoring the place being released. An existing application or waitlist entry for the destination supplies that volunteer’s answers. The original registration keeps its own history. Volunteers cannot transfer places themselves.
+
+To reduce staffing below the number of places held, choose **Reduce capacity**. Keep, release or move each volunteer, including anyone awaiting reconfirmation. For example, to go from five held places to three, explicitly release or move two. To eliminate the shift, cancel it. For supplies, choose **Reduce quantity** and enter how much each contributor should still bring, including zero to release a commitment. This affects only the selected occurrence, even for durable items. Use the ordinary editor when no commitments need to change.
+
+Review the changes and notification policy before saving. Each affected person gets one private notice with their own changes and the usual opt-in schedule email when available. Released volunteers do not enter a waitlist. Other requests retain their order. Only a move leaving an opening can trigger automatic promotion. If the roster has changed or a destination is no longer available, reopen the dialog and review again.
+
 ## Organizer cancellations
 
 An event manager can cancel one unfinished shift or a published, unfinished event. For a series, start with this date, this and following dates, or all remaining dates. Review the individual dates, adjust the selection and explicitly confirm a multi-date action. Only manageable, eligible dates appear. Drafts and finished events stay untouched. A never-published draft can be deleted from the editor once there are no manager invitations referencing it.
@@ -84,7 +92,7 @@ Agreed December 29, 2026 for [phase 4](../roadmap/04-staffing-controls.md). Imme
 
 ### One queue per shift
 
-Approval answers whether a participant is eligible. Waitlisting answers whether an eligible participant can wait for capacity. Track both in one queue. A confirmed place is an ordinary registration. Only confirmed registrations consume capacity, block overlapping confirmations and appear in personal calendar exports.
+Approval answers whether a participant is eligible. Waitlisting answers whether an eligible participant can wait for capacity. Track both in one queue. A confirmed place is an ordinary registration. Confirmed and provisional registrations consume capacity. Only confirmed registrations block overlapping confirmations and appear in personal calendar exports.
 
 Set **Require approval** and **Allow waitlist** independently on a job. Each shift inherits each setting unless the organizer overrides it. Hide unavailable controls and enforce deployment limits on the server.
 

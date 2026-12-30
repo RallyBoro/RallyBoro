@@ -209,6 +209,11 @@ public class ShiftQueue {
   }
 
   RegistrationEntity direct(ShiftEntity shift, ParticipantEntity participant, List<AnswerInput> answers, UUID manager) {
+    return direct(shift, participant, answers, manager, false);
+  }
+
+  RegistrationEntity direct(
+      ShiftEntity shift, ParticipantEntity participant, List<AnswerInput> answers, UUID manager, boolean agreed) {
     var active = requests.findByShiftIdAndUserIdAndStatusIn(shift.getId(), participant.getUserId(), ACTIVE);
     require(
         manager != null || (!review(shift) && active.isEmpty()),
@@ -218,6 +223,11 @@ public class ShiftQueue {
       return register(shift, participant, Questions.capture(shift, answers), manager != null);
     }
     var row = active.get();
+    if (row.getStatus() == QueueStatus.WAITLISTED && agreed && waitlists && manager != null) {
+      var promoted = register(shift, participant, row.getAnswers(), true);
+      row.confirm(promoted.getId(), manager);
+      return promoted;
+    }
     require(
         row.getStatus() == QueueStatus.PENDING,
         DomainErrorCode.CONFLICT,

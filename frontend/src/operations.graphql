@@ -995,3 +995,26 @@ query Reconfirmations($managedEvent: ID, $returnKey: String) {
 mutation RespondToSchedule($eventId: ID!, $ids: [ID!]!, $confirm: Boolean!, $agreed: Boolean!, $returnKey: String) {
   respondToSchedule(eventId: $eventId, ids: $ids, confirm: $confirm, agreed: $agreed, returnKey: $returnKey)
 }
+
+query AdjustmentRoster($target: AdjustmentTarget!) {
+  adjustmentRoster(target: $target) {
+    version
+    label
+    capacity
+    places {
+      id
+      name
+      reference
+      quantity
+      awaiting
+    }
+    destinations {
+      id
+      label
+      remaining
+    }
+  }
+}
+mutation AdjustStaffing($plan: AdjustmentPlan!) {
+  adjustStaffing(plan: $plan)
+}

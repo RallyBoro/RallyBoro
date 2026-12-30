@@ -36,6 +36,7 @@ input BillingGrantInput {
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  adjustmentRoster(target: AdjustmentTarget!): AdjustmentRoster!
   reconfirmations(managedEvent: ID, returnKey: String): [PendingResponse!]!
   cancellationDates(eventId: ID!): [CancellationDate!]!
   cancellationPreview(selection: CancellationSelection!): CancellationImpact!
@@ -119,6 +120,7 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  adjustStaffing(plan: AdjustmentPlan!): Boolean!
   deleteDraft(id: ID!, revision: Int!): Boolean!
   respondToSchedule(eventId: ID!, ids: [ID!]!, confirm: Boolean!, agreed: Boolean! = false, returnKey: String): Boolean!
   cancelSchedule(selection: CancellationSelection!, version: String!, reason: String): CancellationImpact!
@@ -339,3 +341,22 @@ type CancellationInbox { available: Boolean!, subscribed: Boolean!, notices: [Ca
 type CancellationNotice { id: ID!, createdAt: String!, details: String!, reason: String }
 
 type PendingResponse { id: ID!, eventId: ID!, title: String!, participant: String, commitment: String!, interval: String!, conflict: Boolean! }
+
+input AdjustmentTarget { eventId: ID!, shiftId: ID, supplyId: ID }
+type HeldPlace { id: ID!, name: String!, reference: String!, quantity: Int!, awaiting: Boolean! }
+type AdjustmentDestination { id: ID!, label: String!, remaining: Int! }
+type AdjustmentRoster {
+  version: String!
+  label: String!
+  capacity: Int!
+  places: [HeldPlace!]!
+  destinations: [AdjustmentDestination!]!
+}
+input StaffingChange { id: ID!, retain: Int!, destination: ID, replacement: ID }
+input AdjustmentPlan {
+  target: AdjustmentTarget!
+  version: String!
+  capacity: Int!
+  changes: [StaffingChange!]!
+  agreed: Boolean!
+}

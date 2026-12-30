@@ -135,9 +135,9 @@ Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exer
 
 ## Cancellation email
 
-Set `RALLYBORO_CANCELLATION_EMAIL_ENABLED=true` with working SMTP and verified email configured to offer cancellation email. The default is off. Account holders opt in under Account. Guests also need guest email verification enabled and must reenter their verified address through their private link. Keep the encryption key backed up. The address is encrypted and checked against current verification at delivery. Participants can opt out independently of waitlist promotion.
+Set `RALLYBORO_CANCELLATION_EMAIL_ENABLED=true` with working SMTP and verified email configured to offer **Cancellation and schedule change notifications**. This single deployment flag and account preference cover both. Existing opt-ins also receive schedule updates. The default is off. Account holders opt in under Account. Guests also need guest email verification enabled and must reenter their verified address through their private link. Keep the encryption key backed up. The address is encrypted and checked against current verification at delivery. Participants can opt out independently of waitlist promotion.
 
-The preview shows email eligibility, not guaranteed delivery. The worker makes up to five attempts. Delivery errors do not undo the cancellation. Affected participants can always read their private notices in the application. No reminder or broadcast mail is enabled.
+The preview shows email eligibility, not guaranteed delivery. The worker makes up to five attempts. Delivery errors do not undo a cancellation or schedule change. Each change queues at most one message per eligible person, even across multiple shifts and supply commitments. Affected participants can always read their private notices in the application. No reminder or broadcast mail is enabled.
 
 ## Optional contact sharing
 
@@ -379,7 +379,7 @@ V27 adds optional signup rules, shift requests and a delivery queue. Existing sh
 | `RALLYBORO_WAITLISTS_ENABLED` | `false` | Allow waiting for capacity and promotion |
 | `RALLYBORO_AUTO_PROMOTION_CUTOFF_HOURS` | `24` | Minimum whole hours of notice for automatic promotion, inclusive and nonnegative |
 
-Set defaults on a job and override each option separately on individual shifts. Review requests in organizer coverage. A pending application does not reserve a place. A full shift can accept applications only with a waitlist. An organizer can promote a waiting volunteer after confirming contact and agreement. Resolve requests before moving or deleting shifts. Before disabling a feature, resolve outstanding requests and remove the associated rules. Disabling approvals leaves existing approval requirements in place to prevent unreviewed signup.
+Set defaults on a job and override each option separately on individual shifts. Review requests in organizer coverage. A pending application does not reserve a place. A full shift can accept applications only with a waitlist. An organizer can promote a waiting volunteer after confirming contact and agreement. Moving a shift closes outstanding requests. Resolve requests before deleting shifts. Before disabling a feature, resolve outstanding requests and remove the associated rules. Disabling approvals leaves existing approval requirements in place to prevent unreviewed signup.
 
 Automatic promotion requires working SMTP, explicit consent for that shift and a verified email address. Guests must also have guest email verification enabled and reenter the verified address. The app stores an encrypted delivery address for the request and clears it on withdrawal, opt-out, decline, manual confirmation or completion of delivery attempts. Keep the email encryption key backed up. Manual promotion works without mail.
 

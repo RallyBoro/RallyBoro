@@ -44,7 +44,7 @@ The first slice uses paired manual venue coordinates, opt-in listing distinct fr
 
 ## Mobile and desktop experience, and notifications
 
-Keep shift status available on mobile and desktop without push permission. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) reserves opt-in Web Push for significant changes. Calendar apps handle reminders. [Automatic promotion confirmation](#deployment-settings-and-notification-delivery) and [cancellation notices](#organizer-cancellations) have independent consent. Defer SMS and other event email. Keep identity and guest recovery mail separate.
+Keep shift status available on mobile and desktop without push permission. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) reserves opt-in Web Push for significant changes. Calendar apps handle reminders. [Automatic promotion confirmation](#deployment-settings-and-notification-delivery) and [schedule notices](#schedule-changes) have independent consent. Defer SMS and other event email. Keep identity and guest recovery mail separate.
 
 ## Stakeholder proposal: consent-based phone sharing
 
@@ -57,6 +57,16 @@ Recorded 2026-11-19 for design discussion. This proposes revising the earlier ab
 - Define whether an organizer means a person, organization, or manager group; what happens when managers change; how permission is withdrawn; whether phone numbers appear in exports; and how guardian/dependent information is handled. Do not automatically migrate or widen remembered permissions across deployments.
 
 Until this policy is settled, interpret older blanket privacy statements as the original baseline, with this scoped phone-sharing exception under discussion.
+
+## Schedule changes
+
+Changing an event date or time zone moves its shifts with it. Changing the time of an individual shift affects only that shift. Ask the affected volunteers to reconfirm, retain their approvals and answers, and close pending applications and waitlists for the moved shifts. Anyone who still wants to apply can do so under the usual rules. If only the event boundaries change, unchanged shifts keep their bookings and queues. Supply providers reconfirm when the event interval changes. A location-only change sends a notice without requiring a response.
+
+**Awaiting reconfirmation** holds the shift place or supply quantity. Volunteers and guests can reconfirm or decline individual commitments, or confirm all for one event when conflict-free. Only confirmed shifts appear on personal calendars and block overlapping shifts. Recheck conflicts when accepting a response. A conflict warning must never identify the other commitment. If a schedule changes again, replace outstanding requests for affected commitments and ask previously confirmed volunteers again. Never reinstate declined or removed commitments.
+
+Organizers can review outstanding responses, release a commitment or explicitly acknowledge that they contacted the volunteer and received agreement before confirming for them. The same conflict checks apply. Organizers own follow-up. There are no automatic deadlines, removals, reminders or escalations.
+
+Each save produces one private notice per affected participant. Combine all affected shifts and supplies into one message. The shared cancellation and schedule change preference enables one email for an eligible committed volunteer, including any conflict warning. People with only a closed application or waitlist entry receive an in-app notice. Email delivery is independent of the response workflow.
 
 ## Organizer cancellations
 
@@ -171,7 +181,7 @@ Core staffing works without checkout. Only hosts that explicitly enable billing 
 
 ## Event timing
 
-Schedule in the event's time zone, defaulting to the organizer's local zone. Store timestamps in UTC. An occurrence can cross midnight and spans at most 24 elapsed hours. Split longer schedules into separate occurrences. Before the start, resolve confirmed shifts and supply commitments before moving the event. Preserve event identity, reject moves into the past and recheck pass coverage for published events without a redeemed credit. Lock the interval at the start. Show changes to affected volunteers even when notifications are unavailable.
+Schedule in the event's time zone, defaulting to the organizer's local zone. Store timestamps in UTC. An occurrence can cross midnight and spans at most 24 elapsed hours. Split longer schedules into separate occurrences. Before the start, organizers may move an event with existing commitments using [reconfirmation](#schedule-changes). Preserve event identity, reject moves into the past and recheck pass coverage for published events without a redeemed credit. Lock the interval at the start. Show changes to affected volunteers even when notifications are unavailable.
 
 ## Event templates, series, and individual events
 

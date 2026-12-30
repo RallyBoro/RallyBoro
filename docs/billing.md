@@ -206,7 +206,7 @@ Default to the organizer's local time zone and retain the event's named time zon
 
 Split longer schedules into separate occurrences in a series. Crossing midnight alone incurs no extra charge.
 
-Before the scheduled start, an organizer may correct or postpone the event without a cutoff, including for last-minute weather changes. Resolve confirmed shifts and supply commitments before moving the event. Never move it into the past. Keep its identity and history. A credit follows its occurrence without another charge. For a pass-funded event, recheck the entire replacement interval and require an extension or a credit if uncovered. Leave the original schedule intact if coverage cannot be secured.
+Before the scheduled start, an organizer may correct or postpone the event without a cutoff, including for last-minute weather changes. Request [reconfirmation](volunteer-signup.md#schedule-changes) for affected bookings and supplies in the same transaction. A failed funding check leaves the schedule, queues and notices unchanged. Never move it into the past. Keep its identity and history. A credit follows its occurrence without another charge. For a pass-funded event, recheck the entire replacement interval and require an extension or a credit if uncovered. Leave the original schedule intact if coverage cannot be secured.
 
 At the scheduled start, lock the published event's time interval permanently. Changing shifts cannot extend or reset it. This lock concerns the event interval only. Keep staffing changes and cancellations visible to affected volunteers even without outbound notifications.
 

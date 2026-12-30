@@ -1,3 +1,4 @@
+import { Reconfirmations } from "./Reconfirmations";
 import { CancellationInbox } from "./Cancellations";
 import { Requests } from "./ShiftQueue";
 import { useSignupQuestions } from "./Questions";
@@ -485,7 +486,7 @@ function GuestPortal({
                   : load.error)}
             </Alert>
           )}
-          {returnKey && <MySupplies returnKey={returnKey} />}
+          {returnKey && <MySupplies version={portal} changed={refresh} returnKey={returnKey} />}
           {eventId && <Link to="/guest">Return to my guest event</Link>}
           {returnKey && load.error && <button onClick={refresh}>Try again</button>}
           <form onSubmit={open}>
@@ -539,6 +540,7 @@ function GuestPortal({
         </div>
       </header>
       {event.description && <p className="event-intro">{event.description}</p>}
+      <Reconfirmations version={portal} changed={refresh} returnKey={returnKey} />
       <CancellationInbox preferences returnKey={returnKey} version={portal} />
       <SeriesLinks dates={portal.dates} id={event.id} guest />
       <div className="schedule-path">
@@ -574,13 +576,20 @@ function GuestPortal({
       </details>
       {!event.cancelled && event.canParticipate && (
         <Supplies
+          version={portal}
+          changed={refresh}
           key={event.id + String(event.signupOpen)}
           eventId={event.id}
           ended={Date.parse(event.endsAt) <= now}
           returnKey={returnKey}
         />
       )}
-      <MySupplies returnKey={returnKey} excludeEvent={event.canParticipate ? event.id : undefined} />
+      <MySupplies
+        version={portal}
+        changed={refresh}
+        returnKey={returnKey}
+        excludeEvent={event.canParticipate ? event.id : undefined}
+      />
       <Requests changed={refresh} version={portal} returnKey={returnKey} />
       <h2 id="guest-registrations" tabIndex={-1}>
         My registrations
@@ -596,20 +605,24 @@ function GuestPortal({
         return (
           <article className="registration-card" key={id}>
             <div>
-              <span className="badge open">Confirmed</span>
+              <span className="badge open">
+                {guidance.get(shift.id)?.awaiting ? "Awaiting reconfirmation" : "Confirmed"}
+              </span>
               <div id={"booking-" + id}>
                 <h3>{job}</h3>
                 <p>{range}</p>
               </div>
             </div>
             <div className="action-row">
-              <ShiftCalendar
-                id={id}
-                guestKey={returnKey}
-                title={job + " — " + event.title}
-                location={event.location}
-                shift={shift}
-              />
+              {!guidance.get(shift.id)?.awaiting && (
+                <ShiftCalendar
+                  id={id}
+                  guestKey={returnKey}
+                  title={job + " — " + event.title}
+                  location={event.location}
+                  shift={shift}
+                />
+              )}
               <button
                 disabled={!!busy || load.refreshing}
                 aria-describedby={"booking-" + id}

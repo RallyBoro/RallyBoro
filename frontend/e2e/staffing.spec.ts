@@ -187,13 +187,13 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.locator(".coverage .shared-contact summary").click();
   await expect(page.locator(".coverage .contact-details")).toContainText("No contact details shared");
 
-  // A live booking protects its times while the organizer expands the schedule.
+  // A held place protects capacity while still allowing a schedule change.
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
   const liveJob = page.locator(".editor-job").filter({ hasText: "1 of 2 filled" });
   await expect(liveJob.getByRole("button", { name: /^Edit job/ })).toHaveCount(0);
   await liveJob.getByRole("button", { name: /^Edit shift for/ }).click();
   const bookedForm = page.locator(".editor-slot form");
-  await expect(bookedForm.getByLabel("Start (UTC)")).not.toBeEditable();
+  await expect(bookedForm.getByLabel("Start (UTC)")).toBeEditable();
   await expect(bookedForm.getByLabel("Capacity")).toHaveAttribute("min", "1");
   await expect(bookedForm.getByRole("button", { name: "Delete shift" })).toHaveCount(0);
   await bookedForm.getByRole("button", { name: "Cancel" }).click();
@@ -734,6 +734,23 @@ test("approval keeps the place open until a manager confirms the application", a
   await expect(slot).toContainText("1/1 filled");
   await second.reload();
   await expect(second.getByRole("button", { name: /Cancel my shift/ })).toBeVisible();
+  await page.getByRole("link", { name: "Edit event", exact: true }).click();
+  await page.getByRole("button", { name: /Edit shift for Gate/ }).click();
+  await page.getByLabel("Start (UTC)", { exact: true }).fill(date + "T09:15");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Save shift", exact: true }).click();
+  await expect(page.getByText("Shift saved.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /View event/ }).click();
+  await expect(slot).toContainText("Awaiting reconfirmation");
+  await expect(slot).toContainText("1/1 filled");
+  await second.goto("/my-registrations");
+  const responses = second.getByRole("region", { name: "Schedule responses" });
+  await expect(responses).toContainText("09:15");
+  await responses.getByRole("button", { name: "Reconfirm", exact: true }).click();
+  await expect(responses).toContainText("Reconfirmed");
+  await page.reload();
+  await expect(slot).toContainText("1/1 filled");
+  await expect(slot).not.toContainText("Awaiting reconfirmation");
   await page.getByRole("button", { name: "Cancel event", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Cancel event" });
   await expect(dialog).toContainText("1 confirmed");

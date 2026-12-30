@@ -8,5 +8,11 @@ public interface CommitmentRepository extends LockedRepository<CommitmentEntity,
 
   List<CommitmentEntity> findByUserIdAndCancelledFalse(UUID userId);
 
+  List<CommitmentEntity> findByRequestIdInAndResponseIdIsNotNull(List<UUID> ids);
+
+  List<CommitmentEntity> findByResponseIdIn(List<UUID> ids);
+
+  List<CommitmentEntity> findByUserIdAndResponseIdIsNotNull(UUID user);
+
   boolean existsByRequestIdIn(List<UUID> ids);
 }

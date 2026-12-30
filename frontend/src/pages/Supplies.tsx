@@ -221,11 +221,15 @@ function CommitmentForm({
 export function Supplies({
   eventId,
   manager = false,
+  version,
+  changed,
   returnKey,
   ended,
 }: {
   eventId: string;
   manager?: boolean;
+  version?: unknown;
+  changed?: () => void;
   returnKey?: string;
   ended: boolean;
 }) {
@@ -235,7 +239,7 @@ export function Supplies({
   const [notice, setNotice] = useState("");
   const load = useLoad(
     () => client.request(G.SuppliesDocument, { eventId, returnKey }),
-    [eventId, returnKey],
+    [eventId, returnKey, version],
     true,
     !edit && !busy,
   );
@@ -253,6 +257,7 @@ export function Supplies({
       await action();
       cancel();
       setNotice(text);
+      changed?.();
       load.refresh();
     } catch (e) {
       setError(message(e));
@@ -305,7 +310,12 @@ export function Supplies({
                 {item.quantity - item.remaining} of {item.quantity} committed · {item.remaining} needed
               </span>
             </div>
-            {item.mine > 0 && <p className="success">You’re bringing {item.mine}.</p>}
+            {item.mine > 0 && (
+              <p className="success">
+                {item.awaiting ? "Awaiting reconfirmation · " : "You’re bringing "}
+                {item.mine}.
+              </p>
+            )}
             {manager && item.contributors.length > 0 && (
               <details>
                 <summary>Contributors ({item.contributors.length})</summary>
@@ -313,6 +323,7 @@ export function Supplies({
                   {item.contributors.map((c, index) => (
                     <li key={index}>
                       {c.name} · {c.quantity}
+                      {c.awaiting && " · Awaiting reconfirmation"}
                     </li>
                   ))}
                 </ul>
@@ -339,12 +350,22 @@ export function Supplies({
   );
 }
 
-export function MySupplies({ returnKey, excludeEvent }: { returnKey?: string; excludeEvent?: string }) {
+export function MySupplies({
+  returnKey,
+  excludeEvent,
+  version,
+  changed,
+}: {
+  returnKey?: string;
+  excludeEvent?: string;
+  version?: unknown;
+  changed?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useLoad(
     () => client.request(G.MySuppliesDocument, { returnKey }),
-    [returnKey, excludeEvent],
+    [returnKey, excludeEvent, version],
     true,
     !busy,
   );
@@ -371,6 +392,7 @@ export function MySupplies({ returnKey, excludeEvent }: { returnKey?: string; ex
           },
         ],
       });
+      changed?.();
     } catch (e) {
       setError(message(e));
     } finally {
@@ -387,6 +409,7 @@ export function MySupplies({ returnKey, excludeEvent }: { returnKey?: string; ex
           <div className="schedule-toolbar">
             <strong>
               {item.quantity} × {item.name} · {dateLabel(item.eventDate)}
+              {item.awaiting && " · Awaiting reconfirmation"}
             </strong>
             <button disabled={busy} onClick={() => withdraw(item)}>
               Withdraw

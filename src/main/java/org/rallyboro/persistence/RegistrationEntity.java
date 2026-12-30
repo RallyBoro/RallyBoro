@@ -16,6 +16,20 @@ import org.rallyboro.domain.RegistrationStatus;
 @Entity
 @Table(name = "registration")
 public class RegistrationEntity {
+  private UUID responseId;
+
+  public UUID getResponseId() {
+    return responseId;
+  }
+
+  public void requestResponse() {
+    responseId = UUID.randomUUID();
+  }
+
+  public void reconfirm() {
+    responseId = null;
+  }
+
   private boolean cancelledBySchedule;
 
   public boolean isCancelledBySchedule() {
@@ -23,6 +37,7 @@ public class RegistrationEntity {
   }
 
   public void cancelSchedule(Instant now) {
+    responseId = null;
     cancelledBySchedule = true;
     status = RegistrationStatus.CANCELLED;
     updatedAt = now;
@@ -128,11 +143,18 @@ public class RegistrationEntity {
     this.shiftId = shiftId;
   }
 
+  public String participationStatus() {
+    return responseId == null ? status.name() : RegistrationStatus.AWAITING_RECONFIRMATION.name();
+  }
+
   public RegistrationStatus getStatus() {
     return status;
   }
 
   public void setStatus(RegistrationStatus status) {
+    if (status == RegistrationStatus.CANCELLED) {
+      responseId = null;
+    }
     this.status = status;
   }
 

@@ -60,7 +60,10 @@ function NextShift({ now }: { now: number }) {
     <Link className="next-shift" to="/my-registrations">
       <CalendarCheck aria-hidden />
       <div>
-        <strong>My next shift · {next.booked.jobName}</strong>
+        <strong>
+          {next.status === "AWAITING_RECONFIRMATION" ? "Awaiting reconfirmation" : "My next shift"} ·{" "}
+          {next.booked.jobName}
+        </strong>
         <span>
           {next.event.title} · {shiftRange(next.booked, next.booked.timezone)} · {next.booked.timezone}
         </span>

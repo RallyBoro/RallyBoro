@@ -76,6 +76,7 @@ public class StaffingService {
   private final Access access;
   private final ShiftQueue queue;
   private final BillingService billing;
+  private final ScheduleChanges changes;
 
   private final ScheduleReader reader;
 
@@ -87,7 +88,9 @@ public class StaffingService {
       ScheduleReader reader,
       SystemAdministrators administrators,
       BillingService billing,
-      ShiftQueue queue) {
+      ShiftQueue queue,
+      ScheduleChanges changes) {
+    this.changes = changes;
     this.queue = queue;
     this.billing = billing;
     this.administrators = administrators;
@@ -296,19 +299,20 @@ public class StaffingService {
     var guidance = queue.guidance(actor, eventId, shifts);
     return shifts.stream()
         .map(shift -> {
-          UUID registered =
-              own.stream()
-                  .filter(r -> r.getShiftId().equals(shift.getId()))
-                  .map(RegistrationEntity::getId)
-                  .findFirst()
-                  .orElse(null);
+          var registered = own.stream().filter(r -> r.getShiftId().equals(shift.getId())).findFirst().orElse(null);
           boolean conflict =
               own.stream()
                   .anyMatch(r ->
-                      !r.getShiftId().equals(shift.getId())
+                      r.getResponseId() == null
+                          && !r.getShiftId().equals(shift.getId())
                           && r.getShift().getStartsAt().isBefore(shift.getEndsAt())
                           && r.getShift().getEndsAt().isAfter(shift.getStartsAt()));
-          return new SignupGuidance(shift.getId(), registered, conflict, guidance.get(shift.getId()));
+          return new SignupGuidance(
+              shift.getId(),
+              registered == null ? null : registered.getId(),
+              registered != null && registered.getResponseId() != null,
+              conflict,
+              guidance.get(shift.getId()));
         })
         .toList();
   }
@@ -323,13 +327,6 @@ public class StaffingService {
     access.write(actor);
     require(!event.isCancelled(), DomainErrorCode.CLOSED, "Event cancelled.");
     return event;
-  }
-
-  private void noAssignments(UUID event) {
-    require(
-        !data.registrations().existsByShiftJobEventIdAndStatus(event, RegistrationStatus.CONFIRMED),
-        DomainErrorCode.CONFLICT,
-        "Remove confirmed assignments before changing event timing.");
   }
 
   static void requireCurrentDate(LocalDate day, String zone) {
@@ -406,13 +403,6 @@ public class StaffingService {
           DomainErrorCode.CONFLICT,
           "Published event times are locked once the event begins.");
       require(start.isAfter(now), DomainErrorCode.INVALID_INPUT, "You cannot reschedule into the past.");
-      noAssignments(event.getId());
-      queue.requireEmptyEvent(event.getId());
-      var requests = data.supplies().findByEventIdOrderByName(event.getId());
-      require(
-          requests.isEmpty() || !data.commitments().existsByRequestIdIn(requests.stream().map(r -> r.getId()).toList()),
-          DomainErrorCode.CONFLICT,
-          "Resolve supply commitments before changing event timing.");
       if (!day.equals(event.getEventDate())) {
         validateSeries(event, List.of(day), event.getId());
       }
@@ -512,6 +502,9 @@ public class StaffingService {
       }
       event.setRevision(event.getRevision() + 1);
     }
+    boolean dateChanged = !date.equals(event.getEventDate());
+    boolean zoneChanged = !input.timezone().equals(event.getTimezone());
+    boolean locationChanged = !location.equals(event.getLocation());
     Instant previousStart = event.getStartsAt();
     Instant previousEnd = event.getEndsAt();
     setWindow(event, input, date);
@@ -543,6 +536,15 @@ public class StaffingService {
     event.setSignupOpen(input.signupOpen());
     if (input.id() == null) {
       data.events().persist(event);
+    } else if (event.isPublished()) {
+      boolean intervalChanged =
+          dateChanged
+              || zoneChanged
+              || !event.getStartsAt().equals(previousStart)
+              || !event.getEndsAt().equals(previousEnd);
+      if (intervalChanged || locationChanged) {
+        changes.event(event, dateChanged || zoneChanged, intervalChanged, locationChanged);
+      }
     }
     return reader.eventData(actor, event);
   }
@@ -789,6 +791,7 @@ public class StaffingService {
     require(
         input.capacity() >= 1 && input.capacity() <= 1000, DomainErrorCode.INVALID_INPUT, "Capacity must be 1–1000.");
     ShiftEntity shift;
+    boolean moved = false;
     if (input.id() == null) {
       require(
           data.shifts().countByJobIdAndRemovedFalse(input.jobId()) < 100,
@@ -808,12 +811,13 @@ public class StaffingService {
           input.capacity() >= filled,
           DomainErrorCode.CONFLICT,
           "Capacity cannot be lower than the number of confirmed volunteers.");
-      require(
-          filled == 0 || (start.equals(shift.getStartsAt()) && end.equals(shift.getEndsAt())),
-          DomainErrorCode.CONFLICT,
-          "Remove confirmed registrations before moving this shift.");
       if (!start.equals(shift.getStartsAt()) || !end.equals(shift.getEndsAt())) {
-        queue.requireEmptyShift(shift.getId());
+        Instant now = Instant.now();
+        require(
+            shift.getStartsAt().isAfter(now) && start.isAfter(now),
+            DomainErrorCode.CONFLICT,
+            "A shift cannot be moved once started or rescheduled into the past.");
+        moved = true;
       }
       shift.advanceRevision();
     }
@@ -826,7 +830,9 @@ public class StaffingService {
     if (input.id() == null) {
       data.shifts().persist(shift);
     }
-    if (increased) {
+    if (moved) {
+      changes.shift(event, shift);
+    } else if (increased) {
       queue.fill(shift);
     }
     return reader.shiftData(shift);

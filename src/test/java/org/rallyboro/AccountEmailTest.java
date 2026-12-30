@@ -32,6 +32,9 @@ import org.rallyboro.staffing.ShiftQueue;
 import org.rallyboro.staffing.ShiftQueue.Action;
 import org.rallyboro.staffing.StaffingMailDelivery;
 import org.rallyboro.staffing.StaffingService;
+import org.rallyboro.staffing.Supplies;
+import org.rallyboro.staffing.Supplies.SupplyInput;
+import org.rallyboro.staffing.Supplies.SupplySelection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -489,5 +492,59 @@ class AccountEmailTest extends PostgresIntegrationTest {
     assertThat(notices.read(manager, 0).notices()).hasSize(1);
     notices.subscribe(user, false, null);
     assertThat(notices.read(user, 0).subscribed()).isFalse();
+  }
+
+  @Test
+  void saveEvent_MultipleCommitments_SendsOneOptedInNoticeWithPrivateConflictWarning(@Autowired Supplies supplies)
+      throws Exception {
+    String host = "movehost@example.test", email = "movevolunteer@example.test";
+    var account = accounts.register("movehost", "Host", PASSWORD, host, code(null, host), "local");
+    var person = accounts.register("movevolunteer", "Volunteer", PASSWORD, email, code(null, email), "local");
+    var manager = new Actor(account.id(), null, false, true);
+    var user = new Actor(person.id(), null, false, true);
+    UUID org = organizations.create(manager, "Queue").id();
+    organizations.accept(user, organizations.invite(manager, org, false, false, null).token());
+    String date = LocalDate.now().plusDays(7).toString();
+    var event =
+        staffing.saveEvent(manager, new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
+    var job =
+        staffing.saveJob(
+            manager, new JobInput(null, event.id(), "Welcome team", "", "", null, null, new QueueRules(false, true)));
+    var shift =
+        staffing.saveShift(manager, new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 1));
+    staffing.saveEvent(
+        manager, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC", "PRIVATE", true, event.revision()));
+
+    var other =
+        staffing.saveShift(manager, new ShiftInput(null, job.id(), date + "T11:00:00Z", date + "T12:00:00Z", 2));
+    staffing.signup(user, shift.id(), user.id(), UUID.randomUUID(), false);
+    staffing.signup(user, other.id(), user.id(), UUID.randomUUID(), false);
+    staffing.signup(manager, other.id(), manager.id(), UUID.randomUUID(), false);
+
+    var item = supplies.save(manager, new SupplyInput(event.id(), null, null, "Table", "", true, 3));
+    supplies.commit(user, List.of(new SupplySelection(item, 0, 0, date)), 2);
+    var next = LocalDate.parse(date).plusDays(1).toString();
+    var extra =
+        staffing.saveEvent(
+            manager, new EventInput(null, org, "Private other", "", "", next, "UTC", "PRIVATE", false, null));
+    var role = staffing.saveJob(manager, new JobInput(null, extra.id(), "Secret job", "", ""));
+    var overlap =
+        staffing.saveShift(manager, new ShiftInput(null, role.id(), next + "T08:00:00Z", next + "T09:00:00Z", 1));
+    staffing.saveEvent(
+        manager,
+        new EventInput(extra.id(), org, extra.title(), "", "", next, "UTC", "PRIVATE", true, extra.revision()));
+    staffing.signup(user, overlap.id(), user.id(), UUID.randomUUID(), false);
+    notices.subscribe(user, true, null);
+    var current = staffing.event(manager, event.id());
+    staffing.saveEvent(
+        manager,
+        new EventInput(event.id(), org, event.title(), "", "", next, "UTC", "PRIVATE", true, current.revision()));
+    delivery.deliver();
+    delivery.deliver();
+    assertThat(inbox.read(email))
+        .contains("Table", "08:00", "11:00", "conflicts")
+        .doesNotContain("Secret job", "Private other");
+    assertThat(inbox.messages).isEmpty();
+    assertThat(notices.read(manager, 0).notices()).hasSize(1);
   }
 }

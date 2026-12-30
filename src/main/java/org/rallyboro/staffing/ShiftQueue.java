@@ -150,10 +150,6 @@ public class ShiftQueue {
     require(!requests.existsByShiftIdAndStatusIn(id, ACTIVE), DomainErrorCode.CONFLICT, RESOLVE);
   }
 
-  void requireEmptyEvent(UUID id) {
-    require(!requests.existsByShiftJobEventIdAndStatusIn(id, ACTIVE), DomainErrorCode.CONFLICT, RESOLVE);
-  }
-
   void requireEmptyJob(UUID id) {
     require(!requests.existsByShiftJobIdAndStatusIn(id, ACTIVE), DomainErrorCode.CONFLICT, RESOLVE);
   }
@@ -187,9 +183,9 @@ public class ShiftQueue {
         < shift.getCapacity();
   }
 
-  private boolean conflict(ShiftEntity shift, UUID participant) {
+  boolean conflict(ShiftEntity shift, UUID participant) {
     return data.registrations()
-        .existsByParticipantIdAndStatusAndShiftStartsAtLessThanAndShiftEndsAtGreaterThan(
+        .existsByParticipantIdAndStatusAndResponseIdIsNullAndBookedStartLessThanAndBookedEndGreaterThan(
             participant, RegistrationStatus.CONFIRMED, shift.getEndsAt(), shift.getStartsAt());
   }
 

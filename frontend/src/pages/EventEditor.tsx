@@ -58,10 +58,7 @@ function DetailsFields({ event }: { event?: Event }) {
   const [visibility, setVisibility] = useState<string>(event?.visibility ?? "HIDDEN");
   const [discoverable, setDiscoverable] = useState(event?.discoverable ?? false);
   const [open, setOpen] = useState(event?.signupOpen ?? false);
-  const scheduled =
-    !!event &&
-    ((!!event.firstPublishedAt && Date.parse(event.startsAt) <= Date.now()) ||
-      event.jobs.some((j) => j.shifts.some((s) => s.filled > 0)));
+  const scheduled = !!event && !!event.firstPublishedAt && Date.parse(event.startsAt) <= Date.now();
   const [start, setStart] = useState(event ? localInput(event.startsAt, event.timezone).slice(11) : "00:00");
   const [end, setEnd] = useState(event ? localInput(event.endsAt, event.timezone).slice(11) : "00:00");
   return (
@@ -128,7 +125,7 @@ function DetailsFields({ event }: { event?: Event }) {
       </div>
       <p className="small muted">
         {scheduled
-          ? "Event times are locked after publication once the event starts, or while shifts are booked."
+          ? "Event times are locked after publication once the event starts."
           : start === end
             ? "Full day, ending at the same time tomorrow (24 hours maximum)."
             : end < start
@@ -290,7 +287,7 @@ function ShiftFields({ event, job, shift }: { event: Event; job: Job; shift?: Sh
           Start ({event.timezone})
           <input
             name="start"
-            readOnly={!!shift?.filled}
+            readOnly={!!shift && Date.parse(shift.startsAt) <= Date.now()}
             type="datetime-local"
             min={localInput(event.startsAt, event.timezone)}
             max={localInput(event.endsAt, event.timezone)}
@@ -305,7 +302,7 @@ function ShiftFields({ event, job, shift }: { event: Event; job: Job; shift?: Sh
             min={localInput(event.startsAt, event.timezone)}
             max={localInput(event.endsAt, event.timezone)}
             type="datetime-local"
-            readOnly={!!shift?.filled}
+            readOnly={!!shift && Date.parse(shift.startsAt) <= Date.now()}
             required
             defaultValue={end}
           />
@@ -326,12 +323,12 @@ function ShiftFields({ event, job, shift }: { event: Event; job: Job; shift?: Sh
       <QuestionEditor questions={shift?.questions} inherited={job.questions?.length} />
       {!!shift?.filled && (
         <p className="small muted">
-          This shift has {shift.filled} confirmed. You can change capacity, but its times are fixed while people are
-          booked.
+          Moving this shift holds all {shift.filled} places for reconfirmation and closes pending requests and
+          waitlists.
         </p>
       )}
       {!event.jobs.some((j) => j.shifts.length) && (
-        <p className="small muted">Changing the event date moves unbooked shifts with it.</p>
+        <p className="small muted">Changing the event date moves shifts with it.</p>
       )}
     </>
   );
@@ -350,8 +347,26 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
       );
     }
   }
-  const start = shift?.filled ? Temporal.Instant.from(shift.startsAt) : instant("start"),
-    end = shift?.filled ? Temporal.Instant.from(shift.endsAt) : instant("end");
+  const start =
+      shift && f.get("start") === localInput(shift.startsAt, event.timezone)
+        ? Temporal.Instant.from(shift.startsAt)
+        : instant("start"),
+    end =
+      shift && f.get("end") === localInput(shift.endsAt, event.timezone)
+        ? Temporal.Instant.from(shift.endsAt)
+        : instant("end");
+  const moved =
+    shift &&
+    (start.epochMilliseconds !== Date.parse(shift.startsAt) || end.epochMilliseconds !== Date.parse(shift.endsAt));
+  if (
+    moved &&
+    event.published &&
+    !confirm(
+      "Move this shift? Existing places will be held for reconfirmation. Pending requests and waitlists for this shift will close.",
+    )
+  ) {
+    return;
+  }
   if (end.epochMilliseconds <= start.epochMilliseconds || end.epochMilliseconds - start.epochMilliseconds > 86400000) {
     throw new Error("Choose an end time after the start and within 24 hours.");
   }
@@ -363,7 +378,7 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
   );
   if (
     duplicate &&
-    !shift?.filled &&
+    (!shift || moved) &&
     !confirm(
       "This job already has a shift at those times. You can edit its capacity instead. Save a separate shift anyway?",
     )
@@ -494,6 +509,18 @@ export function EventEditor() {
         endsAt = until.toString();
       } catch {
         throw new Error("A clock change skips or repeats this time. Choose another time.");
+      }
+    }
+    if (event?.published && !unchanged) {
+      const movesShifts = event.eventDate !== day.toString() || event.timezone !== zone;
+      if (
+        !confirm(
+          movesShifts
+            ? "Move this event? Shifts and supplies will be held for reconfirmation. Pending requests and waitlists will close."
+            : "Change event times? Supply providers will need to reconfirm. Unchanged shifts keep their bookings.",
+        )
+      ) {
+        return;
       }
     }
     const result = await saveWithFunding({
@@ -874,8 +901,8 @@ export function EventEditor() {
           {hasBookings && (
             <p className="info editor-lock">
               <LockKeyhole size={18} aria-hidden />
-              You can add jobs and shifts or change capacity. To edit a booked job or move or delete a booked shift,
-              remove its registrations first.
+              You can add jobs and shifts or change capacity. To edit a booked job or delete a booked shift, remove its
+              registrations first.
             </p>
           )}
           {!zoneOk && <p className="info">Timezone unavailable. Times are shown in UTC. Shift editing is disabled.</p>}

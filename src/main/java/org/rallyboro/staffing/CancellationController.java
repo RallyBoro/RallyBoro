@@ -13,12 +13,15 @@ import org.springframework.stereotype.Controller;
 
 @Controller
 public class CancellationController {
+  private final Reconfirmations responses;
   private final Cancellations cancellations;
   private final Access access;
   private final Guests guests;
   private final CancellationInbox inbox;
 
-  public CancellationController(Cancellations cancellations, CancellationInbox inbox, Access access, Guests guests) {
+  public CancellationController(
+      Cancellations cancellations, CancellationInbox inbox, Access access, Guests guests, Reconfirmations responses) {
+    this.responses = responses;
     this.cancellations = cancellations;
     this.inbox = inbox;
     this.access = access;
@@ -64,5 +67,22 @@ public class CancellationController {
   public boolean setCancellationEmail(
       Principal principal, @Argument String returnKey, @Argument boolean subscribed, @Argument String guestEmail) {
     return inbox.subscribe(participant(principal, returnKey), subscribed, guestEmail);
+  }
+
+  @QueryMapping
+  public List<Reconfirmations.Pending> reconfirmations(
+      Principal principal, @Argument String returnKey, @Argument UUID managedEvent) {
+    return responses.pending(participant(principal, returnKey), managedEvent);
+  }
+
+  @MutationMapping
+  public boolean respondToSchedule(
+      Principal principal,
+      @Argument String returnKey,
+      @Argument UUID eventId,
+      @Argument List<UUID> ids,
+      @Argument boolean confirm,
+      @Argument boolean agreed) {
+    return responses.respond(participant(principal, returnKey), eventId, ids, confirm, agreed);
   }
 }

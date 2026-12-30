@@ -2,12 +2,12 @@ type Contact { phone: String, email: String }
 type Sharing { organizationId: ID!, organizationName: String!, phone: Boolean!, email: Boolean! }
 type EventSharing { eventId: ID!, title: String!, date: String!, organizationName: String!, phone: Boolean!, email: Boolean! }
 type ContactProfile { revision: Int!, contact: Contact!, sharing: [Sharing!]!, events: [EventSharing!]! }
-type MySupply { id: ID!, eventId: ID, title: String, eventDate: String!, name: String!, quantity: Int!, revision: Int! }
-type SupplyContributor { name: String!, quantity: Int! }
+type MySupply { awaiting: Boolean!, id: ID!, eventId: ID, title: String, eventDate: String!, name: String!, quantity: Int!, revision: Int! }
+type SupplyContributor { awaiting: Boolean!, name: String!, quantity: Int! }
 type SupplyDate { id: ID!, eventDate: String!, revision: Int!, remaining: Int!, mine: Int!, open: Boolean! }
 type SupplyRequest {
   id: ID!, name: String!, description: String!, durable: Boolean!, quantity: Int!, revision: Int!
-  remaining: Int!, mine: Int!, dates: [SupplyDate!]!, contributors: [SupplyContributor!]!
+  remaining: Int!, mine: Int!, awaiting: Boolean!, dates: [SupplyDate!]!, contributors: [SupplyContributor!]!
 }
 input SupplyInput {
   eventId: ID!, id: ID, revision: Int, name: String!, description: String!, durable: Boolean!, quantity: Int!
@@ -36,6 +36,7 @@ input BillingGrantInput {
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  reconfirmations(managedEvent: ID, returnKey: String): [PendingResponse!]!
   cancellationDates(eventId: ID!): [CancellationDate!]!
   cancellationPreview(selection: CancellationSelection!): CancellationImpact!
   cancellationInbox(returnKey: String, page: Int! = 0): CancellationInbox!
@@ -119,6 +120,7 @@ type Query {
 }
 type Mutation {
   deleteDraft(id: ID!, revision: Int!): Boolean!
+  respondToSchedule(eventId: ID!, ids: [ID!]!, confirm: Boolean!, agreed: Boolean! = false, returnKey: String): Boolean!
   cancelSchedule(selection: CancellationSelection!, version: String!, reason: String): CancellationImpact!
   setCancellationEmail(returnKey: String, subscribed: Boolean!, guestEmail: String): Boolean!
   joinShiftQueue(shiftId: ID!, requestId: ID!, answers: [AnswerInput!], automatic: Boolean! = false, guestEmail: String, returnKey: String): ID!
@@ -225,7 +227,7 @@ type AppInfo { approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingMo
 type Viewer { evaluationPricing: [BillingOffer!]!, systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
-enum RegistrationStatus { CONFIRMED CANCELLED }
+enum RegistrationStatus { CONFIRMED AWAITING_RECONFIRMATION CANCELLED }
 type SeriesSummary { id: ID!, title: String!, dates: Int! }
 "With groupSeries, each item represents its next or latest visible date. Counts include only authorized dates in the selected period."
 type EventPage { items: [Event!]!, total: Int!, series: [SeriesSummary!]! }
@@ -239,7 +241,7 @@ type Event { cancelled: Boolean!,
 type Job { rules: QueueRules!, questions: [Question!]!, revision: Int!, id: ID!, eventId: ID!, name: String!, description: String!, eligibility: String!, shifts: [Shift!]! }
 type Shift { cancelled: Boolean!, rules: QueueRules!, questions: [Question!]!, revision: Int!, id: ID!, jobId: ID!, startsAt: String!, endsAt: String!, capacity: Int!, filled: Int!, remaining: Int! }
 "Personal booking and time-conflict guidance; authoritative checks still run at signup."
-type SignupGuidance { queue: QueueInfo, shiftId: ID!, registrationId: ID, conflict: Boolean! }
+type SignupGuidance { awaiting: Boolean!, queue: QueueInfo, shiftId: ID!, registrationId: ID, conflict: Boolean! }
 type BookedSchedule { jobName: String!, startsAt: String!, endsAt: String!, timezone: String! }
 type Registration { cancelledBySchedule: Boolean!, answers: [Answer!]!, guest: Boolean!, booked: BookedSchedule!, reference: String!, id: ID!, status: RegistrationStatus!, participantName: String!, event: Event!, shift: Shift! }
 type AccessOverview { items: [AccessRow!]!, total: Int!, allEvents: [String!]! }
@@ -335,3 +337,5 @@ type CancellationImpact {
 }
 type CancellationInbox { available: Boolean!, subscribed: Boolean!, notices: [CancellationNotice!]! }
 type CancellationNotice { id: ID!, createdAt: String!, details: String!, reason: String }
+
+type PendingResponse { id: ID!, eventId: ID!, title: String!, participant: String, commitment: String!, interval: String!, conflict: Boolean! }

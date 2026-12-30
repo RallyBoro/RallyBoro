@@ -14,7 +14,7 @@ export function shiftStatus(event: Schedule, shift: G.SlotFragment, own: Guidanc
     return "Cancelled";
   }
   if (own?.registrationId) {
-    return "Registered";
+    return own.awaiting ? "Awaiting reconfirmation" : "Registered";
   }
   if (!shiftOpen(shift, now)) {
     return "Ended";
@@ -105,7 +105,7 @@ export function VolunteerSchedule({
             const registrationId = byShift.get(shift.id)?.registrationId;
             const status = shiftStatus(event, shift, byShift.get(shift.id), now);
             const range = shiftRange(shift, event.timezone);
-            const personal = status === "Registered" || status === "Time conflict";
+            const personal = !!registrationId || status === "Time conflict";
             const response = feedback?.shiftId === shift.id ? feedback : undefined;
             // A lost response may still be followed by a confirmed booking.
             const problem = status !== "Registered" && response?.error;

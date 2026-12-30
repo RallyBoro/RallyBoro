@@ -264,7 +264,7 @@ public class Guests {
     var guest = entry(returnKey);
     var bookings =
         data.registrations()
-            .findByParticipantUserIdAndStatusAndBookedEndAfterOrderByBookedStartAscIdAsc(
+            .findByParticipantUserIdAndStatusAndResponseIdIsNullAndBookedEndAfterOrderByBookedStartAscIdAsc(
                 guest.getUserId(), RegistrationStatus.CONFIRMED, Instant.now());
     if (registrationId == null) {
       return RallyCalendar.render(bookings);
@@ -309,7 +309,7 @@ public class Guests {
             .map(r ->
                 new GuestRegistration(
                     r.getId(),
-                    r.getStatus().name(),
+                    r.participationStatus(),
                     ScheduleReader.registrationShift(shifts, r),
                     ScheduleReader.booked(r)))
             .toList();

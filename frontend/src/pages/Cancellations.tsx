@@ -216,7 +216,7 @@ export function CancellationInbox({
     <>
       {preferences && data.available && (
         <section className="panel">
-          <h2>Cancellation emails</h2>
+          <h2>Cancellation and schedule change notifications</h2>
           {returnKey && !data.subscribed && (
             <label>
               Reenter your verified guest email
@@ -230,14 +230,14 @@ export function CancellationInbox({
               checked={data.subscribed}
               onChange={(e) => void save(e.target.checked)}
             />
-            Email me if an event or shift I’ve committed to is cancelled.
+            Email me if an event or shift I’ve committed to is cancelled, rescheduled or moved to another location.
           </label>
           {error && <Alert>{error}</Alert>}
         </section>
       )}
       {(!preferences || returnKey) && (page > 0 || data.notices.length > 0) && (
         <section className="panel">
-          <h2>Organizer cancellations</h2>
+          <h2>Cancellations and schedule changes</h2>
           {data.notices.map((n) => (
             <article key={n.id} className="cancellation-notice">
               <small>{new Date(n.createdAt).toLocaleString()}</small>
@@ -250,8 +250,8 @@ export function CancellationInbox({
             </article>
           ))}
           <div className="action-row">
-            {page > 0 && <button onClick={() => setPage(page - 1)}>Newer cancellations</button>}
-            {data.notices.length === 20 && <button onClick={() => setPage(page + 1)}>Older cancellations</button>}
+            {page > 0 && <button onClick={() => setPage(page - 1)}>Newer notices</button>}
+            {data.notices.length === 20 && <button onClick={() => setPage(page + 1)}>Older notices</button>}
           </div>
         </section>
       )}

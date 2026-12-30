@@ -12,4 +12,6 @@ public interface EventManagerRepository extends LockedRepository<EventManagerEnt
   List<EventManagerEntity> findByIdEventIdInOrderByUserDisplayName(List<UUID> events);
 
   List<EventManagerEntity> findByIdEventId(UUID event, Pageable page);
+
+  void deleteByIdEventId(UUID eventId);
 }

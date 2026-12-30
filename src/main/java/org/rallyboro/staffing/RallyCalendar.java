@@ -26,6 +26,9 @@ final class RallyCalendar {
     var stamp = UTC.format(Instant.now());
     for (var job : event.jobs()) {
       for (var shift : job.shifts()) {
+        if (shift.cancelled()) {
+          continue;
+        }
         line(out, "BEGIN:VEVENT");
         line(out, "UID:" + shift.id() + "@rallyboro.org");
         line(out, "DTSTAMP:" + stamp);

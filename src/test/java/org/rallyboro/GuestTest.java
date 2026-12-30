@@ -156,7 +156,7 @@ class GuestTest extends PostgresIntegrationTest {
   }
 
   @Test
-  void mySupplies_UnpublishedEvent_GuestCanWithdrawWithoutSeeingPrivateDetails() throws Exception {
+  void mySupplies_AttendeeAccessRemoved_GuestCanWithdrawWithoutSeeingPrivateDetails() throws Exception {
     var key = guest("Chairs guest");
     var request = supplies.save(owner, new SupplyInput(event, null, null, "Chairs", "", true, 2));
     var source = staffing.event(owner, event);
@@ -167,10 +167,7 @@ class GuestTest extends PostgresIntegrationTest {
     var dates = List.of(Map.of("id", request, "eventDate", source.eventDate(), "revision", 0, "previous", 0));
     assertThat(gql(browser, mutation, Map.of("key", key, "dates", dates, "q", 2)).at("/data/commitSupply").asBoolean())
         .isTrue();
-    staffing.saveEvent(
-        owner,
-        new EventInput(
-            event, org, source.title(), "", "", source.eventDate(), "UTC", "HIDDEN", false, source.revision()));
+    invitations.remove(owner, event, guestId(key));
     var mine =
         gql(browser, "query($key:String!){mySupplies(returnKey:$key){id eventId title quantity}}", Map.of("key", key))
             .at("/data/mySupplies/0");

@@ -223,6 +223,7 @@ public final class Models {
       boolean published,
       String firstPublishedAt,
       String publishedAt,
+      boolean cancelled,
       List<JobData> jobs) {}
 
   public record PublicSearchInput(
@@ -251,6 +252,7 @@ public final class Models {
       String timezone,
       String organizationName,
       boolean signupOpen,
+      boolean cancelled,
       List<JobData> jobs) {}
 
   public record JobData(
@@ -274,7 +276,8 @@ public final class Models {
       int remaining,
       int revision,
       List<Question> questions,
-      QueueRules rules) {}
+      QueueRules rules,
+      boolean cancelled) {}
 
   public record SignupGuidance(UUID shiftId, UUID registrationId, boolean conflict, ShiftQueue.Info queue) {}
 
@@ -283,6 +286,7 @@ public final class Models {
   public record RegistrationData(
       UUID id,
       String status,
+      boolean cancelledBySchedule,
       UUID participantUser,
       String participantName,
       String reference,

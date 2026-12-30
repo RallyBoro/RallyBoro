@@ -1,3 +1,4 @@
+import { CancelSchedule } from "./Cancellations";
 import { Apply, Counts, queued, Review } from "./ShiftQueue";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -95,7 +96,7 @@ export function Coverage({
   const [busy, setBusy] = useState(false);
   const { shifts, active, openings, open } = availability(event, now);
   const filled = shifts.reduce((total, s) => total + s.filled, 0);
-  const capacity = shifts.reduce((total, s) => total + s.capacity, 0);
+  const capacity = shifts.reduce((total, s) => total + (s.cancelled ? 0 : s.capacity), 0);
   const participants = people.data?.assignmentCandidates ?? [];
   const candidates = participants.slice(0, pageSize);
   const person = candidates.find((p) => p.id === personId);
@@ -300,7 +301,7 @@ export function Coverage({
                           {eligibility && <p>Please note · {eligibility}</p>}
                         </div>
                         <span>
-                          {ended && "Ended · "}
+                          {shift.cancelled ? "Cancelled · " : ended && "Ended · "}
                           {shift.filled}/{shift.capacity} filled
                         </span>
                         {own && shiftOpen(shift, now) ? (
@@ -346,9 +347,16 @@ export function Coverage({
                             <UserPlus size={16} aria-hidden /> Assign
                           </button>
                         )}
+                        {!ended && event.published && !event.cancelled && (
+                          <CancelSchedule
+                            event={event}
+                            shift={{ id: shift.id, label: job + " · " + range }}
+                            changed={onChanged}
+                          />
+                        )}
                       </header>
                       <Counts info={guidance.get(shift.id)?.queue} />
-                      <Review shiftId={shift.id} changed={onChanged} version={event} />
+                      {!shift.cancelled && <Review shiftId={shift.id} changed={onChanged} version={event} />}
                       {feedback?.shiftId === shift.id &&
                         (feedback.error ? (
                           <Alert>{feedback.error}</Alert>

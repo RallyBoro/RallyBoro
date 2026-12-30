@@ -94,6 +94,12 @@ public class ShiftRequest {
     }
   }
 
+  public void cancel(Instant now) {
+    status = QueueStatus.CANCELLED;
+    resolvedAt = now;
+    recipient = null;
+  }
+
   public void withdraw() {
     status = QueueStatus.WITHDRAWN;
     resolvedAt = Instant.now();

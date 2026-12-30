@@ -1,3 +1,4 @@
+import { CancellationInbox } from "./Cancellations";
 import { ContactSettings } from "./Contacts";
 import { useState, type FormEvent } from "react";
 import { client, csrf, message } from "../api";
@@ -71,6 +72,7 @@ export function Account({
       </div>
       <SignInMethods onPassword={setPassword} />
       <ContactSettings />
+      <CancellationInbox preferences />
       <details className="panel">
         <summary>Account ID</summary>
         <p>{accountId}</p>

@@ -88,9 +88,9 @@ export function EvaluationNotice({ organizationId, compact }: { organizationId: 
     <aside className="info evaluation-notice">
       <strong>Free during evaluation</strong>
       <p>
-        Publish now at no charge. After evaluation, publishing, republishing or changing an event’s dates or times will
-        require an event credit{cost ? " (" + cost + " for one event)" : ""} or a prepaid pass. Events you publish now
-        can stay published for free.
+        Publish now at no charge. After evaluation, publishing or changing an event’s dates or times will require an
+        event credit{cost ? " (" + cost + " for one event)" : ""} or a prepaid pass. Events you publish now can stay
+        published for free.
       </p>
       {organizer && (
         <a target="_blank" rel="noopener noreferrer" href={"/organizations/pricing?organization=" + organizationId}>
@@ -113,7 +113,7 @@ export function OpenSignups({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uncovered, setUncovered] = useState(false);
-  if (!event.canManage || event.signupOpen || Date.parse(event.endsAt) <= Date.now()) {
+  if (event.cancelled || !event.canManage || event.signupOpen || Date.parse(event.endsAt) <= Date.now()) {
     return null;
   }
   const hidden = event.visibility === "HIDDEN";

@@ -18,8 +18,8 @@ Planning and signup share an event instance but remain separate sections. Keep p
 - A Job has a name, description, and eligibility information.
 - A Shift applies a job at a date, start time, end time, and capacity; one job may have many shifts.
 - Event templates or a first event provide the starting structure for events in a series, including jobs and shifts. Planning tasks and shifts remain separate.
-- Prevent overlapping confirmed registrations for one person. Eligibility information can also be reviewed by a manager on approval-required shifts; qualification checking is not assumed to be automated. Conflict handling for multiple pending requests remains open.
-- Waitlists are required.
+- Prevent overlapping confirmed registrations for one person. Eligibility information can also be reviewed by a manager on approval-required shifts; qualification checking is not assumed to be automated. Pending requests may overlap. Check conflicts when confirming a place.
+- Support [shift approvals and waitlists](#shift-approvals-and-waitlists) as independent, optional features.
 - Users with the relevant organization/event management permissions assign event owners. Owners propose reusable changes; approval of template updates requires the corresponding management permission. These are scoped authorities, not global account roles; the exact permission breakdown remains to be designed.
 - Template changes never alter an ongoing event. A completed event may become a template after personal and execution-history data is removed.
 - Volunteers may cancel. Show cancellation and waitlist status without requiring notifications. Any future push delivery must respect deployment policy, volunteer preferences and abuse controls.
@@ -44,7 +44,7 @@ The first slice uses paired manual venue coordinates, opt-in listing distinct fr
 
 ## Mobile and desktop experience, and notifications
 
-Mobile and desktop experiences are equally important. Keep registration status available in the responsive web interface without requiring push permission. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) plans opt-in Web Push only for significant changes affecting a volunteer, such as cancellations, time or venue changes, assignments, approval decisions and waitlist offers. Calendar apps handle routine reminders. Defer SMS and email event alerts indefinitely. Existing verification, guest access and recovery emails serve separate purposes. Delivery eligibility remains independent of payment and visibility.
+Keep shift status available on mobile and desktop without push permission. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) reserves opt-in Web Push for significant changes. Calendar apps handle reminders. [Automatic promotion confirmation](#deployment-settings-and-notification-delivery) and [cancellation notices](#organizer-cancellations) have independent consent. Defer SMS and other event email. Keep identity and guest recovery mail separate.
 
 ## Stakeholder proposal: consent-based phone sharing
 
@@ -58,17 +58,76 @@ Recorded 2026-11-19 for design discussion. This proposes revising the earlier ab
 
 Until this policy is settled, interpret older blanket privacy statements as the original baseline, with this scoped phone-sharing exception under discussion.
 
-## Requested capability: approval-required shifts
+## Organizer cancellations
 
-An event manager can mark a shift as requiring approval, for example to check age or training qualifications. A signup is then a **pending request**, not a confirmed assignment.
+An event manager can cancel one unfinished shift or a published, unfinished event. For a series, start with this date, this and following dates, or all remaining dates. Review the individual dates, adjust the selection and explicitly confirm a multi-date action. Only manageable, eligible dates appear. Drafts and finished events stay untouched. A never-published draft can be deleted from the editor once there are no manager invitations referencing it.
 
-- Pending requests do not consume or reserve shift capacity and do not prevent other volunteers from applying.
-- Show volunteers how many requests are awaiting approval, separately from approved assignments and remaining capacity. A visible count does not imply public applicant names or qualification details.
-- Clearly tell applicants that their request is awaiting approval and does not guarantee a place.
-- Capacity is consumed only when a manager approves an assignment. Approval must check remaining capacity and applicable overlap rules atomically, including simultaneous approvals.
-- Pending qualification review and a capacity waitlist are distinct concepts. Decide what happens when capacity fills before a pending request is reviewed, and whether applications may continue after all places are assigned.
+The preview counts shifts, confirmed registrations, supply commitments, pending and waitlisted requests, distinct committed participants, eligible email recipients and credits to return. A change to the selection or impact requires a fresh preview. The organizer can share a plain-text reason of up to 500 characters. Cancellation is permanent. The system retains who cancelled and when.
 
-Proposed state labels are Pending, Approved, Declined, and Withdrawn; exact names and transitions remain open. Also define reviewer permissions, required evidence, review history, whether qualifications can be reused, pending-request conflicts, and behavior when approval requirements change after people sign up. Do not assume first-come approval, automated qualification verification, or a capacity guarantee for pending applicants.
+Cancelling an event closes signup, removes it from discovery, cancels unfinished shifts and releases supplies for that occurrence. A single shift cancellation leaves other shifts and supplies intact. Keep completed work and booking history. Close affected requests without promoting anyone. Personal calendar feeds drop cancelled commitments at refresh. Files already imported into another calendar cannot update themselves.
+
+Participants see their own notices in My registrations or the guest portal, even without email. Request-only participants get an in-app notice. Confirmed volunteers and supply providers can opt into email separately from automatic promotion. Each operation creates at most one private notice per person across selected dates. See [delivery settings](running.md#cancellation-email) and [credit eligibility](billing.md#from-draft-to-published-event).
+
+## Shift approvals and waitlists
+
+Agreed December 29, 2026 for [phase 4](../roadmap/04-staffing-controls.md). Immediate signup remains the default.
+
+### One queue per shift
+
+Approval answers whether a participant is eligible. Waitlisting answers whether an eligible participant can wait for capacity. Track both in one queue. A confirmed place is an ordinary registration. Only confirmed registrations consume capacity, block overlapping confirmations and appear in personal calendar exports.
+
+Set **Require approval** and **Allow waitlist** independently on a job. Each shift inherits each setting unless the organizer overrides it. Hide unavailable controls and enforce deployment limits on the server.
+
+| Approval | Waitlist | Places available | Shift full |
+| --- | --- | --- | --- |
+| Off | Off | Sign up immediately | No new signup |
+| On | Off | Apply for review | No new application. Existing requests stay pending |
+| Off | On | Sign up immediately | Join the waitlist |
+| On | On | Apply for review | Apply for review. Approval can put the applicant on the waitlist |
+
+Keep publication, open signup and participant access checks in force. Pending requests never reserve places or limit how many people can apply while a shift has space. Enforce abuse limits and allow at most one active request per participant and shift. Retries must not create duplicate entries.
+
+### Application and review
+
+- Show **Apply for shift** when review is required. Explain that applying does not guarantee a place. Collect existing optional job and shift answers. No scoring, required answers, uploads or automatic disqualification.
+- Organization managers, organization-wide organizers and managers of the specific event can review applications, including their own. System administration alone confers no review permission. Direct organizer assignment counts as approval and still enforces normal assignment checks.
+- An approval with room and no conflict creates a confirmed registration atomically. At capacity, approval moves the applicant to the waitlist if enabled. Otherwise preserve the pending request for later review or decline. An approval decision alone never guarantees a place.
+- Pending applications may overlap each other and confirmed shifts. Flag conflicts for reviewers. Never withdraw another application automatically. Recheck conflicts at confirmation, including when approving or promoting someone.
+- Volunteers may withdraw a pending or waitlisted request and reapply after withdrawal or decline. Record each decision, reviewer and timestamp. Reapplication starts a new request without erasing the prior decision. Do not collect reviewer comments or rejection explanations. Confirmed volunteers use normal registration cancellation.
+- Enabling review preserves confirmed registrations. Turning off review on a shift leaves existing applications for manual resolution. Resolve pending applications before deleting a shift. Stop new applications and review decisions when the event begins.
+
+### Volunteer and organizer views
+
+Show pending and waitlisted counts separately from confirmed and remaining places. A participant sees their own status and waitlist position in **My registrations** or through their guest return link. Explain that position can change as earlier applications are approved and does not guarantee the next opening. Keep status available without notifications.
+
+Integrate review into organizer coverage. Only authorized reviewers can browse applicant identities and qualification answers. Applicants retain access to their own information. Public discovery never exposes the queue. Contact sharing remains a separate permission.
+
+### Promotion and consent
+
+Order the waitlist by original application time, including when approval comes later. An unapproved request never blocks an eligible participant. When a place opens, select the earliest eligible volunteer who opted into automatic promotion. Skip unapproved, conflicting and opted-out participants without deleting their entries or resetting their timestamps. Recheck eligibility, capacity and overlap in the same transaction that creates a registration.
+
+| Path | Requirements |
+| --- | --- |
+| Automatic | Explicit per-shift opt-in, verified email, configured email delivery and at least the deployment cutoff remaining before the shift starts |
+| Manual | An authorized organizer chooses any eligible volunteer and explicitly confirms they contacted the volunteer and obtained agreement |
+
+Automatic promotion defaults to unchecked. Recheck consent, verified email and deployment mail availability before promoting anyone automatically. Show the actual cutoff and explain that promotion creates a confirmed commitment and sends a confirmation email. Volunteers can change their preference or leave the waitlist before promotion. At the default cutoff, exactly 24 hours remaining qualifies. With less time remaining, only manual promotion is available. Use the shift start instant, including for overnight events.
+
+A volunteer without verified email can still join the waitlist and be promoted manually. Manual promotion also works when mail is disabled or the volunteer opted out. It cannot override approval, capacity or conflict checks. No expiring offers or acceptance timers are required.
+
+### Deployment settings and notification delivery
+
+| Environment variable | Default | Effect |
+| --- | --- | --- |
+| `RALLYBORO_APPROVALS_ENABLED` | `false` | Enable approval settings and review workflows |
+| `RALLYBORO_WAITLISTS_ENABLED` | `false` | Enable waiting for capacity and promotion |
+| `RALLYBORO_AUTO_PROMOTION_CUTOFF_HOURS` | `24` | Minimum elapsed hours before shift start for automatic promotion across the deployment |
+
+Joining a waitlist, an approval or decline alone, and manual promotion send no email. Consent covers only the automatic confirmation. It grants no permission for other mail, reminders, broadcasts, contact disclosure or Web Push.
+
+Write the confirmed registration, queue transition and one durable email request in the same database transaction. Use a transactional outbox keyed by promotion and channel. A background worker delivers committed requests, retries transient failures with bounds and surfaces permanent failures to authorized organizers without exposing private addresses. A rollback leaves no notification. Retries must not create a second registration or notification request. A failed delivery leaves the confirmed status visible.
+
+[Phase 6](../roadmap/06-notifications-calendars-outputs.md#opt-in-web-push-for-significant-changes) can reuse the outbox for independently opted-in Web Push. A promotion that also creates an assignment triggers only one alert per channel. Calendar apps handle reminders.
 
 ## Supply signups
 
@@ -106,9 +165,9 @@ Decide who can view answers, how long to retain them and whether organizers need
 
 ## Publication and optional billing
 
-Publication is required for participation on every deployment. An organizer can keep drafts indefinitely and preview signup without creating registrations. The server must reject new volunteer signups, guest signups and organizer assignments unless the occurrence is published, signup is open and access checks pass. Invitations, QR codes and public discovery do not override these checks. A published event can be private or unlisted. Unpublishing prevents new signups and preserves billing history.
+Publication is required for participation on every deployment. An organizer can keep drafts indefinitely and preview signup without creating registrations. The server must reject new volunteer signups, guest signups and organizer assignments unless the occurrence is published, signup is open and access checks pass. Invitations, QR codes and public discovery do not override these checks. A published event can be private or unlisted. Publication is permanent. Close signup to pause participation or cancel the occurrence to end it permanently.
 
-Core staffing works without checkout. Only hosts that explicitly enable billing and configure at least one active payment provider enforce [event credits and prepaid passes](billing.md). Check each occurrence on publication, republication and changes to a published start or end instant, including private events. Permission to publish includes spending a credit. A prior redemption permanently covers that occurrence. Routine edits and changes to signup availability never trigger billing. Applying a pass or spending a credit never grants participant access.
+Core staffing works without checkout. Only hosts that explicitly enable billing and configure at least one active payment provider enforce [event credits and prepaid passes](billing.md). Check each occurrence on publication and changes to a published start or end instant, including private events. Permission to publish includes spending a credit. A prior redemption permanently covers that occurrence. Routine edits and changes to signup availability never trigger billing. Applying a pass or spending a credit never grants participant access.
 
 ## Event timing
 
@@ -128,13 +187,13 @@ Keep every occurrence’s local start date within one 12-month window beginning 
 
 Validate the complete proposed series on the server when creating, adding or rescheduling dates. Include drafts and past occurrences. Adding a date before the first occurrence can move the beginning of the window. Adding later dates never renews it. Reject an invalid batch as a whole and tell the organizer which dates fall outside the window. Offer a new series for the next period. Future templates can reuse the structure without carrying over volunteer or supply commitments.
 
-Standalone reusable templates, automatic recurrence, bulk shift signup and optional billing implementation remain future work.
+Templates and billing are independently configurable. Automatic recurrence and bulk shift signup remain future work.
 
 ## Architectural seams to preserve
 
 - Stable event-instance identifiers and revisioned templates capable of later holding jobs and relative shifts.
 - Separate planning authorization from public-signup authorization and public pages from committee views.
-- Distinct Job, Shift, VolunteerProfile, Participant, Registration, pending approval request, and WaitlistEntry concepts; do not overload Task or Membership, or treat approval-pending requests as capacity reservations.
+- Keep one shift queue with review status and original application time. Keep confirmed registrations separate from queue entries, tasks and memberships.
 - Provider-neutral notification and email interfaces.
 - Core event timezone, start/end dates, and scheduling anchor shared by planning and future signup.
 - Portable import/export for personal and organization data across deployments, including history and templates; preserve relationships without relying on one cloud provider's database backup format.
@@ -152,10 +211,9 @@ Open migration questions include archive format/version compatibility, identity 
 - How does event-required phone disclosure interact with optional or remembered consent, guest signup and dependent participants?
 - How are anonymous people matched for duplicate and overlap detection?
 - Are dependents reusable participant profiles? How are groups handled when capacity is insufficient?
-- Which qualification information is needed for approval-required shifts, who reviews it, and what evidence or review history is retained?
+- How long should application decisions and optional answers be retained?
 - Can volunteers see names or only capacity counts? Minor names must never be public.
 - May owners override conflicts? Are back-to-back shifts non-overlapping?
-- Is waitlist promotion automatic or offered with an expiration? Can owners reorder it?
 - Which lifecycle states control signup, and who opens or closes it?
 - What may change after registrations exist, and which changes notify volunteers?
 - Which significant changes, if any, should also alert organizers?
@@ -167,7 +225,7 @@ Open migration questions include archive format/version compatibility, identity 
 
 ## Earlier recommended assumptions (subject to the new direction)
 
-Earlier recommendations were: emailed secure management links for anonymous registrations; dependents under a primary contact; only capacity counts public; audited owner conflict overrides; end-equals-start is non-overlapping; waitlist offers with expiration; one downloadable ICS per volunteer per event; next year's planning allowed while only one instance is publicly active. These remain proposals, not newly accepted requirements. Email links and waitlist offers need reconciliation with each deployment's notification policy; same-template overlap also needs reconciliation with the retained planning rules.
+Earlier recommendations were: emailed secure management links for anonymous registrations; dependents under a primary contact; only capacity counts public; audited owner conflict overrides; end-equals-start is non-overlapping; waitlist offers with expiration (superseded by the promotion rules above); one downloadable ICS per volunteer per event; next year's planning allowed while only one instance is publicly active. These remain proposals, not newly accepted requirements. The agreed queue and notification rules above supersede the earlier offer proposal. Same-template overlap remains a planning question.
 
 ## Private-event attendee invitations — first implementation
 

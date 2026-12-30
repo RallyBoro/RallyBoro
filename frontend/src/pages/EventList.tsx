@@ -169,7 +169,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                   const next = active
                     .filter((s) => s.remaining > 0)
                     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
-                  const capacity = shifts.reduce((n, s) => n + s.capacity, 0);
+                  const capacity = shifts.reduce((n, s) => n + (s.cancelled ? 0 : s.capacity), 0);
                   const filled = shifts.reduce((n, s) => n + s.filled, 0);
                   const date = new Date(event.eventDate + "T12:00:00Z");
                   return (

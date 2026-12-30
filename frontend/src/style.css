@@ -1472,3 +1472,29 @@ progress::-moz-progress-bar {
   font-weight: normal;
   margin-top: 0.2rem;
 }
+.cancel-form {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cancel-form legend {
+  padding-block: 1rem;
+  font-weight: bold;
+}
+.cancel-dates {
+  max-height: 14rem;
+  overflow: auto;
+}
+.cancel-dates label,
+.cancel-form .check {
+  padding-block: 0.5rem;
+}
+.cancellation-notice {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

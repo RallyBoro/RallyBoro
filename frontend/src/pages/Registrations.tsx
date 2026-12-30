@@ -1,3 +1,4 @@
+import { CancellationInbox } from "./Cancellations";
 import { Requests } from "./ShiftQueue";
 import { MySupplies } from "./Supplies";
 import { CalendarTools, ShiftCalendar } from "./Calendar";
@@ -53,6 +54,7 @@ export function Registrations() {
         <h1>My registrations</h1>
       </div>
       <CalendarTools />
+      <CancellationInbox />
       <MySupplies />
       <Requests changed={load.refresh} />
       {error && <Alert>{error}</Alert>}
@@ -79,7 +81,13 @@ export function Registrations() {
                 <article className="registration-card" key={r.id}>
                   <div>
                     <span className={"badge " + (active ? "open" : "closed")}>
-                      {r.status === "CANCELLED" ? "Cancelled" : active ? "Confirmed" : "Ended"}
+                      {r.cancelledBySchedule
+                        ? "Cancelled by organizer"
+                        : r.status === "CANCELLED"
+                          ? "Cancelled"
+                          : active
+                            ? "Confirmed"
+                            : "Ended"}
                     </span>
                     <h2>
                       <Link to={"/events/" + r.event.id} state={{ from: location.pathname + location.search }}>

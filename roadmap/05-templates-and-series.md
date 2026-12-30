@@ -10,7 +10,7 @@ An organizer can reuse staffing structure, add dates to a series, and adjust eac
 
 ## Delivered event lifecycle
 
-[PR #49](https://github.com/RallyBoro/RallyBoro/pull/49) added explicit UTC intervals, publication history and supply signups. Events can span midnight and last up to 24 elapsed hours. All shifts must fit. Publishing a private or public event and opening signup are separate actions. Unpublishing closes signup. The server rejects new signups and assignments on drafts.
+[PR #49](https://github.com/RallyBoro/RallyBoro/pull/49) added explicit UTC intervals, publication history and supply signups. Events can span midnight and last up to 24 elapsed hours. All shifts must fit. Publishing a private or public event and opening signup are separate actions. Publication is permanent. Close signup to pause participation. Cancel an event to end it. The server rejects new signups and assignments on drafts.
 
 The [12-month window](../docs/volunteer-signup.md#planned-series-duration-limit) runs from the earliest local start date, including drafts and past occurrences. Adding or moving dates cannot extend the series beyond that window. Manual additions copy structure from the selected event. Each date starts hidden with signup closed and can be edited independently. See [phase 4](04-staffing-controls.md) for restrictions on changing booked schedules.
 

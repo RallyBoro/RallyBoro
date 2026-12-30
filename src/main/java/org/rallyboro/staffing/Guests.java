@@ -82,6 +82,7 @@ public class Guests {
       String endsAt,
       boolean signupOpen,
       boolean canParticipate,
+      boolean cancelled,
       List<JobData> jobs) {}
 
   public record GuestRegistration(UUID id, String status, ShiftData shift, BookedSchedule booked) {}
@@ -364,6 +365,7 @@ public class Guests {
         event.endsAt(),
         event.signupOpen(),
         event.canParticipate(),
+        event.cancelled(),
         event.jobs());
   }
 

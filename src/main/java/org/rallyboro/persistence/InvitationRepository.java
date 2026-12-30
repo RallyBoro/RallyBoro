@@ -14,4 +14,6 @@ public interface InvitationRepository extends LockedRepository<InvitationEntity,
   List<InvitationEntity> findByOrganizationId(UUID org, Pageable page);
 
   List<InvitationEntity> findByOrganizationIdAndCreatedByAndAcceptedByIsNull(UUID org, UUID user);
+
+  boolean existsByEventId(UUID eventId);
 }

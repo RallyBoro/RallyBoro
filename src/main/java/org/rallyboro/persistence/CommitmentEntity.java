@@ -8,6 +8,12 @@ import java.util.UUID;
 @Entity
 @Table(name = "supply_commitment")
 public class CommitmentEntity {
+  private boolean cancelled;
+
+  public void cancel() {
+    cancelled = true;
+  }
+
   @Id private UUID id;
   private UUID requestId;
   private UUID userId;
@@ -20,6 +26,10 @@ public class CommitmentEntity {
     this.requestId = requestId;
     this.userId = userId;
     this.quantity = quantity;
+  }
+
+  public UUID getId() {
+    return id;
   }
 
   public UUID getRequestId() {

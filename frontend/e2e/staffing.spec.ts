@@ -115,7 +115,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.getByRole("button", { name: "Add shift", exact: true }).click();
   await expect(page.getByLabel("Start (UTC)")).toBeEnabled();
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("button", { name: /Edit shift for Welcome team/ })).toHaveCount(1);
 
   await page.getByRole("button", { name: "New job" }).click();
@@ -124,7 +124,7 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await expect(page.getByRole("alert")).toHaveText("Enter a job name.");
   await expect(page.getByRole("alert")).toBeFocused();
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await page.getByRole("button", { name: "Edit details" }).click();
   await page.getByLabel("Event title").fill("Unsaved draft");
@@ -303,11 +303,14 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   // An uninvolved volunteer must get a safe way back from a hidden deep link.
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
   await page.getByRole("button", { name: "Edit details" }).click();
-  await page.getByLabel("Visibility").selectOption("HIDDEN");
-  await expect(page.getByLabel("Open volunteer signup")).not.toBeChecked();
-  await expect(page.getByLabel("Open volunteer signup")).toBeDisabled();
+  await expect(page.getByLabel("Visibility").locator('option[value="HIDDEN"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.goto("/events/new");
+  await page.getByLabel("Event title").fill("Unpublished draft");
+  await page.getByLabel("Date", { exact: true }).fill(date);
   await page.getByRole("button", { name: "Save event", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Event saved." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit event", exact: true })).toBeVisible();
+  const draftUrl = page.url().replace(/\/edit$/, "");
   const helperContext = await browser.newContext({
     viewport: info.project.use.viewport,
     isMobile: !!info.project.use.isMobile,
@@ -315,10 +318,10 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   });
   const helper = await helperContext.newPage();
   await login(helper, "helper");
-  await helper.goto(eventUrl);
+  await helper.goto(draftUrl);
   await expect(helper.getByRole("alert")).toHaveText("This event is unavailable to your account.");
   await expect(helper.getByRole("button", { name: "Try again" })).toHaveCount(0);
-  await expect(helper.getByRole("heading", { name: title, exact: true })).toHaveCount(0);
+  await expect(helper.getByRole("heading", { name: "Unpublished draft", exact: true })).toHaveCount(0);
   await helper.getByRole("link", { name: "Back to Events" }).click();
   await expect(helper.getByRole("heading", { name: "Find your next shift" })).toBeVisible();
   await helperContext.close();
@@ -634,7 +637,7 @@ test("startCheckout_OrganizerReturnsAndChangesMethod_KeepsOnePendingPurchase", a
   await page.getByRole("button", { name: /10 event credits/ }).click();
   await expect(page.getByText(/New credit balance/)).toBeVisible();
   await expect(page.getByText(/Total · \$9.00 USD/)).toBeVisible();
-  await expect(page.getByText(/Purchases and credit redemptions are final/)).toBeVisible();
+  await expect(page.getByText(/Purchases are final/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const origin = new URL(page.url()).origin;
   await page.route("https://checkout.invalid/**", async (route) => {
@@ -731,5 +734,13 @@ test("approval keeps the place open until a manager confirms the application", a
   await expect(slot).toContainText("1/1 filled");
   await second.reload();
   await expect(second.getByRole("button", { name: /Cancel my shift/ })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel event", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Cancel event" });
+  await expect(dialog).toContainText("1 confirmed");
+  await dialog.getByLabel(/Reason/).fill("Weather closure");
+  await dialog.getByRole("button", { name: "Confirm cancellation" }).click();
+  await expect(page.locator(".schedule-path")).toContainText("Cancelled");
+  await second.goto("/my-registrations");
+  await expect(second.getByText(/Weather closure/).first()).toBeVisible();
   await second.close();
 });

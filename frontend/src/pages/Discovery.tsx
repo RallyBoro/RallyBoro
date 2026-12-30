@@ -237,11 +237,13 @@ export function PublicEventView({
               <p>{event.location || "Location to be confirmed"}</p>
               <p className="event-description">{event.description}</p>
               <p>
-                {state?.open
-                  ? "Signup is open to organization members and invited attendees."
-                  : !event.signupOpen
-                    ? "Volunteer signup is closed."
-                    : state?.label}
+                {event.cancelled
+                  ? "Event cancelled"
+                  : state?.open
+                    ? "Signup is open to organization members and invited attendees."
+                    : !event.signupOpen
+                      ? "Volunteer signup is closed."
+                      : state?.label}
               </p>
               {state?.open &&
                 (viewer ? (
@@ -266,13 +268,15 @@ export function PublicEventView({
                   <div className="shift-row" key={shift.id}>
                     <span>{shiftRange(shift, event.timezone)}</span>
                     <strong>
-                      {!state?.active.includes(shift)
-                        ? "Ended"
-                        : !event.signupOpen
-                          ? "Signup closed"
-                          : shift.remaining
-                            ? count(shift.remaining, "place") + " open"
-                            : "Full"}
+                      {shift.cancelled
+                        ? "Cancelled"
+                        : !state?.active.includes(shift)
+                          ? "Ended"
+                          : !event.signupOpen
+                            ? "Signup closed"
+                            : shift.remaining
+                              ? count(shift.remaining, "place") + " open"
+                              : "Full"}
                     </strong>
                   </div>
                 ))}

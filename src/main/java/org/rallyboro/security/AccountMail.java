@@ -109,17 +109,17 @@ public class AccountMail {
     return tag(email);
   }
 
-  public byte[] promotionRecipient(UUID request, CredentialEntity credential, GuestAccessEntity guest, String input) {
+  public byte[] verifiedRecipient(UUID request, CredentialEntity credential, GuestAccessEntity guest, String input) {
     if (credential != null && credential.getVerifiedEmail() != null) {
       return key.encrypt(request, email(credential));
     }
     if (guest != null && guest.matchesEmail(tag(address(input)))) {
       return key.encrypt(request, address(input));
     }
-    throw new DomainException(DomainErrorCode.INVALID_INPUT, "Use your verified email for automatic promotion.");
+    throw new DomainException(DomainErrorCode.INVALID_INPUT, "Use your verified email address.");
   }
 
-  public String promotionAddress(UUID request, byte[] encrypted, CredentialEntity credential, GuestAccessEntity guest) {
+  public String verifiedAddress(UUID request, byte[] encrypted, CredentialEntity credential, GuestAccessEntity guest) {
     if (encrypted == null) {
       return null;
     }

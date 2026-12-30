@@ -1,3 +1,4 @@
+import { CancellationInbox } from "./Cancellations";
 import { Requests } from "./ShiftQueue";
 import { useSignupQuestions } from "./Questions";
 import { MySupplies, Supplies } from "./Supplies";
@@ -538,6 +539,7 @@ function GuestPortal({
         </div>
       </header>
       {event.description && <p className="event-intro">{event.description}</p>}
+      <CancellationInbox preferences returnKey={returnKey} version={portal} />
       <SeriesLinks dates={portal.dates} id={event.id} guest />
       <div className="schedule-path">
         <span className="small muted">Guest · {portal.displayName}</span>
@@ -562,7 +564,7 @@ function GuestPortal({
         <summary>Import a calendar</summary>
         <p>Download a one-time copy for Apple Calendar, Google Calendar or Outlook.</p>
         <div className="action-row">
-          {event.canParticipate && <CalendarDownload guestKey={returnKey} eventId={event.id} />}
+          {!event.cancelled && event.canParticipate && <CalendarDownload guestKey={returnKey} eventId={event.id} />}
           <CalendarDownload guestKey={returnKey} />
         </div>
         <p className="small muted">
@@ -570,7 +572,7 @@ function GuestPortal({
           confirmed bookings across dates on this link.
         </p>
       </details>
-      {event.canParticipate && (
+      {!event.cancelled && event.canParticipate && (
         <Supplies
           key={event.id + String(event.signupOpen)}
           eventId={event.id}

@@ -16,6 +16,18 @@ import org.rallyboro.domain.RegistrationStatus;
 @Entity
 @Table(name = "registration")
 public class RegistrationEntity {
+  private boolean cancelledBySchedule;
+
+  public boolean isCancelledBySchedule() {
+    return cancelledBySchedule;
+  }
+
+  public void cancelSchedule(Instant now) {
+    cancelledBySchedule = true;
+    status = RegistrationStatus.CANCELLED;
+    updatedAt = now;
+  }
+
   @Column(name = "booked_job", length = 120)
   private String bookedJob;
 

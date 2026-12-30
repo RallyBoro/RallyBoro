@@ -1,3 +1,4 @@
+import { CancelSchedule } from "./Cancellations";
 import { Templates } from "./Templates";
 import { useSignupQuestions } from "./Questions";
 import { Supplies } from "./Supplies";
@@ -163,15 +164,21 @@ function Schedule({ id }: { id: string }) {
       <SeriesLinks dates={load.data.seriesDates} id={id} from={from} />
       {event.canManage && (
         <div className="schedule-actions">
-          <OpenSignups event={event} onChanged={refresh} />
-          <Link className="button" to={edit} state={{ from }}>
-            <Pencil size={16} aria-hidden /> Edit event
-          </Link>
-          {event.canAddDates && <AddDates event={event} onChanged={refresh} />}
+          {!event.cancelled && (
+            <>
+              {" "}
+              <OpenSignups event={event} onChanged={refresh} />
+              <Link className="button" to={edit} state={{ from }}>
+                <Pencil size={16} aria-hidden /> Edit event
+              </Link>
+              {event.canAddDates && <AddDates event={event} onChanged={refresh} />}
+              <EventAccess event={event} onChanged={refresh} />
+              {event.published && Date.parse(event.endsAt) > now && <CancelSchedule event={event} changed={refresh} />}
+            </>
+          )}
           {session?.templatesEnabled && event.canAddDates && (
             <Templates organizationId={event.organizationId} source={{ event, count: load.data.seriesDates.length }} />
           )}
-          <EventAccess event={event} onChanged={refresh} />
         </div>
       )}
       <div className="schedule-links">
@@ -187,7 +194,7 @@ function Schedule({ id }: { id: string }) {
         </details>
       </div>
       {event.description && <p className="event-intro">{event.description}</p>}
-      {(event.canParticipate || event.canManage) && (
+      {!event.cancelled && (event.canParticipate || event.canManage) && (
         <Supplies
           key={event.id + String(event.signupOpen)}
           eventId={event.id}

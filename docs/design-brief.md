@@ -4,7 +4,7 @@ title: "RallyBoro \u2014 Product and Architecture Design Brief"
 
 # RallyBoro — Product and Architecture Design Brief
 
-**Working draft 0.7 · November 27, 2026 · For discussion**
+**Working draft 0.8 · December 29, 2026 · For discussion**
 
 RallyBoro helps organizers staff community events and helps volunteers find and manage shifts, with equal importance given to mobile and desktop experiences. It is designed for occasional use, low operating cost, private contact information, and deployment in infrastructure chosen by the operator.
 
@@ -55,8 +55,8 @@ These are qualitative acceptance goals, not yet a complete test plan or quantifi
 | Job | A staffing role with a name, description, and eligibility information. |
 | Shift | A job at a date and start/end time, with a staffing capacity. One job may have many shifts. |
 | Volunteer profile and participant | The person managing their details and the person actually participating may differ, such as a parent registering children. |
-| Registration | A participant's shift signup and its status. For approval-required shifts, a pending request is not a confirmed place and consumes no capacity. |
-| Waitlist entry | A request for a place when capacity is unavailable. Promotion rules remain open. |
+| Registration | A confirmed shift assignment and its subsequent history. Only confirmed places consume capacity. |
+| Shift queue entry | One participant’s application and review status, original request time and promotion preference. A participant awaiting review or capacity holds no place. |
 | Contact information | Protected volunteer details, with a scoped phone-sharing exception under discussion. Collection, verification, organizer disclosure, and notification delivery are separate concerns. |
 
 A series starts from an initial template or first event. Each occurrence receives its own starting structure and can then be adjusted independently, including the number of shifts and staffing capacity. Newly added occurrences default to **hidden with signup disabled**.
@@ -77,12 +77,12 @@ The first phase-3 implementation slice adds local username/password accounts and
 | Local public-event discovery | Search for public events by proximity to a location on mobile, desktop, and through the API. Private/hidden events remain excluded. | Initial boundary: anonymous/current-deployment browsing, explicit listing, optional device/manual search coordinates, manual venue coordinates, bounded dates/radius, no saved search location. City/address lookup remains future work; see decision 006. |
 | [Optional billing](billing.md) | Organization-owned credits and passes, one-time purchases and coverage per published occurrence. | Dispute handling, payment recovery and cross-deployment transfers. |
 | Organization access | Any signed-in user can create an organization and manage/invite within it; organization/event-scoped permissions, membership, and event creation. No organization bootstrap is required. | Exact grants, delegation/inheritance, ownership transfer, event ownership, and personal versus organization ownership. |
-| Staffing | Jobs, shifts, capacities, signup/cancellation, organizer assignment/removal, overlap prevention, waitlists, and approval-required shifts. Pending requests do not reserve places; pending counts are visible. | Qualification review, reviewer permissions, capacity at approval, waitlist interaction, conflict overrides, and changes after signup. |
+| Staffing | Immediate signup by default. Independent approval and waitlist settings on jobs with shift overrides. One queue feeds confirmed registrations. | Policy changes with active requests, retention and changes after signup. |
 | [Supply signups](volunteer-signup.md#supply-signups) | Request item, quantity, type and optional description. Commit consumables per event. Durable items can cover one, selected or all remaining dates, with later withdrawals by date. Commitments cannot exceed the unfilled quantity on any selected date. | — |
 | [Qualification questions](volunteer-signup.md#custom-qualification-questions) | Optional informational questions on jobs and shifts only. Shifts inherit job questions. Volunteers can confirm prior answers within a series. | Response requirements, visibility and retention. |
 | Volunteer access | Public-link participation without a required account, optional sign-in, and registering others. Proposed phone sharing can be voluntary or required by an event, with optional remembered organizer permission. | Verification, secure return access, group capacity, consent scope/revocation, recipient changes, and guardian/dependent contact handling. |
 | Templates and series | Create related occurrences from a template or first event; add later occurrences and customize each independently. | Baseline/version updates, date/time adjustment, and series-wide controls. |
-| Communication | Opt-in Web Push for significant changes only. Calendar apps handle reminders. Defer SMS and email event alerts. | Device support, delivery limits and subscription lifecycle. |
+| Communication | Automatic promotion confirmations and opt-in cancellation email. Optional Web Push for significant changes. Calendar reminders stay with calendar apps. | Device support, delivery limits and subscription lifecycle. |
 | Calendars | [Implemented calendar tools](api.md#personal-calendars) include iCalendar downloads, private account feeds and Google Calendar and Outlook links. | Verify refresh and cancellation behavior as scheduling evolves. |
 | Portability | Import/export personal and organization data between deployments, including history and templates. | Format/versioning, identity matching, conflict resolution, authority to migrate, and protected contact transfer. |
 | Operational outputs | Retain the need for rosters, coverage reports, check-in sheets, hours, printable schedules, and CSV outputs. | Which outputs are essential first. No unauthorized contact disclosure; whether phone-sharing consent permits exports remains open. |
@@ -93,9 +93,9 @@ Slack, Discord, and BAND integrations for owners are exploratory possibilities, 
 
 **Phone-sharing proposal.** An event could offer phone disclosure to authorized managers or require it as a clearly stated condition of signup. A volunteer could separately choose to remember permission for the same organizer, rather than being prompted repeatedly. Declining required disclosure would mean not signing up for that event; storing a phone number must not silently authorize sharing it. Define whether the organizer is an individual or organization, who can see the number, what happens when managers change, withdrawal of permission, exports, and dependent/guardian details. The earlier blanket no-contact-sharing rule is the baseline being reconsidered, not an unconditional restriction alongside an already approved exception.
 
-**Reminders and significant changes.** [Phase 6](../roadmap/06-notifications-calendars-outputs.md) adds opt-in Web Push for cancellations, schedule or venue changes, assignment changes, approval decisions and waitlist offers. Calendar apps handle routine reminders. Keep current status accessible without push permission. Verification and recovery email remain separate.
+**Reminders and significant changes.** [Phase 4](../roadmap/04-staffing-controls.md) queues automatic promotion confirmations and separately opted-in cancellation notices in the same transaction as the staffing change. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) can reuse it for separately opted-in Web Push. Keep status accessible without notifications. Verification, guest access and recovery mail remain separate.
 
-**Approval-required shifts.** A manager can flag a shift for qualification review, such as age or training. Applicants see a pending-request count and can apply without a promise of assignment. Pending requests do not hold places or block other applicants; only approved assignments consume capacity. Approval must enforce remaining capacity and applicable conflict rules atomically. Review-pending requests are distinct from capacity waitlists. Decide what happens if the shift fills before review, whether new applications remain open once fully assigned, and who can review qualifications. Automatic credential checks and first-come approval are not implied.
+**Approvals and waitlists.** The [unified shift queue](volunteer-signup.md#shift-approvals-and-waitlists) tracks review and capacity independently. Approval may confirm a place or leave the participant waiting. Automatic promotion requires opt-in, verified email, configured delivery and enough time before shift start. Manual promotion requires the organizer to confirm the volunteer agreed. Both paths enforce capacity and overlap rules atomically.
 
 ### Core product versus hosting policy
 
@@ -135,7 +135,7 @@ The following logical boundaries are proposed within one maintainable applicatio
 | Application API | GraphQL for browser users, agents, and integrations; a schema contract for the interface, agents, and integrations; input validation, consistent errors, authorization, and safe retry behavior. |
 | Identity and authorization | Separate authentication from permissions; scope actions to the relevant person, event, or organization. Use established identity components rather than custom authentication protocols. |
 | Event and staffing domain | Organizations, templates, series, occurrences, jobs, shifts, registrations, waitlists, visibility, and signup availability. Enforce capacity and business invariants at the server. |
-| Deployment policy and optional billing | Check funding on publication, republication and published interval changes. Keep provider calls and host pricing outside staffing logic. |
+| Deployment policy and optional billing | Check funding on publication and published interval changes. Keep provider calls and host pricing outside staffing logic. |
 | Contact protection and notifications | Encrypt contacts, track verification and scoped disclosure consent, authorize manager access, and enforce preferences and abuse controls for any future alerts. |
 | Persistence and background work | Durable domain records, migrations, historical attribution, and reliable deferred work where needed. Prefer a model that preserves relationships and supports atomic capacity changes; storage technology remains open. |
 | External adapters | Replaceable interfaces for identity, app notifications, calendar outputs, optional payment processors, and later integrations. Built-in SMS is not part of the preferred initial scope; verification channels remain open. Authenticate applicable provider callbacks. |
@@ -164,7 +164,7 @@ Define contact retention/deletion, volunteer consent for migration, historical a
 3. **Notification policy and identity.** How can guests and desktop users reliably learn about changes without depending on an alert?
 4. **Optional billing.** Resolve the [remaining billing decisions](billing.md#remaining-decisions) before enabling purchases.
 5. **Series behavior:** How are baselines versioned or updated, new dates generated, and shared changes proposed without surprising existing occurrences?
-6. **Staffing edge cases:** Who approves restricted shifts and checks qualifications? What happens when pending requests outnumber capacity, a shift fills before review, or pending requests overlap? How do waitlists, group signup, and post-signup changes interact?
+6. **Staffing changes.** How should existing queue entries be handled when a deployment disables a feature or an organizer reschedules a shift? How should group applications interact with limited capacity?
 7. **Contact consent, trust, and portability:** Should phone disclosure be optional or event-required? Who is the remembered organizer, how is permission withdrawn, and does it cover exports or migration? Who handles keys and protected data, including guardian details and independent host access?
 8. **Web Push.** How should we support guest devices, expire subscriptions and limit delivery costs?
 9. **Remaining technology and license choices:** With Java/Spring Boot, the Maven build foundation, and near-term self-hosting through Tailscale as the prototype direction, review the selected PostgreSQL/React/GraphQL pilot stack, settle provider configuration and real-data policies, and select a permissive license before broader release.

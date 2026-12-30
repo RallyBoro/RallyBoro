@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(name = "rallyboro.billing-enabled", havingValue = "true")
+@ConditionalOnProperty(name = "rallyboro.billing-mode", havingValue = "ENABLED")
 @Profile("!synthetic-payments")
 class PaymentAdapters {
   @Bean

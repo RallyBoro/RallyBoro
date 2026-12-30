@@ -301,3 +301,38 @@ if (email) {
     await audit(page, "signed-in reset", button(page, "Sign out and continue"));
   });
 }
+
+if (process.env.RALLYBORO_TEST_BILLING_MODE === "EVALUATION") {
+  test("audit_EvaluationPricing_ExplainsFreePublicationOnlyToOrganizers", async ({ page, browser, baseURL }) => {
+    await login(page, "organizer");
+    await page.getByRole("link", { name: "Pricing", exact: true }).click();
+    await audit(page, "planned prices", text(page, "Quarterly · 92-day pass"));
+    for (const amount of ["$1.00", "$4.75", "$9.00", "$20.00", "$4.99", "$13.99", "$39.99"]) {
+      await expect(text(page, amount)).toBeVisible();
+    }
+    for (const extra of ["5.3", "11.1", "25"]) {
+      await expect(text(page, extra + "% more credits per dollar")).toBeVisible();
+    }
+    await expect(page.locator(".billing-options button")).toHaveCount(0);
+    await page.goto("/events/new");
+    await audit(page, "evaluation notice", text(page, "Free during evaluation"));
+    await expect(page.locator(".evaluation-notice")).toContainText("$1.00 for one event");
+    await page.getByLabel("Event title").fill("Free publication");
+    await page
+      .getByLabel("Date", { exact: true })
+      .fill(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+    await button(page, "Save event").click();
+    await expect(button(page, "Open signups")).toBeVisible();
+    await expect(text(page, "Free during evaluation")).toBeVisible();
+    page.once("dialog", (dialog) => dialog.accept());
+    await button(page, "Open signups").click();
+    await expect(button(page, "Open signups")).toHaveCount(0);
+    await expect(text(page, "Free during evaluation")).toHaveCount(0);
+    const volunteer = await browser.newPage({ baseURL });
+    await login(volunteer, "volunteer");
+    await expect(volunteer.getByRole("link", { name: "Pricing", exact: true })).toHaveCount(0);
+    await volunteer.goto("/organizations/pricing");
+    await expect(heading(volunteer, "Page not found")).toBeVisible();
+    await volunteer.close();
+  });
+}

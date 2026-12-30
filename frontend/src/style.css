@@ -1459,3 +1459,16 @@ progress::-moz-progress-bar {
     grid-area: 1/2;
   }
 }
+.evaluation-notice {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  text-align: left;
+}
+.evaluation-notice p {
+  margin-block: 0.35rem;
+}
+.credit-value {
+  display: block;
+  font-weight: normal;
+  margin-top: 0.2rem;
+}

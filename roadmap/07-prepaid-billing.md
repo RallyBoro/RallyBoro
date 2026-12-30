@@ -10,9 +10,9 @@ Implement the [event credit and prepaid pass design](../docs/billing.md) so occa
 
 ## Current release decision
 
-**Further transaction processor work is deferred** pending the sole proprietorship and DBA arrangements. Keep billing disabled in production. Continue staffing development independently. The remaining processor work includes sandbox validation, reconciliation against processor records and recovery rehearsals.
+**Further transaction processor work is deferred** pending the sole proprietorship and DBA arrangements. Keep payment collection disabled in production. Continue staffing development independently. The remaining processor work includes sandbox validation, reconciliation against processor records and recovery rehearsals.
 
-[PR #61](https://github.com/RallyBoro/RallyBoro/pull/61) delivered organizer checkout. [PR #62](https://github.com/RallyBoro/RallyBoro/pull/62) added publication enforcement. Production billing remains disabled.
+[PR #61](https://github.com/RallyBoro/RallyBoro/pull/61) delivered organizer checkout. [PR #62](https://github.com/RallyBoro/RallyBoro/pull/62) added publication enforcement. Hosts can select `EVALUATION` to explain future pricing while publication stays free. Production payment collection remains disabled.
 
 ## Dependencies and release boundary
 
@@ -47,6 +47,7 @@ Before launch, rehearse payment recovery, disputes, duplicate-charge correction 
 ### Checkout and reconciliation
 
 - Verify the same USD purchase history includes credits and passes at their original price and quantity after catalog changes. A $1 sale including tax charges exactly 100 cents. Verify period boundaries, final-sale terms and separate reporting for grants and payment reversals.
+- In evaluation, verify organizers see future prices before publication, volunteers see no billing prompts, and no credit or payment records change. Verify existing events stay published when paid billing begins.
 - With billing off, publish public and private events without checkout, billing UI, credit accounting or processor calls, even if a processor is configured. Reject billing with no active provider, including a retiring-only configuration. A test adapter cannot satisfy production configuration.
 - Exercise Stripe alone, PayPal alone and both together on desktop and mobile. Verify that each method offers the same purchase terms and that card checkout requires no PayPal account.
 - Run the same adapter tests against the test implementation and both provider sandboxes. Reject invalid notifications and mismatched amounts or currencies. Verify abandoned checkouts, retries, delayed callbacks and recovery through status lookup.

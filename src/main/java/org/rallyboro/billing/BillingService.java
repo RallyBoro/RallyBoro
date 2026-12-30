@@ -104,6 +104,10 @@ public class BillingService {
     return new DomainException(DomainErrorCode.NOT_FOUND, "Billing record unavailable.");
   }
 
+  public List<Offer> evaluationPricing() {
+    return policy.mode() == BillingPolicy.Mode.EVALUATION ? policy.evaluationPricing() : List.of();
+  }
+
   public Account account(Actor actor, UUID organizationId, int offset) {
     policy.requireEnabled();
     Access.requireSession(actor);

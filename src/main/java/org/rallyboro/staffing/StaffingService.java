@@ -147,7 +147,14 @@ public class StaffingService {
                     !actor.personalKey() && m.isCanManage(),
                     !actor.personalKey() && (m.isCanManage() || m.isCanOrganize())))
             .toList();
-    return new Viewer(user.getId(), user.getDisplayName(), administrators.allows(actor), memberships);
+    return new Viewer(
+        user.getId(),
+        user.getDisplayName(),
+        administrators.allows(actor),
+        memberships,
+        !actor.agent() && memberships.stream().anyMatch(Membership::canOrganize)
+            ? billing.evaluationPricing()
+            : List.of());
   }
 
   public EventPage events(Actor actor, UUID org, int first, int offset) {

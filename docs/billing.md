@@ -6,7 +6,7 @@ title: "Event credits and prepaid passes"
 
 RallyBoro's planned hosted service charges organizations to publish events. Volunteers always participate for free. Every paid event includes the same features, whether public or private. The goal is a profitable side business at a price community organizers can afford. Covering operating costs is an acceptable outcome.
 
-This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. Organizer checkout supports Stripe and PayPal. The event save transaction enforces occurrence funding when billing is enabled. Keep production billing disabled.
+This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. Organizer checkout supports Stripe and PayPal. The event save transaction enforces occurrence funding when billing is enabled. Keep payment collection disabled until launch checks pass.
 
 ## Deployment policy
 
@@ -14,22 +14,25 @@ Billing is off by default. Hosts set their own prices and can offer Stripe, PayP
 
 | Billing | Active providers | Result |
 | --- | --- | --- |
-| Off | Any or none | Free operation without billing UI, accounting, payment checks or provider calls |
-| On | None | Configuration error, including when all providers are retiring |
-| On | Stripe only | **Pay with card** |
-| On | PayPal only | **Pay with PayPal** |
-| On | Stripe and PayPal | Offer both methods for the same purchase |
+| `DISABLED` | Any or none | Free operation without billing UI, accounting, payment checks or provider calls |
+| `EVALUATION` | Any or none | Free publication with an organizer notice and a read-only pricing page. No provider calls or billing transactions. |
+| `ENABLED` | None | Configuration error, including when all providers are retiring |
+| `ENABLED` | Stripe only | **Pay with card** |
+| `ENABLED` | PayPal only | **Pay with PayPal** |
+| `ENABLED` | Stripe and PayPal | Offer both methods for the same purchase |
 
 The following settings control deployment access and provider availability.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `RALLYBORO_BILLING_ENABLED` | `false` | Enable prepaid billing explicitly |
+| `RALLYBORO_BILLING_MODE` | `DISABLED` | Choose free operation, evaluation or paid publishing |
 | `RALLYBORO_STRIPE_STATUS` | `DISABLED` | Stripe [provider state](#provider-lifecycle) |
 | `RALLYBORO_PAYPAL_STATUS` | `DISABLED` | PayPal [provider state](#provider-lifecycle) |
 | `RALLYBORO_SYSTEM_ADMINISTRATORS` | Empty | Comma-separated immutable user UUIDs authorized for [administrative grants](#system-administration) |
 
 The [catalog settings](running.md#billing-foundation) configure credit packs and pass durations with tax-inclusive USD prices. Each provider accepts `ACTIVE`, `RETIRING` or `DISABLED`. Supply credentials separately through secrets or environment variables. When billing is enabled, validate credentials and configuration for active and retiring providers. A retiring provider cannot satisfy the active-provider requirement.
+
+Evaluation is a deliberate deployment choice. Missing credentials or retiring the last active provider in paid mode must never silently start an evaluation. During evaluation, show a nonblocking notice when creating or publishing an event. Organization organizers can preview planned prices. Volunteers see no billing prompts. Unchanged published events remain valid after evaluation ends. The next publication, republication or change to a published interval follows the current funding rules.
 
 There is no processor-free credit mode. Event visibility, access permissions, signup availability and notification eligibility remain independent of payment. Privacy safeguards, API rate limits and protections against automated creation and publication apply on every deployment. Keep notification volume restricted independently of purchases. No plan imposes commercial limits on volunteers, organizers, jobs or shifts. Organizers can still set staffing capacities.
 
@@ -47,12 +50,14 @@ There is no customer refund workflow. Correct duplicate or erroneous charges and
 
 One credit publishes one occurrence. Unused credits never expire.
 
-| Credits | One-time price (USD) | Per event |
-| ---: | ---: | ---: |
-| 1 | $1.00 | $1.00 |
-| 5 | $5.00 | $1.00 |
-| 10 | $9.00 | $0.90 |
-| 25 | $20.00 | $0.80 |
+| Credits | One-time price (USD) | Per event | Extra credits per dollar |
+| ---: | ---: | ---: | ---: |
+| 1 | $1.00 | $1.00 | Baseline |
+| 5 | $4.75 | $0.95 | 5.3% |
+| 10 | $9.00 | $0.90 | 11.1% |
+| 25 | $20.00 | $0.80 | 25% |
+
+Compare credits per dollar against the single-credit offer. For example, $20 buys 25 credits in a pack or 20 individually. Hide the comparison when a host omits the single-credit offer.
 
 ### Prepaid passes
 
@@ -61,7 +66,7 @@ A pass covers unlimited events within its paid period, subject to abuse protecti
 | Pass | Coverage | One-time price (USD) |
 | --- | --- | ---: |
 | Monthly | 32 days | $4.99 |
-| Quarterly | 92 days | $12.99 |
+| Quarterly | 92 days | $13.99 |
 | Annual | 366 days | $39.99 |
 
 Display the duration alongside each pass name. Hosts configure durations as whole days. Each day is exactly 86,400 seconds. Use UTC instants for all calculations. Display local times for convenience.
@@ -175,7 +180,7 @@ Drafting, copying and previewing remain free. A new organization has zero credit
 
 Check funding only on **first publication, republication or a change to a published event's start or end instant**. Apply the same rule to private, public and unlisted events, including events with no shifts. Editing a draft defers the check until publication. Closing or reopening signup, unpublishing, and editing descriptions, jobs, shifts, supplies or questions never trigger a billing check by themselves.
 
-1. If billing is off, skip billing entirely. If `credit_redeemed` is true, the occurrence is already covered, including after rescheduling or republication.
+1. In `DISABLED` or `EVALUATION`, skip funding entirely. If `credit_redeemed` is true, the occurrence is already covered, including after rescheduling or republication.
 2. Otherwise use an active pass if it covers the entire event interval. An event may end exactly at expiration. There is no grace period or assumed renewal. Leave the credit counter and redemption flag unchanged.
 3. Otherwise show the cost before committing the action. Redeem one available credit atomically with successful publication or the interval change. If uncovered, leave the draft or original published schedule intact. An organization organizer can buy credits or extend the pass.
 4. Preserve redemption permanently. Unpublishing, deleting an occurrence or later buying a pass never returns a credit.

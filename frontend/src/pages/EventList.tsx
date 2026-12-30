@@ -231,7 +231,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                         <small>
                           {count(event.jobs.length, "job")} · {count(shifts.length, "shift")}
                         </small>
-                        {!multiple && !past && <OpenSignups event={event} onChanged={load.refresh} />}
+                        {!multiple && !past && <OpenSignups compact event={event} onChanged={load.refresh} />}
                       </div>
                       <ArrowRight className="card-action" size={20} aria-hidden />
                     </article>

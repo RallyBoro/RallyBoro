@@ -7,6 +7,7 @@ type Viewer = G.ViewerQuery["viewer"];
 type Membership = Viewer["memberships"][number];
 export const Session = createContext<{
   viewer: Viewer;
+  billingMode: G.BillingMode;
   templatesEnabled: boolean;
   approvalsEnabled: boolean;
   waitlistsEnabled: boolean;

@@ -69,8 +69,9 @@ public class PilotUiServer {
     }
     UUID systemAdmin = UUID.randomUUID();
     System.setProperty("rallyboro.system-administrators", systemAdmin.toString());
-    boolean testBilling = smtp == null;
-    System.setProperty("rallyboro.billing-enabled", Boolean.toString(testBilling));
+    String mode = System.getenv().getOrDefault("RALLYBORO_TEST_BILLING_MODE", smtp == null ? "ENABLED" : "DISABLED");
+    boolean testBilling = "ENABLED".equals(mode);
+    System.setProperty("rallyboro.billing-mode", mode);
     System.setProperty("rallyboro.stripe-status", testBilling ? "ACTIVE" : "DISABLED");
     System.setProperty("rallyboro.paypal-status", testBilling ? "ACTIVE" : "DISABLED");
     var application = new SpringApplication(RallyBoroApplication.class);

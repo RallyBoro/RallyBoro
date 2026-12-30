@@ -12,9 +12,78 @@ const pageSize = 20;
 
 function label(offer: Offer) {
   if (offer.product === "PASS") {
-    return offer.quantity + "-day pass";
+    const name = new Map([
+      [32, "Monthly"],
+      [92, "Quarterly"],
+      [366, "Annual"],
+    ]).get(offer.quantity);
+    return (name ? name + " · " : "") + offer.quantity + "-day pass";
   }
   return offer.quantity + (offer.quantity === 1 ? " event credit" : " event credits");
+}
+
+function Catalog({ offers, select }: { offers: Offer[]; select?: (offer: Offer) => void }) {
+  const baseline = offers.find((offer) => offer.product === "EVENT_CREDITS" && offer.quantity === 1);
+  return (
+    <div className="billing-options">
+      {(["EVENT_CREDITS", "PASS"] as const).map((product) => (
+        <section key={product} className="panel">
+          <h2>{product === "PASS" ? "Prepaid passes" : "Event credits"}</h2>
+          <p>
+            {product === "PASS"
+              ? "Cover unlimited events that fit within the pass period. Days extend an active pass or start at payment. No automatic renewal."
+              : "One credit publishes one event of up to 24 hours. Each date in a series uses a separate credit. Unused credits never expire."}
+          </p>
+          {offers
+            .filter((offer) => offer.product === product)
+            .map((offer) => {
+              const extra =
+                product === "EVENT_CREDITS" && baseline
+                  ? ((offer.quantity * baseline.amountCents) / offer.amountCents - 1) * 100
+                  : 0;
+              const content = (
+                <>
+                  <span>
+                    {label(offer)}
+                    {extra >= 0.05 && (
+                      <small className="credit-value">{Number(extra.toFixed(1))}% more credits per dollar</small>
+                    )}
+                  </span>
+                  <strong>{price.format(offer.amountCents / 100)}</strong>
+                </>
+              );
+              return select ? (
+                <button key={offer.quantity} onClick={() => select(offer)}>
+                  {content}
+                </button>
+              ) : (
+                <div key={offer.quantity} className="purchase-row">
+                  {content}
+                </div>
+              );
+            })}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function EvaluationPricing() {
+  const { viewer } = useSession();
+  return (
+    <div className="organizer-billing">
+      <h1>Planned pricing</h1>
+      <p>
+        Publishing is free during evaluation. Events published now can stay published for free. After evaluation, you’ll
+        need coverage to publish, republish or change an event’s dates or times.
+      </p>
+      <p>
+        Both options include every feature. Volunteers always participate for free. Prices are in USD and include any
+        applicable tax.
+      </p>
+      <Catalog offers={viewer.evaluationPricing} />
+    </div>
+  );
 }
 
 function projection(offer: Offer, balance: Account["balance"]) {
@@ -147,32 +216,13 @@ export function OrganizerBilling() {
         </section>
       ) : (
         <>
-          <div className="billing-options">
-            {(["EVENT_CREDITS", "PASS"] as const).map((product) => (
-              <section key={product} className="panel">
-                <h2>{product === "PASS" ? "Prepaid passes" : "Event credits"}</h2>
-                <p>
-                  {product === "PASS"
-                    ? "Cover events within the pass period. Days extend an active pass or start at payment. No automatic renewal."
-                    : "One credit publishes one event of up to 24 hours. Each date in a series uses a separate credit."}
-                </p>
-                {catalog
-                  .filter((offer) => offer.product === product)
-                  .map((offer) => (
-                    <button
-                      key={offer.quantity}
-                      onClick={() => {
-                        setSelection(offer);
-                        setError("");
-                      }}
-                    >
-                      <span>{label(offer)}</span>
-                      <strong>{price.format(offer.amountCents / 100)}</strong>
-                    </button>
-                  ))}
-              </section>
-            ))}
-          </div>
+          <Catalog
+            offers={catalog}
+            select={(offer) => {
+              setSelection(offer);
+              setError("");
+            }}
+          />
           <section className="panel">
             <div className="section-heading">
               <h2>Purchase history</h2>

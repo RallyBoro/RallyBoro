@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+case "${RALLYBORO_TEST_BROWSER-chromium}" in
+    chromium|blood) ;;
+    *) echo 'RALLYBORO_TEST_BROWSER must be chromium or blood.' >&2; exit 2 ;;
+esac
+
 # Run the full suite on three fresh hosts. Explicit Playwright arguments
 # and custom host settings select just the requested run.
 if [ "$#" -eq 0 ] && [ "${RALLYBORO_TEST_PUBLIC_DISCOVERY:-true}" = true ] && [ -z "${RALLYBORO_TEST_SMTP:-}" ]; then
@@ -23,6 +28,29 @@ if [ -x target/frontend-tools/node/node ] && [ -x target/frontend-tools/node/npm
     if [ -z "$changed" ]; then frontend_skip=true; fi
 fi
 ./mvnw -B -ntp test-compile dependency:build-classpath -Dmdep.outputFile=target/test-classpath -DincludeScope=test -Dfrontend.skip=$frontend_skip
+export PATH="$(pwd)/target/frontend-tools/node:$PATH"
+if [ "${RALLYBORO_TEST_BROWSER-chromium}" = blood ]; then
+    # Experimental and isolated from the frontend dependency tree. Playwright needs the native CDP pipe.
+    version=0.1.12
+    prefix="$PWD/target/blood-browser-$version"
+    platform=$(node -p 'process.platform + "-" + process.arch')
+    export RALLYBORO_BLOOD_EXECUTABLE="$prefix/node_modules/@context-dot-dev/blood-browser-$platform/bin/blood-browser"
+    if [ ! -x "$RALLYBORO_BLOOD_EXECUTABLE" ]; then
+        npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund "@context-dot-dev/blood-browser@$version"
+    fi
+    if [ ! -x "$RALLYBORO_BLOOD_EXECUTABLE" ]; then
+        echo "Blood Browser $version unavailable for $platform." >&2
+        exit 1
+    fi
+    "$RALLYBORO_BLOOD_EXECUTABLE" version
+else
+    # The headless shell can be installed without the full Chromium executable.
+    node -e '
+        const { browsers } = require("./frontend/node_modules/playwright-core/browsers.json");
+        console.log("Chromium", browsers.find(browser => browser.name === "chromium-headless-shell").browserVersion);
+    '
+fi
+
 java -cp "target/test-classes:target/classes:$(cat target/test-classpath)" org.rallyboro.PilotUiServer > target/ui-server.log 2>&1 &
 server_pid=$!
 cleanup() {
@@ -37,6 +65,5 @@ for attempt in $(seq 1 60); do
     sleep 1
 done
 [ "$ready" = true ] || { echo 'UI test server timed out.' >&2;exit 1; }
-export PATH="$(pwd)/target/frontend-tools/node:$PATH"
 cd frontend
 RALLYBORO_TEST_BASE_URL=http://127.0.0.1:18080 RALLYBORO_TEST_CREDENTIALS_FILE=../target/ui-credentials npm run test:e2e -- "$@"

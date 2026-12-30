@@ -96,7 +96,7 @@ Use `saveEvent` and `saveShift` with the current revision. A schedule edit, affe
 
 ## Supplies
 
-Organizers and event managers use `saveSupply` with the event ID, item name, description, positive integer quantity and `durable` flag. Include the request ID and current revision for edits and deletion via `removeSupply`. While committed, only the requested quantity can change and it cannot fall below the committed total.
+Organizers and event managers use `saveSupply` with the event ID, item name, description, positive integer quantity and `durable` flag. Include the request ID and current revision for edits and deletion via `removeSupply`. While committed, only the requested quantity can change through `saveSupply`. Use [staffing adjustments](#staffing-adjustments) to go below the committed total.
 
 Use `supplies(eventId)` for quantities, your own commitment and available dates. Only managers receive contributor names for the selected event. Guests pass their private `returnKey` on both reads and commitments. Do not log or put it in a URL.
 
@@ -179,10 +179,22 @@ To recover a guest, call `requestGuestCode(email)` without an invitation and pas
 
 Use the same account or guest preview and acceptance operations described above. A reusable link stays available after acceptance. Each guest supplies a distinct private return key and reuses it on retries. Never distribute the guest return key as the group link.
 
+## Staffing adjustments
+
+Event managers can query `adjustmentRoster(target)` with an event ID and exactly one of `shiftId` or `supplyId`. It returns all held places for that target, including provisional ones, with event-scoped references, quantities, available destination shifts and a version for review. Display the proposed changes and [notice policy](volunteer-signup.md#reassignment-and-capacity-reductions) before submitting.
+
+Call `adjustStaffing(plan)` with write access, the same target, version, positive capacity and a list of changes keyed by held place ID. Omitted places stay unchanged.
+
+- For a single transfer keep capacity unchanged. Set `retain` to zero and specify either `replacement` from `assignmentCandidates` or a destination shift ID in `destination`. Set `agreed` only after confirming agreement with every receiving volunteer.
+- For a shift reduction set `retain` to zero on each release. Include a destination only for a move. The remaining count must equal the new capacity.
+- For supplies set `retain` to each changed contributor’s new quantity. The sum including unchanged contributions must equal the new request quantity.
+
+The server rechecks the roster under the event lock. A failure rolls back all changes. After a stale version or uncertain response, reload the roster and review the result before submitting again. The audit records the actor, time, original commitment, old and new limits, quantities and any replacement registration.
+
 ## Staffing and account fields
 
 - Read `Job.revision` or `Shift.revision` and include that value in the corresponding input when updating an existing row. Omit it when creating a row. Missing or stale revisions on updates return `CONFLICT`. Refetch and review conflicting edits before resubmitting. Event, job and shift revisions are independent. Use a regional IANA timezone such as `America/Chicago` or `UTC` for events.
-- Organizers can add jobs and shifts after signup. Confirmed and provisional bookings protect the job details and set the minimum capacity. Moving a shift requests reconfirmation.
+- Organizers can add jobs and shifts after signup. Confirmed and provisional bookings protect the job details and set the minimum capacity for ordinary edits. Moving a shift requests reconfirmation.
 - To remove an unbooked shift, call `deleteShift` with its ID and revision. For `deleteJob`, include the job ID, revision and a `shifts` list of every current `{id, revision}` pair (empty for a job without shifts). Removal fails if the list has changed or any shift has a confirmed or provisional booking. Cancelled registration history is retained.
 - `Registration.booked` and `GuestRegistration.booked` contain the reserved job and interval, updated when the booking moves. A cancelled registration retains its last recorded schedule. Use `shift` for the live schedule.
 - Organization member and viewer membership references match within an organization. Event, guest portal, assignment candidate and registration references match within an event for the same participant. These short labels help distinguish people with identical names. They are neither credentials nor proof of identity. Keep using IDs for mutations.

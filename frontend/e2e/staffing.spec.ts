@@ -506,10 +506,19 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
     await volunteer.getByRole("button", { name: "Confirm quantity" }).click();
     await expect(volunteer.getByText("3 of 5 committed · 2 needed")).toBeVisible();
     await expect(volunteer.getByText(/Contributors \(/)).toHaveCount(0);
+    await page.reload();
+    await page.getByRole("button", { name: "Reduce quantity" }).click();
+    const reduction = page.getByRole("dialog", { name: "Reduce quantity" });
+    await reduction.getByRole("spinbutton").last().fill("2");
+    await reduction.getByRole("button", { name: "Review changes" }).click();
+    await expect(reduction).toContainText("3 → 2");
+    await reduction.getByRole("button", { name: "Confirm changes" }).click();
+    await expect(page.getByText("2 of 2 committed · 0 needed")).toBeVisible();
+    await volunteer.reload();
     await volunteer.getByRole("button", { name: "Manage commitment" }).click();
     await volunteer.getByRole("combobox", { name: "Action", exact: true }).selectOption("withdraw");
     await volunteer.getByRole("button", { name: "Confirm withdrawal" }).click();
-    await expect(volunteer.getByText("0 of 5 committed · 5 needed")).toBeVisible();
+    await expect(volunteer.getByText("0 of 2 committed · 2 needed")).toBeVisible();
   } finally {
     await volunteer.close();
   }
@@ -751,6 +760,14 @@ test("approval keeps the place open until a manager confirms the application", a
   await page.reload();
   await expect(slot).toContainText("1/1 filled");
   await expect(slot).not.toContainText("Awaiting reconfirmation");
+  await slot.getByRole("button", { name: "Reassign", exact: true }).click();
+  const transfer = page.getByRole("dialog", { name: "Reassign" });
+  await expect(transfer.locator("optgroup option").first()).toBeAttached();
+  await transfer.getByRole("combobox").selectOption({ index: 1 });
+  await transfer.getByRole("button", { name: "Review changes" }).click();
+  await expect(transfer.getByRole("button", { name: "Confirm changes" })).toBeDisabled();
+  await transfer.getByRole("button", { name: "Back" }).click();
+  await transfer.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Cancel event", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Cancel event" });
   await expect(dialog).toContainText("1 confirmed");

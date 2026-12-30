@@ -1,3 +1,4 @@
+import { AdjustStaffing } from "./StaffingAdjustments";
 import { CancelSchedule } from "./Cancellations";
 import { Apply, Counts, queued, Review } from "./ShiftQueue";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -355,6 +356,9 @@ export function Coverage({
                           />
                         )}
                       </header>
+                      {!ended && event.published && !event.cancelled && shift.filled > 1 && (
+                        <AdjustStaffing eventId={event.id} shiftId={shift.id} changed={onChanged} />
+                      )}
                       <Counts info={guidance.get(shift.id)?.queue} />
                       {!shift.cancelled && <Review shiftId={shift.id} changed={onChanged} version={event} />}
                       {feedback?.shiftId === shift.id &&
@@ -388,6 +392,14 @@ export function Coverage({
                               </details>
                             )}
                           </div>
+                          {!ended && event.signupOpen && event.published && (
+                            <AdjustStaffing
+                              eventId={event.id}
+                              shiftId={shift.id}
+                              registration={row.id}
+                              changed={onChanged}
+                            />
+                          )}
                           {row.id !== own && (
                             <button
                               disabled={updating}

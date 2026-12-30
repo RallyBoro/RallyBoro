@@ -6,7 +6,7 @@ title: "RallyBoro implementation roadmap"
 
 Updated December 30, 2026 · Includes [shift queues](https://github.com/RallyBoro/RallyBoro/pull/64), [evaluation mode](https://github.com/RallyBoro/RallyBoro/pull/65), [organizer cancellations](https://github.com/RallyBoro/RallyBoro/pull/66) and schedule reconfirmation.
 
-**Next up — reassignment and capacity reductions.** [Phase 4](04-staffing-controls.md) needs a way to transfer a place or reduce capacity when volunteers already hold places. Further transaction processor work remains deferred pending the sole proprietorship and DBA arrangements. Core staffing works with billing disabled.
+**Next up — printable rosters and check-in sheets.** [Phase 6](06-notifications-calendars-outputs.md) starts with deciding which fields organizers can print and how to identify places awaiting reconfirmation. Further transaction processor work remains deferred pending the sole proprietorship and DBA arrangements. Core staffing works with billing disabled.
 
 ## Implementation status
 
@@ -17,7 +17,7 @@ Updated December 30, 2026 · Includes [shift queues](https://github.com/RallyBor
 | [1 · Foundation](01-runnable-foundation.md) | Containerized application, PostgreSQL migrations, health checks and pilot recovery exercises | Rehearse upgrades and recovery on the hosted configuration before launch |
 | [2 · First staffing workflow](02-first-staffing-workflow.md) | Events, jobs, shifts, signup, cancellation, organizer assignments and coverage | Retain the pilot workflow as a regression check |
 | [3 · Participation](03-broader-participation.md) | Scoped permissions, local and social accounts, invitations, guest access, optional email recovery, consent-based contact sharing and optional discovery | Dependent registration and guest-to-account booking transfers |
-| [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices and opt-in schedule email | Reassignment and capacity reductions |
+| [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices, opt-in schedule email, reassignment and explicit shift and supply reductions | Review retention of decisions and answers and handling of queues when features are disabled |
 | [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions | Keep automatic recurrence and batch signup outside the current scope |
 | [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links and live coverage views | Client compatibility checks, printable rosters, reporting and significant-change Web Push |
 | [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organizer checkout, evaluation notices, publication enforcement and eligible credit returns | Sandbox verification and commercial launch work deferred |
@@ -28,10 +28,9 @@ Updated December 30, 2026 · Includes [shift queues](https://github.com/RallyBor
 
 The following order is a proposal for review with pilot users.
 
-1. **Reassignment and capacity.** Decide how organizers transfer a place and resolve excess reservations. Keep confirmed and provisional places protected until the organizer resolves them.
-2. **Event-day tools.** Start with printable rosters and check-in sheets. Decide which fields may be exported and how scheduled hours differ from attendance before adding CSV and hours reports.
-3. **Significant changes.** Add opt-in Web Push independently of promotion email. Keep status visible without notifications and leave reminders to calendar apps. SMS and other staffing email remain deferred.
-4. **Broader participation.** Address dependents, authority to act for others and partial capacity. Evaluate guest booking transfers separately from linking sign-in providers.
+1. **Event-day tools.** Start with printable rosters and check-in sheets. Decide which fields may be exported and how scheduled hours differ from attendance before adding CSV and hours reports.
+2. **Significant changes.** Add opt-in Web Push independently of promotion email. Keep status visible without notifications and leave reminders to calendar apps. SMS and other staffing email remain deferred.
+3. **Broader participation.** Address dependents, authority to act for others and partial capacity. Evaluate guest booking transfers separately from linking sign-in providers.
 
 Calendar compatibility checks and hosted-site recovery rehearsals can proceed alongside these slices. Review the proposed order against pilot feedback.
 

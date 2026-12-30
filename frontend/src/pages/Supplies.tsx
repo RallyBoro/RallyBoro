@@ -1,3 +1,4 @@
+import { AdjustStaffing } from "./StaffingAdjustments";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Package, Plus } from "lucide-react";
@@ -335,6 +336,16 @@ export function Supplies({
                   <button onClick={() => show("commit" + item.id)}>
                     {item.mine ? "Manage commitment" : "Provide supplies"}
                   </button>
+                )}
+                {manager && item.quantity - item.remaining > 1 && (
+                  <AdjustStaffing
+                    eventId={eventId}
+                    supplyId={item.id}
+                    changed={() => {
+                      load.refresh();
+                      changed?.();
+                    }}
+                  />
                 )}
                 {manager && <button onClick={() => show("edit" + item.id)}>Edit request</button>}
               </div>

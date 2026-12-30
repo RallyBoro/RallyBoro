@@ -324,7 +324,7 @@ function ShiftFields({ event, job, shift }: { event: Event; job: Job; shift?: Sh
       {!!shift?.filled && (
         <p className="small muted">
           Moving this shift holds all {shift.filled} places for reconfirmation and closes pending requests and
-          waitlists.
+          waitlists. To reduce capacity below the held count, review places in event coverage.
         </p>
       )}
       {!event.jobs.some((j) => j.shifts.length) && (

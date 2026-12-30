@@ -10,11 +10,11 @@ import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-final class ContactCipher {
+public final class ContactCipher {
   private final SecureRandom random = new SecureRandom();
   private final SecretKeySpec key;
 
-  ContactCipher(byte[] master, String purpose) {
+  public ContactCipher(byte[] master, String purpose) {
     if (master.length != 32) {
       throw new IllegalArgumentException("Expected a 32-byte contact key.");
     }
@@ -31,7 +31,7 @@ final class ContactCipher {
     }
   }
 
-  byte[] encrypt(UUID id, String text) {
+  public byte[] encrypt(UUID id, String text) {
     if (text == null) {
       return null;
     }
@@ -41,7 +41,7 @@ final class ContactCipher {
     return ByteBuffer.allocate(nonce.length + ciphertext.length).put(nonce).put(ciphertext).array();
   }
 
-  String decrypt(UUID id, byte[] value) {
+  public String decrypt(UUID id, byte[] value) {
     if (value == null) {
       return null;
     }

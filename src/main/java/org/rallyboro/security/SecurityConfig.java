@@ -104,6 +104,8 @@ public class SecurityConfig {
                 "/account",
                 "/system-administration",
                 "/assets/**",
+                "/push-worker.js",
+                "/manifest.webmanifest",
                 "/index.html",
                 "/styles.css",
                 "/error")

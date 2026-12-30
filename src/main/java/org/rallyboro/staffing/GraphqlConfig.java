@@ -12,6 +12,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.security.BrowserSignIns;
+import org.rallyboro.security.SecurityConfig;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessException;
@@ -37,8 +39,12 @@ public class GraphqlConfig {
       }
       String address =
           request.getRemoteAddress() == null ? "unknown" : request.getRemoteAddress().getAddress().getHostAddress();
-      request.configureExecutionInput(
-          (input, builder) -> builder.graphQLContext(context -> context.put("clientAddress", address)).build());
+      var cookie = request.getCookies().getFirst(BrowserSignIns.COOKIE);
+      String browserHash = cookie == null ? "" : SecurityConfig.digest(cookie.getValue());
+      request.configureExecutionInput((input, builder) ->
+          builder
+              .graphQLContext(context -> context.put("clientAddress", address).put("browserHash", browserHash))
+              .build());
       return chain.next(request).timeout(Duration.ofSeconds(10));
     };
   }

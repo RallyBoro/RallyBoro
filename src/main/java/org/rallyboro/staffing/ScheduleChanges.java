@@ -20,6 +20,7 @@ import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.persistence.ShiftRequestRepository;
 import org.rallyboro.persistence.SupplyEntity;
+import org.rallyboro.push.PushQueue;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,12 +37,16 @@ public class ScheduleChanges {
   private final CancellationInbox inbox;
   private final CancellationNoticeRepository notices;
 
+  private final PushQueue push;
+
   public ScheduleChanges(
+      PushQueue push,
       PersistenceRepositories data,
       ShiftRequestRepository requests,
       ShiftQueue queue,
       CancellationInbox inbox,
       CancellationNoticeRepository notices) {
+    this.push = push;
     this.data = data;
     this.requests = requests;
     this.queue = queue;
@@ -144,6 +149,7 @@ public class ScheduleChanges {
       Map<UUID, List<String>> messages,
       Set<UUID> committed,
       boolean locationChanged) {
+    push.notifyGroup(operation, event.getId(), committed);
     String summary =
         event.getTitle() + " · " + range(event.getStartsAt(), event.getEndsAt(), event.getTimezone()) + "\n";
     if (locationChanged) {

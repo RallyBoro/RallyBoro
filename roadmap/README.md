@@ -6,7 +6,7 @@ title: "RallyBoro implementation roadmap"
 
 Updated December 30, 2026 · Includes [shift queues](https://github.com/RallyBoro/RallyBoro/pull/64), [evaluation mode](https://github.com/RallyBoro/RallyBoro/pull/65), [organizer cancellations](https://github.com/RallyBoro/RallyBoro/pull/66) and schedule reconfirmation.
 
-**Next up — event reporting decisions.** [Phase 6](06-notifications-calendars-outputs.md) now supports paper check-in. Use pilot feedback to decide which fields may be exported and whether attendance tracking is needed before reporting hours. Further transaction processor work remains deferred pending the sole proprietorship and DBA arrangements. Core staffing works with billing disabled.
+**Next up — pilot verification.** Check installation and opt-in [Web Push](06-notifications-calendars-outputs.md#opt-in-web-push-for-significant-changes) on real devices alongside calendar compatibility. Dedicated exports and hours reporting are deferred until organizers need them. The GraphQL API supports custom exports today. Further payment processor work remains deferred pending the sole proprietorship and DBA arrangements. Core staffing works with billing disabled.
 
 ## Implementation status
 
@@ -19,7 +19,7 @@ Updated December 30, 2026 · Includes [shift queues](https://github.com/RallyBor
 | [3 · Participation](03-broader-participation.md) | Scoped permissions, local and social accounts, invitations, guest access, optional email recovery, consent-based contact sharing and optional discovery | Dependent registration and guest-to-account booking transfers |
 | [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices, opt-in schedule email, reassignment and explicit shift and supply reductions | Review retention of decisions and answers and handling of queues when features are disabled |
 | [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions | Keep automatic recurrence and batch signup outside the current scope |
-| [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links, live coverage, printable check-in rosters and supply checklists | Client compatibility checks, reporting and significant-change Web Push |
+| [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links, live coverage, printable check-in rosters, supply checklists, PWA installation and opt-in Web Push | Real-device verification and deferred reporting |
 | [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organizer checkout, evaluation notices, publication enforcement and eligible credit returns | Sandbox verification and commercial launch work deferred |
 | [8 · Deployment and portability](08-deployment-and-portability.md) | Hosted-site operating instructions | Independent operator support and data migration after billing and public launch |
 | [9 · Optional extensions](09-optional-extensions.md) | No scheduled release | Revisit committee planning and integrations when user feedback warrants them |
@@ -28,9 +28,9 @@ Updated December 30, 2026 · Includes [shift queues](https://github.com/RallyBor
 
 The following order is a proposal for review with pilot users.
 
-1. **Event reporting.** Review the paper check-in workflow with organizers. Decide which fields may be exported and how to distinguish scheduled hours from attendance before adding CSV and hours reports.
-2. **Significant changes.** Add opt-in Web Push independently of promotion email. Keep status visible without notifications and leave reminders to calendar apps. SMS and other staffing email remain deferred.
-3. **Broader participation.** Address dependents, authority to act for others and partial capacity. Evaluate guest booking transfers separately from linking sign-in providers.
+1. **Delivery and compatibility.** Verify the installable app and private change alerts across browsers and devices. Check calendar behavior separately. Leave reminders to calendar apps.
+2. **Broader participation.** Address dependents, authority to act for others and partial capacity. Evaluate guest booking transfers separately from linking sign-in providers.
+3. **Deferred reporting.** Revisit CSV exports, scheduled hours and actual attendance with pilot feedback. Keep the paper check-in workflow available.
 
 Calendar compatibility checks and hosted-site recovery rehearsals can proceed alongside these slices. Review the proposed order against pilot feedback.
 

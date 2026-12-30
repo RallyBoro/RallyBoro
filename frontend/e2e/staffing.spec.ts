@@ -893,3 +893,69 @@ test("printEvent_CombinedSheets_FiltersOnlyRosterAndPrintsOnce", async ({ page }
   await button("Close").click();
   await expect(sheets).toHaveCount(0);
 });
+
+test("pushSettings_ExplicitConsent_RegistersAndRevokesWithoutPromptingOnLoad", async ({ page }) => {
+  await login(page, "volunteer");
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable notifications" })).toHaveCount(0);
+  const manifest = await page.request.get("/manifest.webmanifest");
+  expect(manifest.ok()).toBe(true);
+  expect(await manifest.json()).toMatchObject({ display: "standalone", start_url: "/" });
+  const script = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL);
+  expect(script).toContain("/push-worker.js");
+  await page.addInitScript(() => {
+    let active = false;
+    const subscription = {
+      endpoint: "https://fcm.googleapis.com/fcm/send/synthetic",
+      unsubscribe: () => {
+        active = false;
+        return Promise.resolve(true);
+      },
+    };
+    Object.defineProperty(Notification, "permission", { get: () => "default" });
+    Object.defineProperty(Notification, "requestPermission", {
+      value: () => {
+        document.body.dataset.prompt = "requested";
+        return Promise.resolve("granted");
+      },
+    });
+    Object.defineProperty(PushManager.prototype, "getSubscription", {
+      value: () => Promise.resolve(active ? subscription : null),
+    });
+    Object.defineProperty(PushManager.prototype, "subscribe", {
+      value: () => {
+        active = true;
+        return Promise.resolve(subscription);
+      },
+    });
+  });
+  let subscribed = false;
+  await page.route("**/graphql", (route) => {
+    const { query } = operation(route.request());
+    if (query.includes("query PushSettings")) {
+      return route.fulfill({
+        json: { data: { pushSettings: { publicKey: "BAAA", subscribed, devices: subscribed ? 1 : 0 } } },
+      });
+    }
+    if (query.includes("mutation SubscribePush")) {
+      subscribed = true;
+      return route.fulfill({ json: { data: { subscribePush: true } } });
+    }
+    if (query.includes("mutation UnsubscribePush")) {
+      subscribed = false;
+      return route.fulfill({ json: { data: { unsubscribePush: true } } });
+    }
+    return route.continue();
+  });
+  await page.reload();
+  const enable = page.getByRole("button", { name: "Enable notifications" });
+  await expect(enable).toBeVisible();
+  await expect(page.locator("body")).not.toHaveAttribute("data-prompt", "requested");
+  await enable.click();
+  await expect(page.locator("body")).toHaveAttribute("data-prompt", "requested");
+  await expect(page.getByRole("button", { name: "Disable on this device" })).toBeVisible();
+  await page.getByRole("button", { name: /Disable on all devices/ }).click();
+  await expect(enable).toBeVisible();
+  expect(subscribed).toBe(false);
+});

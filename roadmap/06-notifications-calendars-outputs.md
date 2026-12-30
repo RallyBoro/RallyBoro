@@ -10,7 +10,7 @@ Volunteers can track commitments and see changes on mobile and desktop without g
 
 ## Current status
 
-Calendar tools, the organizer coverage view and [event printing](../docs/volunteer-signup.md#printing-an-event) are available. CSV exports, hours reports and Web Push remain planned. The existing mail options for identity and recovery are independent of staffing alerts.
+Calendar tools, the organizer coverage view and [event printing](../docs/volunteer-signup.md#printing-an-event) are available. The installable web app supports optional Web Push. CSV exports, hours reports and digital attendance are deferred. The existing mail options for identity and recovery are independent of staffing alerts.
 
 ## Calendar support already delivered
 
@@ -26,13 +26,14 @@ Verify Apple Calendar, Google Calendar and Outlook behavior for time zones, over
 
 ## Opt-in Web Push for significant changes
 
-Calendar apps handle routine reminders. [Phase 4](04-staffing-controls.md) delivers automatic promotion confirmations and independently opted-in cancellation and schedule change mail. Private notice history is available without SMTP. Web Push may reuse its outbox with separate preferences and delivery records. Push permission never substitutes for a verified mailbox. Defer SMS and all other staffing email. Identity and guest access messages remain independent.
+Calendar apps handle routine reminders. [Phase 4](04-staffing-controls.md) delivers automatic promotion confirmations and independently opted-in cancellation and schedule change mail. Private notice history is available without SMTP. [Web Push](../docs/running.md#web-push-and-installation) uses a separate transactional queue and device preferences. The app manifest and notification worker support installation without offline storage of private data. Push permission never substitutes for a verified mailbox. Defer SMS and all other staffing email. Identity and guest access messages remain independent.
 
 | Change | Web Push behavior |
 | --- | --- |
 | Event or assigned shift cancelled, rescheduled or moved | Alert affected volunteers |
 | Assignment added or removed, approval decided, or waitlisted volunteer promoted | Alert the affected participant once, even if the same action also confirms a registration |
-| Waitlist joined, shift approaching, description edited or unrelated shift changed | Send nothing |
+| Supply commitment reduced, released or moved by an organizer | Alert affected contributors |
+| Self-signup or withdrawal, waitlist joined, shift approaching, description edited or unrelated shift changed | Send nothing |
 
 Ask for permission on mobile and desktop only when a volunteer opts in. Allow opt-out and remove expired subscriptions. Check recipient access and preferences before delivery, protect subscription details and keep private information off the lock screen. Link back to current status in RallyBoro. Track delivery volume, failures and operating costs.
 
@@ -40,7 +41,7 @@ Ask for permission on mobile and desktop only when a volunteer opts in. Allow op
 
 - A qualifying change alerts only affected, opted-in volunteers. Repeated processing of the same change does not enqueue a second alert. Bound retries and rate-limit delivery.
 - An automatic promotion sends one transactional email and, only with separate permission, one push. A review decision alone or a manual promotion sends no email.
-- Routine reminders,
+- Verify actual delivery and notification clicks on desktop, Android and an iOS Home Screen installation. Confirm that logout and device revocation stop delivery. Keep private guest links out of notifications.
 - Declined permission, unsupported devices and delivery failures leave signup and current status accessible. A guest or account holder can check changes without relying on an alert.
 
 ## Operational outputs

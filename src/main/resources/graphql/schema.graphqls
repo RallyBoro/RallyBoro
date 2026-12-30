@@ -36,6 +36,7 @@ input BillingGrantInput {
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  pushSettings(returnKey: String, endpoint: String): PushSettings!
   "One complete event snapshot for authorized managers. Excludes contacts and signup answers."
   eventPrint(eventId: ID!): EventPrint!
   adjustmentRoster(target: AdjustmentTarget!): AdjustmentRoster!
@@ -122,6 +123,8 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  subscribePush(returnKey: String, endpoint: String!): Boolean!
+  unsubscribePush(returnKey: String, endpoint: String, all: Boolean!): Boolean!
   adjustStaffing(plan: AdjustmentPlan!): Boolean!
   deleteDraft(id: ID!, revision: Int!): Boolean!
   respondToSchedule(eventId: ID!, ids: [ID!]!, confirm: Boolean!, agreed: Boolean! = false, returnKey: String): Boolean!
@@ -384,3 +387,4 @@ type PrintShift {
 type PrintPerson { name: String!, reference: String!, guest: Boolean!, awaiting: Boolean! }
 type PrintSupply { id: ID!, name: String!, durable: Boolean!, quantity: Int!, contributions: [PrintContribution!]! }
 type PrintContribution { contributor: PrintPerson!, quantity: Int! }
+type PushSettings { publicKey: String, subscribed: Boolean!, devices: Int! }

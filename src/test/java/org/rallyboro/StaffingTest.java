@@ -3,9 +3,16 @@ package org.rallyboro;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.rallyboro.ConcurrentRequests.assertSingleWinner;
 import static org.rallyboro.ConcurrentRequests.race;
 
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.net.CookieManager;
 import java.net.URI;
@@ -26,9 +33,17 @@ import org.junit.jupiter.api.Test;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.QueueStatus;
 import org.rallyboro.persistence.EventRepository;
+import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.PushDeliveryRepository;
+import org.rallyboro.persistence.PushDeviceRepository;
 import org.rallyboro.persistence.QueueRules;
 import org.rallyboro.persistence.StaffingSpecifications;
+import org.rallyboro.push.PushDeliveryWorker;
+import org.rallyboro.push.WebPush;
+import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
+import org.rallyboro.security.Accounts;
+import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.security.SystemAdministration;
 import org.rallyboro.staffing.Calendars;
 import org.rallyboro.staffing.CancellationInbox;
@@ -64,6 +79,10 @@ import org.springframework.core.env.Environment;
 import org.springframework.graphql.ExecutionGraphQlService;
 import org.springframework.graphql.test.tester.ExecutionGraphQlServiceTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -77,6 +96,21 @@ import tools.jackson.databind.ObjectMapper;
       "rallyboro.system-administrators=42df8198-ab97-4552-9ee3-a77f07da41ab"
     })
 class StaffingTest extends PostgresIntegrationTest {
+  @DynamicPropertySource
+  static void pushConfiguration(DynamicPropertyRegistry properties) throws Exception {
+    var key = new ECKeyGenerator(Curve.P_256).generate();
+    properties.add("rallyboro.web-push.enabled", () -> "true");
+    properties.add("rallyboro.web-push.subject", () -> "mailto:push@example.test");
+    properties.add("rallyboro.web-push.private-key", () -> key.getD().toString());
+    properties.add("rallyboro.web-push.public-key", () -> PushKeys.publicKey(key));
+  }
+
+  @MockitoBean PushDeliveryWorker scheduledDelivery;
+  @Autowired PushDeviceRepository pushDevices;
+  @Autowired PushDeliveryRepository pushDeliveries;
+  @Autowired PersistenceRepositories repositories;
+  @Autowired Access access;
+  @Autowired TransactionTemplate transactions;
   @Autowired Environment environment;
   @Autowired JdbcTemplate db;
   @Autowired Cancellations cancellations;
@@ -112,6 +146,8 @@ class StaffingTest extends PostgresIntegrationTest {
   void clear() {
     // One database round trip, preserving foreign-key deletion order and shared account fixtures.
     db.batchUpdate(
+        "DELETE FROM push_device",
+        "DELETE FROM guest_access",
         "DELETE FROM system_admin_audit",
         "DELETE FROM event_template",
         "DELETE FROM supply_commitment",
@@ -1928,5 +1964,118 @@ class StaffingTest extends PostgresIntegrationTest {
     var snapshot = print.snapshot(owner, event.id());
     assertThat(snapshot.shifts().getFirst().volunteers()).hasSize(51).allMatch(EventPrint.Person::awaiting);
     assertThat(snapshot.supplies()).isEmpty();
+  }
+
+  private static final String SUBSCRIBE =
+      "mutation($url:String!, $key:String){subscribePush(endpoint:$url,returnKey:$key)}";
+  private static final String ENDPOINT = "https://fcm.googleapis.com/fcm/send/example";
+
+  private void subscribe(Browser browser, String url) throws Exception {
+    assertThat(gql(browser, SUBSCRIBE, Map.of("url", url)).at("/data/subscribePush").asBoolean()).isTrue();
+  }
+
+  private PushDeliveryWorker worker(WebPush sender) {
+    return new PushDeliveryWorker(
+        pushDevices, pushDeliveries, repositories, access, sender, transactions, new SimpleMeterRegistry());
+  }
+
+  @Test
+  void subscribePush_MultipleBrowsers_IsolatesDevicesAndCascadesLogout() throws Exception {
+    var first = login("volunteer");
+    var second = login("volunteer");
+    subscribe(first, ENDPOINT);
+    subscribe(second, ENDPOINT + "2");
+    assertThat(
+            gql(first, "query($url:String!){pushSettings(endpoint:$url){subscribed devices}}", Map.of("url", ENDPOINT))
+                .at("/data/pushSettings/subscribed")
+                .asBoolean())
+        .isTrue();
+    assertThat(gql(login("other"), SUBSCRIBE, Map.of("url", ENDPOINT)).has("errors")).isTrue();
+    var shift = fixture(2, 9);
+    UUID request = UUID.randomUUID();
+    service.signup(actor(OWNER), shift, VOL, request, true);
+    service.signup(actor(OWNER), shift, VOL, request, true);
+    assertThat(pushDeliveries.count()).isEqualTo(2);
+    assertThat(
+            first
+                .client()
+                .send(
+                    HttpRequest.newBuilder(URI.create(url("/auth/logout")))
+                        .header("X-CSRF-TOKEN", first.csrf())
+                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .build(),
+                    HttpResponse.BodyHandlers.discarding())
+                .statusCode())
+        .isEqualTo(204);
+    assertThat(pushDevices.count()).isOne();
+    assertThat(pushDeliveries.count()).isOne();
+    gql(second, "mutation {unsubscribePush(all:true)}", Map.of());
+    assertThat(pushDevices.count()).isZero();
+    assertThat(pushDeliveries.count()).isZero();
+  }
+
+  @Test
+  void deliver_ApprovalAndPromotion_DeduplicatesAndRetriesWithoutEmail() throws Exception {
+    subscribe(login("volunteer"), ENDPOINT);
+    var shift = reviewedShift(true);
+    var pending = queue.join(actor(VOL), shift, UUID.randomUUID(), List.of(), false, null);
+    assertThat(pushDeliveries.count()).isZero();
+    queue.update(actor(OWNER), pending, Action.APPROVE, false, null);
+    assertThat(pushDeliveries.count()).isOne();
+    var sender = mock(WebPush.class);
+    when(sender.send(any(), any())).thenReturn(503, 201, 410);
+    var worker = worker(sender);
+    worker.deliver();
+    assertThat(pushDeliveries.findAll().getFirst().getAttempts()).isOne();
+    worker.deliver();
+    assertThat(pushDeliveries.count()).isOne();
+    db.update("update push_delivery set due_at=now()");
+    worker.deliver();
+    assertThat(pushDeliveries.count()).isZero();
+    var selection = new Cancellations.Selection(List.of(eventForShift(shift)), null);
+    cancellations.cancel(actor(OWNER), selection, cancellations.preview(actor(OWNER), selection).version(), null);
+    assertThat(pushDeliveries.count()).isOne();
+    worker.deliver();
+    assertThat(pushDevices.count()).isZero();
+  }
+
+  @Test
+  void enqueue_SelfServiceOrRollback_LeavesNoPendingDelivery() throws Exception {
+    subscribe(login("volunteer"), ENDPOINT);
+    var shift = fixture(1, 9);
+    var row = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
+    service.cancel(actor(VOL), row.id(), false);
+    assertThat(pushDeliveries.count()).isZero();
+    transactions.executeWithoutResult(status -> {
+      service.signup(actor(OWNER), shift, VOL, UUID.randomUUID(), true);
+      status.setRollbackOnly();
+    });
+    assertThat(pushDeliveries.count()).isZero();
+  }
+
+  @Test
+  void deliver_GuestLosesAccess_SuppressesPendingAlert() throws Exception {
+    var browser = login("organizer");
+    var shift = fixture(1, 9);
+    var event = eventForShift(shift);
+    var guest = UUID.randomUUID();
+    var key = Accounts.secret();
+    db.update("insert into app_user(id,display_name) values (?,?)", guest, "Guest");
+    db.update("insert into participant values (?,?)", guest, guest);
+    db.update(
+        "insert into guest_access(user_id,event_id,token_hash) values (?,?,?)",
+        guest,
+        event,
+        SecurityConfig.digest(key));
+    db.update("insert into event_attendee(event_id,user_id) values (?,?)", event, guest);
+    assertThat(gql(browser, SUBSCRIBE, Map.of("url", ENDPOINT, "key", key)).at("/data/subscribePush").asBoolean())
+        .isTrue();
+    service.signup(actor(OWNER), shift, guest, UUID.randomUUID(), true);
+    assertThat(pushDeliveries.count()).isOne();
+    db.update("delete from event_attendee where user_id=?", guest);
+    var sender = mock(WebPush.class);
+    worker(sender).deliver();
+    verifyNoInteractions(sender);
+    assertThat(pushDeliveries.count()).isZero();
   }
 }

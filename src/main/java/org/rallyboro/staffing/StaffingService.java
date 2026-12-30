@@ -40,6 +40,7 @@ import org.rallyboro.persistence.ReceiptId;
 import org.rallyboro.persistence.RegistrationEntity;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.persistence.UserEntity;
+import org.rallyboro.push.PushQueue;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SecurityConfig;
@@ -82,7 +83,10 @@ public class StaffingService {
 
   private final SystemAdministrators administrators;
 
+  private final PushQueue push;
+
   public StaffingService(
+      PushQueue push,
       PersistenceRepositories data,
       Access access,
       ScheduleReader reader,
@@ -90,6 +94,7 @@ public class StaffingService {
       BillingService billing,
       ShiftQueue queue,
       ScheduleChanges changes) {
+    this.push = push;
     this.changes = changes;
     this.queue = queue;
     this.billing = billing;
@@ -998,6 +1003,9 @@ public class StaffingService {
     } else {
       activeJob(shift.getJobId());
       registration = queue.direct(shift, participant, answers, assignment ? actor.id() : null);
+      if (assignment && !actor.id().equals(targetUser)) {
+        push.notifyUser(eventId, targetUser);
+      }
     }
     var savedReceipt = new MutationReceiptEntity(receiptId);
     savedReceipt.setFingerprint(fingerprint);
@@ -1041,6 +1049,9 @@ public class StaffingService {
       participant.getEventConsent().remove(event.getId());
     }
     if (released) {
+      if (manager && !actor.id().equals(participant.getUserId())) {
+        push.notifyUser(event.getId(), participant.getUserId());
+      }
       data.registrations().flush();
       var shift = activeShift(registration.getShiftId());
       activeJob(shift.getJobId());

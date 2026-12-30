@@ -1,3 +1,4 @@
+import { detachBrowser } from "./pages/PushSettings";
 import {
   CalendarDays,
   CheckCheck,
@@ -274,6 +275,7 @@ export function App() {
       if (!response.ok) {
         throw new Error();
       }
+      void detachBrowser();
       setSelected("");
       bump((v) => v + 1);
     } catch {

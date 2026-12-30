@@ -1,3 +1,4 @@
+import { detachBrowser, PushSettings } from "./PushSettings";
 import { Reconfirmations } from "./Reconfirmations";
 import { CancellationInbox } from "./Cancellations";
 import { Requests } from "./ShiftQueue";
@@ -467,7 +468,16 @@ function GuestPortal({
     }
   }
 
-  const clearLink = returnKey && <button onClick={() => changeKey("")}>Clear guest link from this tab</button>;
+  const clearLink = returnKey && (
+    <button
+      onClick={() => {
+        void detachBrowser(returnKey);
+        changeKey("");
+      }}
+    >
+      Clear guest link from this tab
+    </button>
+  );
   if (!returnKey || load.error) {
     return (
       <>
@@ -542,6 +552,7 @@ function GuestPortal({
       {event.description && <p className="event-intro">{event.description}</p>}
       <Reconfirmations version={portal} changed={refresh} returnKey={returnKey} />
       <CancellationInbox preferences returnKey={returnKey} version={portal} />
+      <PushSettings returnKey={returnKey} />
       <SeriesLinks dates={portal.dates} id={event.id} guest />
       <div className="schedule-path">
         <span className="small muted">Guest · {portal.displayName}</span>

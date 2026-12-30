@@ -1057,3 +1057,17 @@ query EventPrint($eventId: ID!) {
     }
   }
 }
+
+query PushSettings($returnKey: String, $endpoint: String) {
+  pushSettings(returnKey: $returnKey, endpoint: $endpoint) {
+    publicKey
+    subscribed
+    devices
+  }
+}
+mutation SubscribePush($returnKey: String, $endpoint: String!) {
+  subscribePush(returnKey: $returnKey, endpoint: $endpoint)
+}
+mutation UnsubscribePush($returnKey: String, $endpoint: String, $all: Boolean!) {
+  unsubscribePush(returnKey: $returnKey, endpoint: $endpoint, all: $all)
+}

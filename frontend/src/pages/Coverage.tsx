@@ -1,3 +1,4 @@
+import { PrintEvent } from "./PrintEvent";
 import { AdjustStaffing } from "./StaffingAdjustments";
 import { CancelSchedule } from "./Cancellations";
 import { Apply, Counts, queued, Review } from "./ShiftQueue";
@@ -192,6 +193,7 @@ export function Coverage({
     <section className="coverage" aria-label="Organizer coverage">
       <div className="coverage-summary">
         <h2>Organizer coverage</h2>
+        {!event.cancelled && <PrintEvent eventId={event.id} />}
         <div className="stats">
           <strong>
             {filled}/{capacity} filled

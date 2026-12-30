@@ -37,11 +37,18 @@ public class StaffingController {
   private final StaffingService service;
   private final Access access;
   private final AgentTokens tokens;
+  private final EventPrint print;
 
-  public StaffingController(StaffingService service, Access access, AgentTokens tokens) {
+  public StaffingController(StaffingService service, Access access, AgentTokens tokens, EventPrint print) {
+    this.print = print;
     this.service = service;
     this.access = access;
     this.tokens = tokens;
+  }
+
+  @QueryMapping
+  public EventPrint.Snapshot eventPrint(Principal principal, @Argument UUID eventId) {
+    return print.snapshot(access.actor(principal), eventId);
   }
 
   @QueryMapping

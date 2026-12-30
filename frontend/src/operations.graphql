@@ -1018,3 +1018,42 @@ query AdjustmentRoster($target: AdjustmentTarget!) {
 mutation AdjustStaffing($plan: AdjustmentPlan!) {
   adjustStaffing(plan: $plan)
 }
+
+fragment PrintedPerson on PrintPerson {
+  name
+  reference
+  guest
+  awaiting
+}
+query EventPrint($eventId: ID!) {
+  eventPrint(eventId: $eventId) {
+    title
+    location
+    eventDate
+    timezone
+    generatedAt
+    shifts {
+      id
+      jobId
+      job
+      startsAt
+      endsAt
+      capacity
+      volunteers {
+        ...PrintedPerson
+      }
+    }
+    supplies {
+      id
+      name
+      durable
+      quantity
+      contributions {
+        quantity
+        contributor {
+          ...PrintedPerson
+        }
+      }
+    }
+  }
+}

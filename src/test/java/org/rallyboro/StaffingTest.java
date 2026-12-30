@@ -34,6 +34,7 @@ import org.rallyboro.staffing.Calendars;
 import org.rallyboro.staffing.CancellationInbox;
 import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
+import org.rallyboro.staffing.EventPrint;
 import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
@@ -83,6 +84,7 @@ class StaffingTest extends PostgresIntegrationTest {
   @Autowired Calendars calendars;
   @Autowired CancellationInbox notices;
   @Autowired StaffingService service;
+  @Autowired EventPrint print;
   @Autowired StaffingAdjustments adjustments;
   @Autowired SystemAdministration administration;
   @Autowired Templates templates;
@@ -1864,5 +1866,67 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(adjustments.roster(owner, target).places()).hasSize(1);
     assertThat(db.queryForObject("SELECT count(*) FROM staffing_adjustment", Integer.class)).isOne();
     assertThat(db.queryForObject("SELECT count(*) FROM cancellation_notice", Integer.class)).isEqualTo(2);
+  }
+
+  @Test
+  void eventPrint_ActiveAndCancelledReservations_RestrictsAccessAndOmitsClosedRows() {
+    var owner = actor(OWNER);
+    var shift = reviewedShift(true);
+    var event = service.event(owner, eventForShift(shift));
+    var target = event.id();
+    var booking = service.signup(owner, shift, OWNER, UUID.randomUUID(), true);
+    var request = queue.join(actor(VOL), shift, UUID.randomUUID(), List.of(), false, null);
+    queue.update(owner, request, Action.APPROVE, false, null);
+    queue.join(actor(OTHER), shift, UUID.randomUUID(), List.of(), false, null);
+    var chairs = supplies.save(owner, new SupplyInput(target, null, null, "Chairs", "", true, 6));
+    supplies.commit(actor(VOL), List.of(new SupplySelection(chairs, 0, 0, event.eventDate())), 4);
+    assertThatThrownBy(() -> print.snapshot(actor(VOL), target)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> print.snapshot(new Actor(OWNER, ORG2, true, false), target))
+        .isInstanceOf(DomainException.class);
+    var snapshot = print.snapshot(owner, target);
+    assertThat(snapshot.shifts().getFirst().volunteers())
+        .extracting(EventPrint.Person::name)
+        .containsExactly("Organizer Test");
+    assertThat(snapshot.supplies().getFirst().contributions().getFirst().quantity()).isEqualTo(4);
+    assertThat(snapshot.supplies().getFirst().durable()).isTrue();
+    service.cancel(owner, booking.id(), false);
+    assertThat(print.snapshot(owner, target).shifts().getFirst().volunteers()).isEmpty();
+    var selection = new Cancellations.Selection(List.of(target), shift);
+    cancellations.cancel(owner, selection, cancellations.preview(owner, selection).version(), null);
+    assertThat(print.snapshot(owner, target).shifts()).isEmpty();
+    var whole = new Cancellations.Selection(List.of(target), null);
+    cancellations.cancel(owner, whole, cancellations.preview(owner, whole).version(), null);
+    assertThatThrownBy(() -> print.snapshot(owner, target)).isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void eventPrint_OverFiftyReservations_IncludesAllProvisionalPlaces() {
+    var owner = actor(OWNER);
+    var shift = fixture(60, 9);
+    var event = service.event(owner, eventForShift(shift));
+    var job = event.jobs().getFirst();
+    for (int i = 0; i < 51; i++) {
+      UUID user = UUID.randomUUID();
+      db.update("insert into app_user(id,display_name) values (?,?)", user, "Roster " + i);
+      db.update("insert into participant values (?,?)", user, user);
+      db.update(
+          "insert into registration(id,participant_id,shift_id,status,booked_job,booked_start,booked_end,booked_zone)"
+              + " select gen_random_uuid(),?,id,'CONFIRMED','Welcome team',starts_at,ends_at,'UTC'"
+              + " from shift where id=?",
+          user,
+          shift);
+    }
+    service.saveShift(
+        owner,
+        new ShiftInput(
+            shift,
+            job.id(),
+            event.eventDate() + "T09:15:00Z",
+            event.eventDate() + "T10:00:00Z",
+            60,
+            job.shifts().getFirst().revision()));
+    var snapshot = print.snapshot(owner, event.id());
+    assertThat(snapshot.shifts().getFirst().volunteers()).hasSize(51).allMatch(EventPrint.Person::awaiting);
+    assertThat(snapshot.supplies()).isEmpty();
   }
 }

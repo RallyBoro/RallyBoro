@@ -36,6 +36,8 @@ input BillingGrantInput {
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  "One complete event snapshot for authorized managers. Excludes contacts and signup answers."
+  eventPrint(eventId: ID!): EventPrint!
   adjustmentRoster(target: AdjustmentTarget!): AdjustmentRoster!
   reconfirmations(managedEvent: ID, returnKey: String): [PendingResponse!]!
   cancellationDates(eventId: ID!): [CancellationDate!]!
@@ -360,3 +362,25 @@ input AdjustmentPlan {
   changes: [StaffingChange!]!
   agreed: Boolean!
 }
+
+type EventPrint {
+  title: String!
+  location: String!
+  eventDate: String!
+  timezone: String!
+  generatedAt: String!
+  shifts: [PrintShift!]!
+  supplies: [PrintSupply!]!
+}
+type PrintShift {
+  id: ID!
+  jobId: ID!
+  job: String!
+  startsAt: String!
+  endsAt: String!
+  capacity: Int!
+  volunteers: [PrintPerson!]!
+}
+type PrintPerson { name: String!, reference: String!, guest: Boolean!, awaiting: Boolean! }
+type PrintSupply { id: ID!, name: String!, durable: Boolean!, quantity: Int!, contributions: [PrintContribution!]! }
+type PrintContribution { contributor: PrintPerson!, quantity: Int! }

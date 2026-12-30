@@ -187,6 +187,14 @@ test("organizer creates staffing; volunteer signs up and cancels; coverage persi
   await page.locator(".coverage .shared-contact summary").click();
   await expect(page.locator(".coverage .contact-details")).toContainText("No contact details shared");
 
+  await expect(second.getByRole("button", { name: "Print event" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Print event" }).click();
+  const printOptions = page.getByRole("dialog", { name: "Print event" });
+  await expect(printOptions.getByLabel("Roster scope")).toHaveValue("all");
+  await expect(printOptions.getByLabel("Supply checklist")).toHaveCount(0);
+  await expect(page.locator(".event-print")).toContainText(/Welcome team.*Food service/s);
+  await printOptions.getByRole("button", { name: "Close" }).click();
+
   // A held place protects capacity while still allowing a schedule change.
   await page.getByRole("link", { name: "Edit event", exact: true }).click();
   const liveJob = page.locator(".editor-job").filter({ hasText: "1 of 2 filled" });
@@ -507,6 +515,12 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
     await expect(volunteer.getByText("3 of 5 committed · 2 needed")).toBeVisible();
     await expect(volunteer.getByText(/Contributors \(/)).toHaveCount(0);
     await page.reload();
+    await page.getByRole("button", { name: "Print event" }).click();
+    const printOptions = page.getByRole("dialog", { name: "Print event" });
+    await expect(printOptions.getByLabel("Supply checklist")).toBeChecked();
+    await expect(page.locator(".event-print")).toContainText("5 requested · 3 committed · 2 outstanding");
+    await expect(page.locator(".event-print")).toContainText("Returned");
+    await printOptions.getByRole("button", { name: "Close" }).click();
     await page.getByRole("button", { name: "Reduce quantity" }).click();
     const reduction = page.getByRole("dialog", { name: "Reduce quantity" });
     await reduction.getByRole("spinbutton").last().fill("2");
@@ -777,4 +791,105 @@ test("approval keeps the place open until a manager confirms the application", a
   await second.goto("/my-registrations");
   await expect(second.getByText(/Weather closure/).first()).toBeVisible();
   await second.close();
+});
+
+test("printEvent_CombinedSheets_FiltersOnlyRosterAndPrintsOnce", async ({ page }, info) => {
+  await login(page, "organizer");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("link", { name: "Create event" }).click();
+  await page.getByLabel("Event title").fill("Print check " + info.project.name);
+  await page.getByLabel("Date", { exact: true }).fill(new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10));
+  await button("Save event").click();
+  await page.getByRole("link", { name: /View event/ }).click();
+  const person = { name: "Sam", reference: "abc123", guest: true, awaiting: true };
+  const shift = {
+    capacity: 3,
+    startsAt: "2030-01-02T23:00:00Z",
+    endsAt: "2030-01-03T01:00:00Z",
+    volunteers: [person, { ...person, name: "Alex", reference: "def456", guest: false, awaiting: false }],
+  };
+  await page.route("**/graphql", (route) => {
+    if (!operation(route.request()).query.includes("query EventPrint")) {
+      return route.continue();
+    }
+    return route.fulfill({
+      json: {
+        data: {
+          eventPrint: {
+            title: "Community supper",
+            location: "Park",
+            eventDate: "2030-01-02",
+            timezone: "UTC",
+            generatedAt: "2030-01-01T12:00:00Z",
+            shifts: [
+              { ...shift, id: "a", jobId: "x", job: "Welcome" },
+              { ...shift, id: "b", jobId: "y", job: "Cleanup" },
+              { ...shift, id: "c", jobId: "x", job: "Welcome", startsAt: "2030-01-02T21:00:00Z" },
+            ],
+            supplies: [
+              {
+                id: "d",
+                name: "Water",
+                durable: false,
+                quantity: 10,
+                contributions: [{ contributor: person, quantity: 6 }],
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+  await button("Print event").click();
+  const dialog = page.getByRole("dialog", { name: "Print event" });
+  const roster = dialog.getByLabel(/Volunteer roster/);
+  const supplies = dialog.getByLabel("Supply checklist");
+  await expect(roster).toBeChecked();
+  await expect(supplies).toBeChecked();
+  const sheets = page.locator(".event-print section");
+  await expect(sheets).toHaveCount(2);
+  await expect(sheets.first().locator("h3")).toHaveCount(2);
+  await expect(sheets.first()).toContainText(/Welcome.*Cleanup.*Welcome/s);
+  await expect(sheets.first()).toContainText(/Alex.*Sam · Guest.*Awaiting reconfirmation/s);
+  await expect(sheets.last()).not.toContainText("Returned");
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.calls = String(Number(document.body.dataset.calls ?? 0) + 1);
+    };
+  });
+  await button("Preview and print").click();
+  await expect(page.locator("body")).toHaveAttribute("data-calls", "1");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#root")).toBeHidden();
+  await expect(sheets.first()).toBeVisible();
+  await expect(sheets.last()).toHaveCSS("break-before", "page");
+  if (info.project.name === "desktop") {
+    for (const format of ["A4", "Letter"]) {
+      const pdf = await page.pdf({ format });
+      expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length).toBeGreaterThanOrEqual(2);
+    }
+  }
+  await page.emulateMedia({ media: "screen" });
+  for (const [value, expected] of [
+    ["startsAt", 2],
+    ["jobId", 2],
+    ["id", 1],
+  ] as const) {
+    await dialog.getByLabel("Roster scope").selectOption(value);
+    await expect(button("Preview and print")).toBeDisabled();
+    const options = dialog.locator("fieldset input");
+    await (value === "startsAt" ? options.last() : options.first()).check();
+    await expect(sheets.first().locator("table")).toHaveCount(expected + 1);
+    await expect(sheets.last()).toContainText("Water");
+  }
+  await roster.uncheck();
+  await expect(sheets).toHaveCount(1);
+  await expect(sheets.first()).toContainText("Supply checklist");
+  await supplies.uncheck();
+  await expect(button("Preview and print")).toBeDisabled();
+  await roster.check();
+  await expect(sheets).toHaveCount(1);
+  await expect(sheets.first()).not.toContainText("Water");
+  await button("Close").click();
+  await expect(sheets).toHaveCount(0);
 });

@@ -28,6 +28,7 @@ import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.persistence.ShiftRequest;
 import org.rallyboro.persistence.ShiftRequestRepository;
 import org.rallyboro.persistence.SupplyEntity;
+import org.rallyboro.push.PushQueue;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.SecurityConfig;
@@ -70,13 +71,17 @@ public class Cancellations {
   private final CancellationNoticeRepository notices;
   private static final List<QueueStatus> ACTIVE = List.of(QueueStatus.PENDING, QueueStatus.WAITLISTED);
 
+  private final PushQueue push;
+
   public Cancellations(
+      PushQueue push,
       PersistenceRepositories data,
       Access access,
       BillingService billing,
       ShiftRequestRepository requests,
       CancellationInbox inbox,
       CancellationNoticeRepository notices) {
+    this.push = push;
     this.data = data;
     this.access = access;
     this.billing = billing;
@@ -301,6 +306,13 @@ public class Cancellations {
       }
     }
     UUID operation = UUID.randomUUID();
+    Map<UUID, UUID> affected = new HashMap<>();
+    for (var change : plan.changes()) {
+      UUID eventId = change.event().getId();
+      change.registrations().forEach(row -> affected.put(row.getParticipant().getUserId(), eventId));
+      change.supplies().forEach(row -> affected.put(row.getUserId(), eventId));
+    }
+    push.enqueue(operation, affected);
     plan.messages()
         .forEach((user, lines) ->
             notices.persist(

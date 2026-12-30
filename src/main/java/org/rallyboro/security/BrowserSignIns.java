@@ -21,10 +21,10 @@ import org.springframework.web.util.WebUtils;
 @Service
 @Transactional
 public class BrowserSignIns {
-  private static final String COOKIE = "RB_SIGN_IN";
+  public static final String COOKIE = "RB_SIGN_IN";
   private static final String ORIGINAL = BrowserSignIns.class.getName() + ".original";
   private static final String SIGNED_IN = BrowserSignIns.class.getName() + ".signedIn";
-  private static final Duration LIFETIME = Duration.ofDays(400);
+  public static final Duration LIFETIME = Duration.ofDays(400);
   private final PersistenceRepositories data;
   private final boolean secure;
   private final boolean local;

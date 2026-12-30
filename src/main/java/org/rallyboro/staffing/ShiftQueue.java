@@ -24,6 +24,7 @@ import org.rallyboro.persistence.RegistrationEntity;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.persistence.ShiftRequest;
 import org.rallyboro.persistence.ShiftRequestRepository;
+import org.rallyboro.push.PushQueue;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.AccountMail;
@@ -88,7 +89,10 @@ public class ShiftQueue {
   private final boolean waitlists;
   private final int cutoff;
 
+  private final PushQueue push;
+
   public ShiftQueue(
+      PushQueue push,
       PersistenceRepositories data,
       Access access,
       ShiftRequestRepository requests,
@@ -101,6 +105,7 @@ public class ShiftQueue {
     if (cutoff < 0) {
       throw new IllegalArgumentException("Promotion cutoff must be nonnegative.");
     }
+    this.push = push;
     this.data = data;
     this.access = access;
     this.requests = requests;
@@ -379,6 +384,9 @@ public class ShiftQueue {
       return true;
     }
     require(open(shift), DomainErrorCode.CLOSED, "Signup is closed.");
+    if (!personal) {
+      push.notifyUser(event.getId(), user);
+    }
     if (action == Action.DECLINE || action == Action.APPROVE) {
       checkReview(shift);
       require(
@@ -429,6 +437,7 @@ public class ShiftQueue {
       }
       row.confirm(register(shift, person, row.getAnswers(), true).getId(), null);
       emails.persist(new PromotionEmail(row.getId()));
+      push.notifyUser(shift.getJob().getEventId(), person.getUserId());
     }
   }
 

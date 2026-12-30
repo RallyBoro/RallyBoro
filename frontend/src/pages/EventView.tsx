@@ -1,3 +1,4 @@
+import { PushSettings } from "./PushSettings";
 import { Reconfirmations } from "./Reconfirmations";
 import { CancelSchedule } from "./Cancellations";
 import { Templates } from "./Templates";
@@ -226,6 +227,7 @@ function Schedule({ id }: { id: string }) {
           {notice}
         </p>
       )}
+      {feedback && !feedback.error && <PushSettings offer />}
       {showCoverage && (
         <Coverage
           event={event}

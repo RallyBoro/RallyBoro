@@ -16,6 +16,7 @@ import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.RegistrationEntity;
 import org.rallyboro.persistence.SupplyEntity;
 import org.rallyboro.persistence.UserEntity;
+import org.rallyboro.push.PushQueue;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.springframework.stereotype.Service;
@@ -31,7 +32,11 @@ public class Reconfirmations {
   private final ShiftQueue queue;
   private final StaffingService staffing;
 
-  public Reconfirmations(PersistenceRepositories data, Access access, ShiftQueue queue, StaffingService staffing) {
+  private final PushQueue push;
+
+  public Reconfirmations(
+      PushQueue push, PersistenceRepositories data, Access access, ShiftQueue queue, StaffingService staffing) {
+    this.push = push;
     this.data = data;
     this.access = access;
     this.queue = queue;
@@ -165,6 +170,9 @@ public class Reconfirmations {
       if (confirm) {
         supply.reconfirm();
       } else {
+        if (!actor.id().equals(supply.getUserId())) {
+          push.notifyUser(eventId, supply.getUserId());
+        }
         data.commitments().delete(supply);
       }
     }

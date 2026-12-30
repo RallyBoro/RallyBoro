@@ -45,4 +45,4 @@ Define retention for decisions and answers and handling of existing entries when
 
 ## Dependency
 
-Use [phase 3](03-broader-participation.md) identities and guest access, [phase 5](05-templates-and-series.md) questions and the existing staffing checks. [Phase 6](06-notifications-calendars-outputs.md) can add independent Web Push delivery later. No processor configuration is required.
+Use [phase 3](03-broader-participation.md) identities and guest access, [phase 5](05-templates-and-series.md) questions and the existing staffing checks. [Phase 6](06-notifications-calendars-outputs.md) provides independently configurable Web Push delivery. No processor configuration is required.

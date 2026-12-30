@@ -384,3 +384,41 @@ Set defaults on a job and override each option separately on individual shifts. 
 Automatic promotion requires working SMTP, explicit consent for that shift and a verified email address. Guests must also have guest email verification enabled and reenter the verified address. The app stores an encrypted delivery address for the request and clears it on withdrawal, opt-out, decline, manual confirmation or completion of delivery attempts. Keep the email encryption key backed up. Manual promotion works without mail.
 
 An individual registration withdrawal or a capacity increase can trigger automatic promotion. Cancelling an event or shift never triggers promotion. The app checks eligibility against the shift start instant. Each promotion queues one confirmation in the registration transaction. The worker retries delivery up to five attempts. A delivery failure leaves the registration confirmed and appears in organizer review. Check SMTP configuration and contact the volunteer separately. As with other SMTP clients, an interruption after the mail server accepts a message but before delivery is recorded can result in a duplicate email.
+
+## Web Push and installation
+
+The application includes a manifest, icons and a notification service worker. Serve RallyBoro at the origin root over HTTPS. Allow the browser to fetch `/manifest.webmanifest`, `/push-worker.js` and the app icons without signing in. The worker has no fetch handler or offline cache. Installation does not require push, billing or SMTP.
+
+Push delivery defaults to off. Set these application environment variables and restart the deployment to enable it. Compose forwards all four.
+
+| Variable | Value |
+| --- | --- |
+| `RALLYBORO_WEB_PUSH_ENABLED` | `true` to offer subscription and run the delivery worker |
+| `RALLYBORO_WEB_PUSH_PUBLIC_KEY` | Uncompressed 65-byte VAPID P-256 point, unpadded base64url |
+| `RALLYBORO_WEB_PUSH_PRIVATE_KEY` | Matching 32-byte private scalar, unpadded base64url. Keep secret |
+| `RALLYBORO_WEB_PUSH_SUBJECT` | Operator contact, such as `mailto:ops@example.org` or an HTTPS contact page. Visible to push services |
+
+Generate a pair once with Node on a trusted machine. Run this outside the checkout. It creates a new owner-only file without printing the keys or overwriting an existing file.
+
+```sh
+node --input-type=module <<'NODE'
+import { generateKeyPairSync } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const { x, y, d } = privateKey.export({ format: 'jwk' });
+const point = Buffer.concat([Buffer.from([4]), Buffer.from(x, 'base64url'), Buffer.from(y, 'base64url')]);
+writeFileSync('rallyboro-push.env', [
+  'RALLYBORO_WEB_PUSH_PUBLIC_KEY=' + point.toString('base64url'),
+  'RALLYBORO_WEB_PUSH_PRIVATE_KEY=' + d,
+  ''
+].join('\n'), { mode: 0o600, flag: 'wx' });
+NODE
+```
+
+Load the values into the deployment secret store. Keep the same pair across restarts and backups. Startup checks the pair and subject when enabled. The private key also derives a purpose-specific key to protect subscription endpoints at rest. Changing the pair invalidates old subscriptions. If rotation is necessary, disable delivery, clear the old push devices and their queued messages, then re-enable with the new pair and ask participants to opt in again. Avoid logging GraphQL variables, push URLs or authorization headers.
+
+Allow outbound HTTPS to the supported browser push services at `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com` and individual hosts under `notify.windows.com`. Redirects are disabled. The worker sends a [VAPID-authenticated](https://www.rfc-editor.org/rfc/rfc8292) empty signal. The service worker supplies generic text locally. A successful response indicates provider acceptance only.
+
+Flyway V31 adds push devices and pending deliveries. The queue groups each staffing transaction into one alert per affected device. The worker checks account or guest access before sending, takes up to 40 due entries per pass, and limits each device to six attempts per minute per application instance. Excess alerts are dropped. Transient errors retry up to five total attempts within six hours. HTTP 404 or 410 removes the obsolete subscription. Review the `rallyboro.push.delivery` Micrometer counter by outcome and monitor hosting traffic. No endpoint or identity appears in metric tags.
+
+Before public rollout, test opt-in, denial, a manager change, a notification click, logout and revocation on a real HTTPS deployment. Verify desktop, Android and [iPhone or iPad Home Screen installation](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/). Exercise account and guest access separately. Automated tests use synthetic subscriptions and simulated delivery responses.

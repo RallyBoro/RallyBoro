@@ -1,3 +1,4 @@
+import { detachBrowser, PushSettings } from "./PushSettings";
 import { CancellationInbox } from "./Cancellations";
 import { ContactSettings } from "./Contacts";
 import { useState, type FormEvent } from "react";
@@ -42,6 +43,7 @@ export function Account({
         method: "POST",
         headers: { [token.headerName]: token.token },
       });
+      void detachBrowser();
       onChanged();
     } catch (e) {
       setError(message(e));
@@ -73,6 +75,7 @@ export function Account({
       <SignInMethods onPassword={setPassword} />
       <ContactSettings />
       <CancellationInbox preferences />
+      <PushSettings />
       <details className="panel">
         <summary>Account ID</summary>
         <p>{accountId}</p>

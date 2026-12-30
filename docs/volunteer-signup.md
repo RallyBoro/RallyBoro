@@ -22,7 +22,7 @@ Planning and signup share an event instance but remain separate sections. Keep p
 - Support [shift approvals and waitlists](#shift-approvals-and-waitlists) as independent, optional features.
 - Users with the relevant organization/event management permissions assign event owners. Owners propose reusable changes; approval of template updates requires the corresponding management permission. These are scoped authorities, not global account roles; the exact permission breakdown remains to be designed.
 - Template changes never alter an ongoing event. A completed event may become a template after personal and execution-history data is removed.
-- Volunteers may cancel. Show cancellation and waitlist status without requiring notifications. Any future push delivery must respect deployment policy, volunteer preferences and abuse controls.
+- Volunteers may cancel. Show cancellation and waitlist status without requiring notifications. Push alerts require deployment configuration and individual device consent.
 - Public pages show high-level event details and shifts.
 - Volunteers can use [iCalendar downloads, account feeds and provider links](api.md#personal-calendars). One-time copies do not refresh. Calendar apps control subscription refresh and reminders.
 - Organizers can [print check-in rosters and supply checklists](#printing-an-event). Unfilled-shift reports, volunteer hours and CSV exports remain future work.
@@ -44,7 +44,11 @@ The first slice uses paired manual venue coordinates, opt-in listing distinct fr
 
 ## Mobile and desktop experience, and notifications
 
-Keep shift status available on mobile and desktop without push permission. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) reserves opt-in Web Push for significant changes. Calendar apps handle reminders. [Automatic promotion confirmation](#deployment-settings-and-notification-delivery) and [schedule notices](#schedule-changes) have independent consent. Defer SMS and other event email. Keep identity and guest recovery mail separate.
+Keep shift status available on mobile and desktop without push permission. [Phase 6](../roadmap/06-notifications-calendars-outputs.md) provides opt-in Web Push for significant changes. Calendar apps handle reminders. [Automatic promotion confirmation](#deployment-settings-and-notification-delivery) and [schedule notices](#schedule-changes) have independent consent. Defer SMS and other event email. Keep identity and guest recovery mail separate.
+
+When the site offers **Schedule notifications**, choose **Enable notifications** in Account, after a successful shift signup, or in the guest portal. The browser asks permission only after that action. On iPhone or iPad, use **Add to Home Screen** in Safari and open RallyBoro from its icon first. The app needs an internet connection.
+
+Each device can receive generic alerts about important changes. Open the notification to review current commitments. Guests should keep their private link because a new tab may need it again. Account holders and guests can turn off the current device or all devices for their identity. Signing out detaches this browser from the account. Clear a private guest link separately on shared devices.
 
 ## Stakeholder proposal: consent-based phone sharing
 
@@ -153,7 +157,7 @@ Joining a waitlist, an approval or decline alone, and manual promotion send no e
 
 Write the confirmed registration, queue transition and one durable email request in the same database transaction. Use a transactional outbox keyed by promotion and channel. A background worker delivers committed requests, retries transient failures with bounds and surfaces permanent failures to authorized organizers without exposing private addresses. A rollback leaves no notification. Retries must not create a second registration or notification request. A failed delivery leaves the confirmed status visible.
 
-[Phase 6](../roadmap/06-notifications-calendars-outputs.md#opt-in-web-push-for-significant-changes) can reuse the outbox for independently opted-in Web Push. A promotion that also creates an assignment triggers only one alert per channel. Calendar apps handle reminders.
+[Phase 6](../roadmap/06-notifications-calendars-outputs.md#opt-in-web-push-for-significant-changes) uses a separate queue for independently opted-in Web Push. A promotion that also creates an assignment triggers only one alert per channel. Calendar apps handle reminders.
 
 ## Supply signups
 

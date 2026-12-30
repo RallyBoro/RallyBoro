@@ -266,3 +266,13 @@ Read `signupGuidance.queue` for effective settings, counts, the caller's status 
 - Participants can read `myShiftRequests` and call `updateShiftRequest` with `WITHDRAW`, `OPT_IN` or `OPT_OUT`.
 - Event managers can read `shiftRequests(shiftId: ...)`, approve or decline pending requests before the event starts, or use `PROMOTE` with `contacted: true` after obtaining agreement. A direct assignment can approve a pending request. It cannot bypass manual promotion consent.
 - Both lists take a zero-based `page` of 25 rows. A waitlist position is one-based and follows original application time. Only confirmed registrations appear on calendars. Check registration status again after a mutation or a change in availability.
+
+## Web Push subscriptions
+
+Use the signed-in browser session or supply a private guest `returnKey`. Agent credentials cannot manage push preferences. The browser supplies the current subscription endpoint through GraphQL variables. Treat it as a secret. The API never lists device URLs or returns the VAPID private key.
+
+- `pushSettings(returnKey, endpoint)` returns the public application key, whether this endpoint is subscribed for the current identity and the device count. A null public key means the feature is disabled.
+- `subscribePush(returnKey, endpoint)` registers an endpoint after explicit browser permission. A browser sign-in owns one account subscription. Guest subscriptions use a separate service worker scope and bind to the guest credential. Up to ten devices can subscribe for an identity.
+- `unsubscribePush(returnKey, endpoint, all)` removes the matching device for the current identity or all its devices when `all` is true. Removing a device discards its queued work. Browser sign-out also removes the account device.
+
+[Deployment and delivery](running.md#web-push-and-installation) are independent of email and calendar subscriptions. Notification clicks open current registrations or guest access. A guest may need the private return link again. No private link is stored in the worker.

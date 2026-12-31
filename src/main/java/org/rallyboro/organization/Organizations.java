@@ -96,7 +96,7 @@ public class Organizations {
     organization.setName(name.strip());
     data.organizations().persist(organization);
     var membership = new MembershipEntity(new MembershipId(actor.id(), organization.getId()));
-    membership.markCreator();
+    membership.setOwner(true);
     membership.setCanManage(true);
     membership.setCanOrganize(true);
     data.memberships().persist(membership);
@@ -228,6 +228,66 @@ public class Organizations {
     return true;
   }
 
+  public enum OwnershipAction {
+    ADD,
+    TRANSFER,
+    REMOVE
+  }
+
+  public record Ownership(boolean viewerIsOwner, int ownerCount) {}
+
+  public Ownership ownership(Actor actor, UUID org) {
+    access.requireOrganizationManagerSession(actor, org);
+    return new Ownership(
+        data.memberships().findById(new MembershipId(actor.id(), org)).map(MembershipEntity::isOwner).orElse(false),
+        data.memberships().countByIdOrganizationIdAndOwnerTrue(org));
+  }
+
+  private void changeOwner(Actor actor, UUID org, MembershipEntity member, boolean owner) {
+    member.setOwner(owner);
+    audit(
+        actor,
+        org,
+        owner ? AccessAuditAction.OWNER_ADDED : AccessAuditAction.OWNER_REMOVED,
+        member.getId().getUserId());
+  }
+
+  @Transactional
+  public boolean changeOwnership(Actor actor, String browserHash, UUID org, UUID user, OwnershipAction action) {
+    Access.requireSession(actor);
+    organization(org, true);
+    var current =
+        data.memberships()
+            .lockById(new MembershipId(actor.id(), org))
+            .filter(MembershipEntity::isOwner)
+            .orElseThrow(() -> new DomainException(DomainErrorCode.FORBIDDEN, "Only an owner can change ownership."));
+    require(
+        data.browserSignIns().recentlySignedIn(browserHash, actor.id()),
+        DomainErrorCode.UNAUTHENTICATED,
+        "Sign out and sign back in. Change ownership within ten minutes of signing in.");
+    var target =
+        data.memberships()
+            .lockById(new MembershipId(user, org))
+            .filter(MembershipEntity::isCanManage)
+            .orElseThrow(
+                () -> new DomainException(DomainErrorCode.CONFLICT, "Select an existing organization manager."));
+    if (action == OwnershipAction.REMOVE) {
+      require(target.isOwner(), DomainErrorCode.CONFLICT, "This member is no longer an owner.");
+      require(
+          data.memberships().countByIdOrganizationIdAndOwnerTrue(org) > 1,
+          DomainErrorCode.CONFLICT,
+          "Keep at least one organization owner.");
+      changeOwner(actor, org, target, false);
+    } else {
+      require(!target.isOwner(), DomainErrorCode.CONFLICT, "This manager is already an owner.");
+      changeOwner(actor, org, target, true);
+      if (action == OwnershipAction.TRANSFER) {
+        changeOwner(actor, org, current, false);
+      }
+    }
+    return true;
+  }
+
   @Transactional
   public boolean membership(Actor actor, UUID org, UUID user, boolean manage, boolean organize, boolean remove) {
     organization(org, true);
@@ -237,6 +297,10 @@ public class Organizations {
         data.memberships()
             .findById(key)
             .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "This membership is unavailable."));
+    require(
+        !member.isOwner(),
+        DomainErrorCode.CONFLICT,
+        "Keep at least one organization owner. Change ownership before editing this membership.");
     if (member.isCanManage() && (remove || !manage)) {
       require(
           data.memberships().countByIdOrganizationIdAndCanManageTrue(org) > 1,
@@ -275,7 +339,7 @@ public class Organizations {
         data.memberships()
             .findById(new MembershipId(user, org))
             .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "Select an organization member."));
-    require(!member.isOwner(), DomainErrorCode.CONFLICT, "The organization owner already manages every event.");
+    require(!member.isOwner(), DomainErrorCode.CONFLICT, "Owners already manage every event.");
     var key = new EventManagerId(event, user);
     if (enabled) {
       if (!data.managers().existsById(key)) {

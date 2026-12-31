@@ -32,7 +32,7 @@ Planning and signup share an event instance but remain separate sections. Keep p
 
 Clarified November 28, 2026. Any signed-in user can create an organization and receives management/invitation permissions within it. They can invite others to organize events or participate as volunteers without an installation-wide administrator or operator-created organization. Access to an existing organization/event still requires its applicable grant or participation policy.
 
-Permissions apply to individual organizations and events: the same account can manage one organization, organize a particular event in another, and volunteer elsewhere. Do not treat organizer or volunteer as permanent global user roles. Exact grants, delegation, inheritance, and ownership transfer remain to be designed. See [phase 3](../roadmap/03-broader-participation.md). The current pilot's file-based enrollment and two membership roles remain implementation limitations until this slice is delivered.
+Permissions apply to individual organizations and events: the same account can manage one organization, organize a particular event in another, and volunteer elsewhere. Do not treat organizer or volunteer as permanent global user roles. Organizations can have multiple equal owners. An owner may transfer ownership or add another manager as a backup. See [organization ownership](../roadmap/03-broader-participation.md#organization-ownership).
 
 ## Local public-event discovery
 

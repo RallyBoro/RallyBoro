@@ -84,12 +84,27 @@ test("local accounts create organizations, invite with scoped permissions, revok
   await expect(member.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
   await expect(member.getByRole("link", { name: "Create event" })).toBeVisible();
   await expect(member.getByRole("link", { name: /^(Organization|Team)$/ })).toHaveCount(0);
-  // The last organization manager cannot accidentally remove their own management grant.
   const ownerForm = page.locator("form.member-row").filter({ hasText: "Organization creator (you)" });
-  await ownerForm.getByText("Edit permissions").click();
-  await ownerForm.getByLabel("Manage organization and permissions").uncheck();
-  await ownerForm.getByRole("button", { name: "Save permissions", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Keep at least one organization manager");
+  await expect(ownerForm).toContainText("Sole owner");
+  await expect(ownerForm.getByText("Edit permissions")).toHaveCount(0);
+  await expect(ownerForm.getByText("Remove member")).toHaveCount(0);
+  const manage = memberForm.getByLabel("Manage organization and permissions");
+  if (!(await manage.isVisible())) {
+    await memberForm.getByText("Edit permissions").click();
+  }
+  await manage.check();
+  await memberForm.getByRole("button", { name: "Save permissions" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await memberForm.getByRole("button", { name: "Add as owner" }).click();
+  await expect(ownerForm.getByText("Step down as owner")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await memberForm.getByRole("button", { name: "Remove ownership" }).click();
+  await expect(ownerForm).toContainText("Sole owner");
+  page.once("dialog", (dialog) => dialog.accept());
+  await memberForm.getByRole("button", { name: "Transfer my ownership" }).click();
+  await expect(memberForm).toContainText("Organization owner");
+  await expect(ownerForm).toContainText("Organization manager");
+  await expect(page.getByText("Add as owner")).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "Create invitation", exact: true }).click();
   const revokedLink = await page.getByLabel("Invitation link").inputValue();

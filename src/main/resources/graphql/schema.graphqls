@@ -111,6 +111,7 @@ type Query {
   "Event managers only. Read staffing and participant details for this event."
   coverage(eventId: ID!, first: Int! = 100, offset: Int! = 0): [Registration!]!
   "Organization or event managers only. Requires an organization key or session."
+  organizationOwnership(organizationId: ID!): Ownership!
   members(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Member!]!
   "Browser session only. API keys cannot perform this operation."
   invitation(token: String!): Invitation!
@@ -183,6 +184,7 @@ type Mutation {
   "Browser session only. API keys cannot perform this operation."
   revokeInvitation(organizationId: ID!, id: ID!): Boolean!
   "Browser session only. API keys cannot perform this operation."
+  changeOwnership(organizationId: ID!, userId: ID!, action: OwnershipAction!): Boolean!
   setMembershipPermissions(organizationId: ID!, userId: ID!, canManage: Boolean!, canOrganize: Boolean!): Boolean!
   "Browser session only. API keys cannot perform this operation."
   removeMember(organizationId: ID!, userId: ID!): Boolean!
@@ -239,6 +241,8 @@ type Mutation {
 }
 type AppInfo { managedGuestsEnabled: Boolean!, approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingMode: BillingMode!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { evaluationPricing: [BillingOffer!]!, systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
+enum OwnershipAction { ADD TRANSFER REMOVE }
+type Ownership { viewerIsOwner: Boolean!, ownerCount: Int! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
 enum RegistrationStatus { CONFIRMED AWAITING_RECONFIRMATION CANCELLED }

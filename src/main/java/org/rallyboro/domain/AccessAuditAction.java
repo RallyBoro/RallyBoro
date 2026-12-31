@@ -2,6 +2,8 @@ package org.rallyboro.domain;
 
 public enum AccessAuditAction {
   ORGANIZATION_CREATED,
+  OWNER_ADDED,
+  OWNER_REMOVED,
   INVITATION_CREATED,
   INVITATION_ACCEPTED,
   INVITATION_REVOKED,

@@ -384,6 +384,70 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(access.member(guest.actor(), org)).isFalse();
   }
 
+  private JsonNode ownership(Person actor, UUID org, Person target, String action) throws Exception {
+    return gql(
+        actor.browser(),
+        "mutation($org:ID!,$user:ID!,$action:OwnershipAction!){"
+            + "changeOwnership(organizationId:$org,userId:$user,action:$action)}",
+        Map.of("org", org, "user", target.id(), "action", action));
+  }
+
+  @Test
+  void changeOwnership_EqualOwners_CanReplaceCreatorAndTransferBack() throws Exception {
+    var creator = person();
+    var backup = person();
+    var org = organization(creator);
+    organizations.accept(backup.actor(), organizations.invite(creator.actor(), org, true, false, null).token());
+    assertThat(ownership(creator, org, backup, "ADD").has("errors")).isFalse();
+    assertThat(organizations.ownership(backup.actor(), org).ownerCount()).isEqualTo(2);
+    assertThatThrownBy(() -> organizations.membership(creator.actor(), org, backup.id(), false, false, true))
+        .isInstanceOf(DomainException.class);
+    assertThat(ownership(backup, org, creator, "REMOVE").has("errors")).isFalse();
+    assertThat(organizations.ownership(creator.actor(), org).viewerIsOwner()).isFalse();
+    assertThat(ownership(creator, org, creator, "ADD").toString()).contains("FORBIDDEN");
+    assertThat(ownership(backup, org, creator, "TRANSFER").has("errors")).isFalse();
+    assertThat(organizations.ownership(creator.actor(), org)).isEqualTo(new Organizations.Ownership(true, 1));
+    assertThat(organizations.ownership(backup.actor(), org).viewerIsOwner()).isFalse();
+    assertThat(organizations.audit(creator.actor(), org, 25, 0))
+        .extracting(Organizations.AuditEntry::action)
+        .containsOnlyOnce("ORGANIZATION_CREATED")
+        .contains("OWNER_ADDED", "OWNER_REMOVED");
+  }
+
+  @Test
+  void changeOwnership_UnauthorizedOrStaleSession_LeavesOwnerInPlace() throws Exception {
+    var creator = person();
+    var member = person();
+    var org = organization(creator);
+    organizations.accept(member.actor(), organizations.invite(creator.actor(), org, false, false, null).token());
+    assertThat(ownership(creator, org, member, "TRANSFER").toString()).contains("CONFLICT");
+    organizations.membership(creator.actor(), org, member.id(), true, false, false);
+    assertThatThrownBy(() -> organizations.membership(member.actor(), org, creator.id(), false, false, false))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() ->
+            organizations.changeOwnership(
+                new Actor(creator.id(), org, true, true), "", org, member.id(), Organizations.OwnershipAction.ADD))
+        .isInstanceOf(DomainException.class);
+    db.update("UPDATE browser_sign_in SET signed_in_at=now()-interval '10 minutes' WHERE user_id=?", creator.id());
+    assertThat(ownership(creator, org, member, "ADD").toString()).contains("UNAUTHENTICATED");
+    assertThat(organizations.ownership(creator.actor(), org)).isEqualTo(new Organizations.Ownership(true, 1));
+  }
+
+  @Test
+  void changeOwnership_ConcurrentResignations_PreservesOneOwner() throws Exception {
+    var first = person();
+    var second = person();
+    var org = organization(first);
+    organizations.accept(second.actor(), organizations.invite(first.actor(), org, true, false, null).token());
+    assertThat(ownership(first, org, second, "ADD").has("errors")).isFalse();
+    assertSingleWinner(
+        race(() -> ownership(first, org, first, "REMOVE"), () -> ownership(second, org, second, "REMOVE")),
+        "changeOwnership",
+        "CONFLICT");
+    assertThat(organizations.ownership(first.actor(), org).ownerCount()).isOne();
+    assertThat(data.memberships().countByIdOrganizationIdAndCanManageTrue(org)).isEqualTo(2);
+  }
+
   @Test
   void membership_concurrentManagerDemotions_preservesLastManager() throws Exception {
     Person a = person(), b = person();

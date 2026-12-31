@@ -13,6 +13,8 @@ public interface MembershipRepository extends LockedRepository<MembershipEntity,
       findByIdOrganizationIdAndCanManageTrueOrIdOrganizationIdAndCanOrganizeTrueOrderByUserDisplayName(
           UUID managing, UUID organizing);
 
+  int countByIdOrganizationIdAndOwnerTrue(UUID org);
+
   long countByIdUserIdAndCanManageTrue(UUID user);
 
   long countByIdOrganizationIdAndCanManageTrue(UUID org);

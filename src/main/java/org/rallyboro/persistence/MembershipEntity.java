@@ -29,15 +29,15 @@ public class MembershipEntity {
   @JoinColumn(name = "organization_id", insertable = false, updatable = false)
   private OrganizationEntity organization;
 
-  @Column(name = "creator")
-  private boolean creator;
+  @Column(name = "is_owner")
+  private boolean owner;
 
   public boolean isOwner() {
-    return creator && canManage;
+    return owner;
   }
 
-  public void markCreator() {
-    creator = true;
+  public void setOwner(boolean owner) {
+    this.owner = owner;
   }
 
   @Column(name = "share_phone")

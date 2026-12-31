@@ -239,7 +239,17 @@ Browser sessions use `contactProfile` to read their own profile, revision and sh
 
 Organization managers can query `memberContact` for their members. Event managers can query `assignmentContact` by confirmed registration ID. A field is visible on an assignment if the participant selected the organization or that specific event for that field. Seven days after event end, `assignmentContact` returns no contact fields, including those shared through the organization. Only organization selections apply to `memberContact`. These operations reject API keys. The `Registration.guest` flag distinguishes guests without exposing contact information.
 
-`eventAccessOverview` lists organization-wide managers and individual event grants by date. Use `eventManagers` for identities and paged grant editing. The creator’s active management membership has `Member.owner` set. Individual grants cannot be added or revoked for that owner.
+`eventAccessOverview` lists organization-wide managers and individual event grants by date. Use `eventManagers` for identities and paged grant editing. Every current owner has `Member.owner` set. Individual event grants cannot be added or revoked for owners.
+
+## Organization ownership
+
+Organization managers can query `organizationOwnership(organizationId)` for `viewerIsOwner` and `ownerCount` independently of member pagination. Only a current owner using a browser session signed in within the last ten minutes can call `changeOwnership(organizationId, userId, action)`. Confirm the target’s name and member reference before submitting. The change takes effect immediately.
+
+- `ADD` makes an existing organization manager an equal owner.
+- `TRANSFER` adds the selected manager and returns the caller to manager in one transaction. Other owners keep their roles.
+- `REMOVE` returns an owner, including the caller, to manager if another owner remains.
+
+The server serializes changes per organization. Stale roles and last-owner removal return `CONFLICT`. Refresh the member list before retrying. Neither invitations nor ordinary permission changes grant ownership. Access history records `OWNER_ADDED` and `OWNER_REMOVED` with actor and target, including both entries for a transfer.
 
 ## Personal calendars
 

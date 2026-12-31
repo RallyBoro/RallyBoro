@@ -12,6 +12,12 @@ A signed-in user can create an organization without operator setup. Membership, 
 - Hosts can enable [Google, Microsoft and Facebook sign-in](../docs/running.md#optional-google-microsoft-and-facebook-sign-in). Users can explicitly link providers to an account. Matching names or email addresses never merge identities. Browser sign-ins persist across idle periods and restarts.
 - [Personal and organization API keys](../docs/running.md#api-keys) have scoped permissions and operator-configured lifetime choices. Non-expiring keys are available only when enabled. Browser-only operations such as contact lookup reject API keys.
 
+## Organization ownership
+
+The creator starts as the sole owner. In **Organization → Members**, an owner can promote an existing manager to equal owner for backup coverage or transfer their own role in one step. Choose a trusted manager. Every owner can act independently, including removing the original creator’s ownership. No approval from another owner or system administrator is needed.
+
+Owners confirm changes within ten minutes of signing in. A departing owner stays a manager. To end their access, remove the membership separately. The last owner cannot step down, and ordinary permission changes cannot remove or demote an owner. [Ownership changes](../docs/api.md#organization-ownership) appear in access history.
+
 ## Private-event participation
 
 Organizers can invite a volunteer to [one event](../docs/decisions/007-private-event-attendee-invitations.md) without granting membership or management rights. Signed-in volunteers can accept an individual invitation, return through Invited events, sign up and cancel. [Reusable group links and QR codes](../docs/decisions/009-event-group-links.md) support wider sharing. Guest access requires an explicit choice on either kind of link.
@@ -57,8 +63,7 @@ City and address lookup remain future work. The current search uses coordinates 
 
 ## Remaining work and acceptance checks
 
-- Require fresh sign-in for ownership transfer and prevent deletion from leaving an organization without an owner.
-- Add self-service account deletion after transfer. Release future commitments, remove identifying details including imported guest names, preserve historical participation and allow username reuse.
+- Add self-service account deletion. Require sole owners to transfer ownership or add another owner first. Release future commitments, remove identifying details including imported guest names, preserve historical participation and allow username reuse.
 - Defer dependent registration and volunteer-managed groups. Revisit authority, partial capacity and privacy only if pilots demonstrate a need. Keep minors’ names out of public results.
 - Verify consent changes and revocation across organizations, events and changing managers. Test denied access alongside authorized reads.
 - Keep significant-change alerts opt-in and preserve access without notifications in [phase 6](06-notifications-calendars-outputs.md). Identity and recovery mail already works independently.

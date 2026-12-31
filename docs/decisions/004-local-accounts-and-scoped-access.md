@@ -26,6 +26,8 @@ Sign up through the application and create or join an organization. Automated te
 
 Any signed-in browser user can create an organization and gets management permission within it. No organization bootstrap is required. Memberships hold two small permission grants: manage the organization (including invitations and permissions) and create/manage all its events. Organization management implies event management. Ordinary members can participate in organization events. An individual member may instead receive management of specific events without authority over other events or organization membership. These are contextual grants, not global account roles.
 
+The creator starts as owner. Ownership is a separate membership permission that requires management. Only an owner can change [ownership](../api.md#organization-ownership), including their own. Protect the last owner under the same organization lock used for membership changes. The migration preserves active creator-owners and leaves organizations without an identifiable active owner unchanged. Never infer ownership from other grants.
+
 Only organization managers can grant/revoke organization permissions or event-manager grants. Serialize permission changes on the organization, preserve at least one manager, invalidate a removed member's scoped agent tokens, and check membership on every protected action. Membership removal retains registration history and permits authorized self-cancellation. Events cannot move organizations. Agent credentials retain organization/read-write scope and cannot create organizations or accept transferable invitations; membership/invitation administration is browser-session-only in this first slice.
 
 ## Invitations

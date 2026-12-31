@@ -8,6 +8,8 @@ import org.rallyboro.organization.Organizations.AuditEntry;
 import org.rallyboro.organization.Organizations.Invitation;
 import org.rallyboro.organization.Organizations.InvitationGrant;
 import org.rallyboro.organization.Organizations.OrganizationData;
+import org.rallyboro.organization.Organizations.Ownership;
+import org.rallyboro.organization.Organizations.OwnershipAction;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.Accounts.AccountCreated;
@@ -150,6 +152,21 @@ public class OrganizationController {
   @MutationMapping
   public boolean revokeInvitation(Principal principal, @Argument UUID organizationId, @Argument UUID id) {
     return organizations.revoke(access.actor(principal), organizationId, id);
+  }
+
+  @QueryMapping
+  public Ownership organizationOwnership(Principal principal, @Argument UUID organizationId) {
+    return organizations.ownership(access.actor(principal), organizationId);
+  }
+
+  @MutationMapping
+  public boolean changeOwnership(
+      Principal principal,
+      @ContextValue("browserHash") String browserHash,
+      @Argument UUID organizationId,
+      @Argument UUID userId,
+      @Argument OwnershipAction action) {
+    return organizations.changeOwnership(access.actor(principal), browserHash, organizationId, userId, action);
   }
 
   @MutationMapping

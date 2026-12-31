@@ -172,6 +172,21 @@ export function Organization() {
       }
     }, "Permissions saved.");
   }
+  const ownership = members.data?.organizationOwnership;
+  function changeOwnership(person: G.OrganizationMembersQuery["members"][number], action: G.OwnershipAction) {
+    const name = person.displayName + " (" + person.reference + ")";
+    const question = {
+      ADD: "Make " + name + " an equal owner? They can remove your ownership or add other owners.",
+      TRANSFER: "Transfer your ownership to " + name + "? You will remain a manager and lose ownership immediately.",
+      REMOVE: "Remove ownership from " + name + "? They will remain an organization manager.",
+    };
+    if (confirm(organization.organizationName + "\n\n" + question[action])) {
+      void run(
+        () => client.request(G.ChangeOwnershipDocument, { organizationId: org, userId: person.id, action }),
+        { ADD: "Owner added.", TRANSFER: "Ownership transferred.", REMOVE: "Ownership removed." }[action],
+      );
+    }
+  }
   if (!organization.canManage) {
     return <Alert>Organization management permission is required.</Alert>;
   }
@@ -216,6 +231,16 @@ export function Organization() {
           <section className="panel">
             <h2>Members</h2>
             <p className="small muted">Select a name to see contact details shared with this organization.</p>
+            {ownership?.viewerIsOwner && (
+              <details className="permission-editor">
+                <summary>Organization ownership ({ownership.ownerCount})</summary>
+                <p>
+                  Owners can add or remove other owners. Keep at least one owner. To add a backup or transfer your role,
+                  choose an existing manager below. You can give a member management permissions first.
+                </p>
+                <p>Confirm changes within ten minutes of signing in. Changes take effect immediately.</p>
+              </details>
+            )}
             {members.loading ? (
               <Loader />
             ) : members.error ? (
@@ -224,7 +249,7 @@ export function Organization() {
               members.data?.members.map((person) => (
                 <form
                   className="member-row"
-                  key={person.id + person.canManage + person.directOrganizer}
+                  key={person.id + person.canManage + person.directOrganizer + person.owner}
                   onSubmit={(e) => permissions(e, person.id)}
                 >
                   <SharedContact
@@ -243,46 +268,72 @@ export function Organization() {
                           : "Volunteer"}
                     {person.eventGrantCount ? " · " + person.eventGrantCount + " individual event grants" : ""}
                   </p>
-                  <details className="permission-editor">
-                    <summary>Edit permissions</summary>
-                    <PermissionFields person={person} />
-                    <div className="action-row">
-                      <button disabled={busy} className="primary">
-                        Save permissions
-                      </button>
-                    </div>
-                  </details>
-                  <div className="member-remove">
-                    <button
-                      type="button"
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "Remove " +
-                              person.displayName +
-                              " (" +
-                              person.reference +
-                              ")" +
-                              " from this organization? Separately accepted event invitations and existing registrations remain.",
-                          )
-                        ) {
-                          void run(async () => {
-                            await client.request(G.RemoveMemberDocument, {
-                              organizationId: org,
-                              userId: person.id,
-                            });
-                            if (person.id === viewer.id) {
-                              reload();
+                  {ownership?.viewerIsOwner &&
+                    person.canManage &&
+                    (person.owner ? (
+                      ownership.ownerCount > 1 ? (
+                        <button type="button" disabled={busy} onClick={() => changeOwnership(person, "REMOVE")}>
+                          {person.id === viewer.id ? "Step down as owner" : "Remove ownership"}
+                        </button>
+                      ) : (
+                        <p className="small muted">
+                          Sole owner. Add another owner or transfer ownership before stepping down.
+                        </p>
+                      )
+                    ) : (
+                      <div className="action-row">
+                        <button type="button" disabled={busy} onClick={() => changeOwnership(person, "ADD")}>
+                          Add as owner
+                        </button>
+                        <button type="button" disabled={busy} onClick={() => changeOwnership(person, "TRANSFER")}>
+                          Transfer my ownership
+                        </button>
+                      </div>
+                    ))}
+                  {!person.owner && (
+                    <>
+                      <details className="permission-editor">
+                        <summary>Edit permissions</summary>
+                        <PermissionFields person={person} />
+                        <div className="action-row">
+                          <button disabled={busy} className="primary">
+                            Save permissions
+                          </button>
+                        </div>
+                      </details>
+                      <div className="member-remove">
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Remove " +
+                                  person.displayName +
+                                  " (" +
+                                  person.reference +
+                                  ")" +
+                                  " from this organization? Separately accepted event invitations and existing registrations remain.",
+                              )
+                            ) {
+                              void run(async () => {
+                                await client.request(G.RemoveMemberDocument, {
+                                  organizationId: org,
+                                  userId: person.id,
+                                });
+                                if (person.id === viewer.id) {
+                                  reload();
+                                }
+                              }, "Member removed.");
                             }
-                          }, "Member removed.");
-                        }
-                      }}
-                    >
-                      Remove member
-                    </button>
-                  </div>
+                          }}
+                        >
+                          Remove member
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </form>
               ))
             )}
@@ -479,7 +530,7 @@ export function Organization() {
                               </select>
                             </label>
                             <p className="small muted">
-                              This grant applies only to this event. The organization owner already has access.
+                              This grant applies only to this event. Organization owners already have access.
                             </p>
                             <button disabled={busy}>Grant event access</button>
                           </form>

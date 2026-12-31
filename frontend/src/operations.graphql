@@ -334,7 +334,14 @@ mutation AcceptInvitation($token: String!) {
 mutation RevokeInvitation($organizationId: ID!, $id: ID!) {
   revokeInvitation(organizationId: $organizationId, id: $id)
 }
+mutation ChangeOwnership($organizationId: ID!, $userId: ID!, $action: OwnershipAction!) {
+  changeOwnership(organizationId: $organizationId, userId: $userId, action: $action)
+}
 query OrganizationMembers($organizationId: ID!, $offset: Int!) {
+  organizationOwnership(organizationId: $organizationId) {
+    viewerIsOwner
+    ownerCount
+  }
   members(organizationId: $organizationId, first: 25, offset: $offset) {
     id
     displayName

@@ -169,8 +169,7 @@ if (!email) {
     await audit(page, "account menu", button(page, "Sign out"));
     await page.goto("/organizations");
     await audit(page, "members", button(page, "Create invitation"));
-    await text(page, "Edit permissions").first().click();
-    await audit(page, "permissions", button(page, "Save permissions"));
+
     await button(page, "Create invitation").click();
     const orgInvitation = await page.getByLabel("Invitation link").inputValue();
     await audit(page, "organization link", page.getByLabel("Invitation link"));
@@ -202,6 +201,8 @@ if (!email) {
     await member.close();
     await page.goto("/organizations");
     await audit(page, "long member name", text(page, longName));
+    await text(page, "Edit permissions").first().click();
+    await audit(page, "permissions", button(page, "Save permissions"));
 
     const volunteer = await browser.newPage({ baseURL });
     await login(volunteer, "volunteer");

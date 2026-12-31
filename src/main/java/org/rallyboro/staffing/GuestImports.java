@@ -3,8 +3,6 @@ package org.rallyboro.staffing;
 import static org.rallyboro.staffing.DomainException.require;
 
 import java.security.Principal;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -38,7 +36,6 @@ public class GuestImports {
       List<String> commitments,
       List<String> conflicts) {}
 
-  private static final Duration RECENT_LOGIN = Duration.ofMinutes(10);
   private final MinuteLimit attempts = new MinuteLimit();
   private final Access access;
   private final Guests guests;
@@ -70,11 +67,7 @@ public class GuestImports {
         DomainErrorCode.LIMIT_EXCEEDED,
         "Please wait before trying another link.");
     require(
-        data.browserSignIns()
-            .findById(browserHash)
-            .filter(
-                b -> b.getUserId().equals(actor.id()) && b.getSignedInAt().plus(RECENT_LOGIN).isAfter(Instant.now()))
-            .isPresent(),
+        data.browserSignIns().recentlySignedIn(browserHash, actor.id()),
         DomainErrorCode.UNAUTHENTICATED,
         "Sign out and sign back in to review guest commitments. You have ten minutes after signing in.");
     return actor.id();

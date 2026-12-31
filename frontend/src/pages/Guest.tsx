@@ -296,9 +296,18 @@ export function GuestAccess({ emailEnabled, signedIn }: { emailEnabled: boolean;
   const location = useLocation();
   const navigate = useNavigate();
   const [stored, setStored] = useState(remembered);
+  const incoming = new URLSearchParams(location.hash.slice(1)).get("claim");
+  const [claim, setClaim] = useState(incoming);
+  useEffect(() => {
+    if (incoming) {
+      setClaim(incoming);
+      void navigate("/guest", { replace: true });
+    }
+  }, [incoming, navigate]);
   const fragment = new URLSearchParams(location.hash.slice(1)).get("key");
   const changeKey = useCallback(
     (next: string) => {
+      setClaim(null);
       remember(next);
       setStored(next);
       void navigate("/guest", { replace: true });
@@ -311,6 +320,16 @@ export function GuestAccess({ emailEnabled, signedIn }: { emailEnabled: boolean;
     }
   }, [fragment, changeKey]);
 
+  if (incoming || claim) {
+    return (
+      <ClaimGuest
+        key={incoming || claim}
+        token={incoming || claim || ""}
+        emailEnabled={emailEnabled}
+        open={changeKey}
+      />
+    );
+  }
   // A different private link must never reuse the previous guest’s data or pending requests.
   const key = fragment ?? stored;
   const eventId = new URLSearchParams(location.search).get("date");
@@ -659,5 +678,95 @@ function GuestPortal({
         guest
       />
     </article>
+  );
+}
+
+function ClaimGuest({
+  token,
+  emailEnabled,
+  open,
+}: {
+  token: string;
+  emailEnabled: boolean;
+  open: (key: string) => void;
+}) {
+  const load = useLoad(() => client.request(G.GuestClaimDocument, { token }), [token]);
+  const [email, setEmail] = useState("");
+  const [key] = useState(randomKey);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const guest = load.data?.guestClaim;
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!emailEnabled && !saved) {
+      return;
+    }
+    const verificationCode = emailEnabled ? String(new FormData(e.currentTarget).get("verificationCode")) : null;
+    setBusy(true);
+    setError("");
+    try {
+      await client.request(G.ClaimGuestDocument, {
+        token,
+        returnKey: key,
+        email: emailEnabled ? email : null,
+        verificationCode,
+      });
+      open(key);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (load.loading) {
+    return <Loader />;
+  }
+  if (!guest) {
+    return (
+      <Alert>
+        This claim link is unavailable. Use your saved guest link if you already claimed these commitments, or ask the
+        organizer for help.
+      </Alert>
+    );
+  }
+  return (
+    <section className="panel">
+      <h1>Claim guest commitments</h1>
+      <h2>
+        {guest.name} · {guest.eventTitle}
+      </h2>
+      <p>Event reference · {guest.reference}</p>
+      <p>
+        Continue only if these are your commitments. This gives you control of this guest’s shifts and supplies{" "}
+        {guest.series ? "across the series" : "for this event"}. The organizer’s claim link will stop working.
+      </p>
+      {emailEnabled && !email ? (
+        <EmailRequest guestInvitation={"claim:" + token} onSent={setEmail} />
+      ) : (
+        <form onSubmit={submit}>
+          {emailEnabled ? (
+            <EmailCode email={email} />
+          ) : (
+            <>
+              <p>Save this new link privately. Anyone holding it can manage your commitments.</p>
+              <label>
+                Private return link
+                <input readOnly value={returnLink(key)} onFocus={(e) => e.currentTarget.select()} />
+              </label>
+              <CopyButton value={returnLink(key)} label="Copy private link" />
+              <label className="check">
+                <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />I saved my private
+                return link
+              </label>
+            </>
+          )}
+          {error && <Alert>{error}</Alert>}
+          <button className="primary" disabled={busy || (!emailEnabled && !saved)}>
+            Claim my commitments
+          </button>
+        </form>
+      )}
+    </section>
   );
 }

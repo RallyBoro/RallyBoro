@@ -25,6 +25,8 @@ import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
+import org.rallyboro.staffing.ManagedGuests;
+import org.rallyboro.staffing.ManagedGuests.Assignment;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
@@ -47,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
+      "rallyboro.managed-guests-enabled=true",
       "rallyboro.guest-email-enabled=true",
       "rallyboro.approvals-enabled=true",
       "rallyboro.waitlists-enabled=true",
@@ -546,5 +549,33 @@ class AccountEmailTest extends PostgresIntegrationTest {
         .doesNotContain("Secret job", "Private other");
     assertThat(inbox.messages).isEmpty();
     assertThat(notices.read(manager, 0).notices()).hasSize(1);
+  }
+
+  @Test
+  void claimGuest_EmailEnabled_RequiresScopedProofAndIssuesPrivateSession(@Autowired ManagedGuests managed)
+      throws Exception {
+    String contact = "claimhost@example.test", email = "claimant@example.test";
+    var user = accounts.register("claimhost", "Host", PASSWORD, contact, code(null, contact), "local");
+    var manager = new Actor(user.id(), null, false, true);
+    var org = organizations.create(manager, "Claim test").id();
+    var date = LocalDate.now().plusDays(7).toString();
+    var event =
+        staffing.saveEvent(manager, new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
+    var job = staffing.saveJob(manager, new JobInput(null, event.id(), "Help", "", ""));
+    var shift =
+        staffing.saveShift(manager, new ShiftInput(null, job.id(), date + "T09:00:00Z", date + "T10:00:00Z", 1));
+    staffing.saveEvent(
+        manager, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC", "PRIVATE", true, event.revision()));
+    var id =
+        managed.assign(
+            manager, new Assignment(event.id(), UUID.randomUUID(), "Visitor", null, shift.id(), List.of(), null, null));
+    var token = managed.issue(manager, event.id(), id, false);
+    var key = Accounts.secret();
+    assertThatThrownBy(() -> managed.claim(token, key, email, "000000", "local")).isInstanceOf(DomainException.class);
+    managed.requestCode("claim:" + token, email, "local");
+    var code = inbox.read(email).split("code is ")[1].split("\\s")[0];
+    managed.claim(token, key, email, code, "local");
+    assertThat(guests.portal(key, 10, 0).emailVerified()).isTrue();
+    assertThat(inbox.read(email)).contains("/guest#key=" + key);
   }
 }

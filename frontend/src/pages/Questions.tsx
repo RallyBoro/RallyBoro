@@ -189,17 +189,7 @@ function AnswerForm({
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
-            confirm(
-              questions
-                .map((q) => ({
-                  questionId: q.id,
-                  values: form
-                    .getAll(q.id)
-                    .map(String)
-                    .filter((v) => v.trim()),
-                }))
-                .filter((a) => a.values.length),
-            );
+            confirm(readAnswers(form, questions));
           }}
         >
           {previous.error && <p>Previous answers could not be loaded. You can still sign up.</p>}
@@ -219,7 +209,7 @@ function AnswerForm({
   );
 }
 
-function AnswerField({ q, values }: { q: Question; values: string[] }) {
+export function AnswerField({ q, values }: { q: Question; values: string[] }) {
   const props = { name: q.id, defaultValue: values[0] ?? "" };
   if (q.kind === "MULTIPLE_CHOICE") {
     return (
@@ -258,4 +248,15 @@ function AnswerField({ q, values }: { q: Question; values: string[] }) {
       )}
     </label>
   );
+}
+export function readAnswers(form: FormData, questions: Question[]) {
+  return questions
+    .map((q) => ({
+      questionId: q.id,
+      values: form
+        .getAll(q.id)
+        .map(String)
+        .filter((v) => v.trim()),
+    }))
+    .filter((a) => a.values.length);
 }

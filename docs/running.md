@@ -317,11 +317,24 @@ Organization organizers can open a past or upcoming event and choose **Save as t
 
 Each new event starts hidden with signup closed. Review each draft before publishing. Invitations, manager grants, registrations, answers and supply commitments stay with the source. Changes to events and templates are independent.
 
+## Organizer-managed guests
+
+Set `RALLYBORO_MANAGED_GUESTS_ENABLED=true` and restart the app or recreate the Compose container. This feature defaults off. It works without email or an account for the volunteer.
+
+1. In coverage, choose a shift and select **Add by name** under **Volunteer**. Enter the full name. If it matches an existing participant, check the event reference before selecting them. Choose a new guest for a different person with the same name.
+2. For supplies, use **Assign guest supplies** on the request. Select a managed guest or enter a new name. Record the total promised for this date. Enter zero to withdraw an existing contribution.
+3. Tell the volunteer about schedule changes directly. No messages are sent to a name-only guest. When a change requires reconfirmation, record agreement only after contacting the person.
+4. To hand over self-service access, open **Invite volunteers → Attendees → Guest claim link**. Confirm the recipient and share the link privately. Anyone with the link can take control of the guest’s commitments. It expires after seven days. Creating another replaces the first. Revoke a misdirected link immediately.
+
+A volunteer who claims a guest saves a new private return link or verifies their email when guest email is enabled. Only the volunteer receives the return credential. They can then import the guest into an account. Managers cannot issue another claim after handover.
+
+Disabling the feature blocks new name-only assignments and claim operations. It preserves recorded commitments, roster visibility and regular guest access for people who already claimed. Revoke unused links before disabling if they should stay invalid when re-enabled.
+
 ## Optional signup questions
 
 In a job or shift editor, choose **Add a question**. Job questions apply to every shift in that job. Add a shift question only when it needs extra information. Prompts and options are visible wherever that schedule is visible. Avoid asking for sensitive information.
 
-Volunteers and guests can answer, edit suggested previous answers or skip the questions. Suggestions come from their own confirmed registrations for unchanged questions in that series. Answers never determine eligibility. Event managers can expand **Signup answers** in coverage. Direct assignments do not supply answers.
+Volunteers and guests can answer, edit suggested previous answers or skip the questions. Suggestions come from their own confirmed registrations for unchanged questions in that series. Answers never determine eligibility. Event managers can expand **Signup answers** in coverage. Managers can enter known answers when assigning a shift. Leave unknown answers blank.
 
 ## System administration
 

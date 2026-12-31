@@ -266,3 +266,39 @@ test("a guest creates an account and explicitly imports a private booking once",
   await expect(visitor.getByRole("alert").first()).toContainText("This guest access is unavailable");
   await visitor.close();
 });
+
+test("an organizer assigns by name and the guest takes control once", async ({ page, browser }, info) => {
+  const title = "Managed guest " + info.project.name;
+  const url = await prepareEvent(page, title);
+  await page.goto(url);
+  const form = page.locator(".assign-form");
+  await form.locator("select[name=shift]").selectOption({ index: 1 });
+  await form.locator("select[name=person]").selectOption("new");
+  await form.getByLabel("Volunteer name").fill("Hayden Lee");
+  await form.locator(".assignment-summary select").selectOption("new");
+  await form.getByRole("button", { name: "Assign volunteer" }).click();
+  await expect(page.locator(".shift-row").filter({ hasText: "Hayden Lee" })).toBeVisible();
+  await page.getByRole("button", { name: "Invite volunteers", exact: true }).click();
+  await page.getByRole("tab", { name: "Attendees" }).click();
+  await page.getByText("Guest claim link", { exact: true }).click();
+  await page.getByRole("button", { name: "Create claim link" }).click();
+  const link = await page.getByLabel("Private claim link").inputValue();
+  expect(new URL(link).hash.startsWith("#claim=")).toBe(true);
+  const visitor = await browser.newPage({
+    viewport: info.project.use.viewport,
+    isMobile: info.project.use.isMobile,
+    hasTouch: info.project.use.hasTouch,
+  });
+  await visitor.goto(link);
+  await expect(visitor).toHaveURL(/\/guest$/);
+  await expect(visitor.getByRole("heading", { name: /Hayden Lee/ })).toBeVisible();
+  const claim = visitor.getByRole("button", { name: "Claim my commitments" });
+  await expect(claim).toBeDisabled();
+  await visitor.getByLabel("I saved my private return link").check();
+  await claim.click();
+  await expect(visitor.locator(".registration-card")).toContainText("Confirmed");
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await visitor.goto(link);
+  await expect(visitor.getByRole("alert")).toContainText("This claim link is unavailable");
+  await visitor.close();
+});

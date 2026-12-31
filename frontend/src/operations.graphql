@@ -218,8 +218,8 @@ mutation Cancel($id: ID!) {
     status
   }
 }
-mutation Assign($shiftId: ID!, $userId: ID!, $requestId: ID!) {
-  assignVolunteer(shiftId: $shiftId, userId: $userId, requestId: $requestId) {
+mutation Assign($shiftId: ID!, $userId: ID!, $requestId: ID!, $answers: [AnswerInput!]! = []) {
+  assignVolunteer(shiftId: $shiftId, userId: $userId, requestId: $requestId, answers: $answers) {
     id
     status
   }
@@ -432,6 +432,7 @@ query AppInfo {
   appInfo {
     billingMode
     templatesEnabled
+    managedGuestsEnabled
     approvalsEnabled
     waitlistsEnabled
     apiKeyLifetimes
@@ -488,6 +489,8 @@ mutation RevokeEventInvitation($eventId: ID!, $id: ID!) {
 }
 query EventAttendees($eventId: ID!, $offset: Int!) {
   eventAttendees(eventId: $eventId, first: 25, offset: $offset) {
+    managed
+    canIssueClaim
     id
     displayName
     reference
@@ -512,6 +515,7 @@ query InvitedEvents($offset: Int!, $past: Boolean!, $group: Boolean!, $seriesId:
 }
 query AssignmentCandidates($eventId: ID!, $offset: Int!) {
   assignmentCandidates(eventId: $eventId, first: 51, offset: $offset) {
+    managed
     id
     displayName
     reference
@@ -734,6 +738,7 @@ query Supplies($eventId: ID!, $returnKey: String) {
       open
     }
     contributors {
+      reference
       awaiting
       name
       quantity
@@ -1085,4 +1090,31 @@ query GuestImportPreview($returnKey: String!) {
 }
 mutation ImportGuestCommitments($returnKey: String!, $version: String!, $confirmed: Boolean!) {
   importGuestCommitments(returnKey: $returnKey, version: $version, confirmed: $confirmed)
+}
+
+query ManagedGuestCandidates($eventId: ID!, $name: String, $managedOnly: Boolean!) {
+  managedGuestCandidates(eventId: $eventId, name: $name, managedOnly: $managedOnly) {
+    id
+    displayName
+    reference
+    managed
+    guest
+  }
+}
+mutation AssignManagedGuest($input: ManagedAssignment!) {
+  assignManagedGuest(input: $input)
+}
+mutation GuestClaimLink($eventId: ID!, $userId: ID!, $revoke: Boolean!) {
+  guestClaimLink(eventId: $eventId, userId: $userId, revoke: $revoke)
+}
+query GuestClaim($token: String!) {
+  guestClaim(token: $token) {
+    name
+    eventTitle
+    series
+    reference
+  }
+}
+mutation ClaimGuest($token: String!, $returnKey: String!, $email: String, $verificationCode: String) {
+  claimGuest(token: $token, returnKey: $returnKey, email: $email, verificationCode: $verificationCode)
 }

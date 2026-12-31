@@ -3,7 +3,7 @@ type Sharing { organizationId: ID!, organizationName: String!, phone: Boolean!, 
 type EventSharing { eventId: ID!, title: String!, date: String!, organizationName: String!, phone: Boolean!, email: Boolean! }
 type ContactProfile { revision: Int!, contact: Contact!, sharing: [Sharing!]!, events: [EventSharing!]! }
 type MySupply { awaiting: Boolean!, id: ID!, eventId: ID, title: String, eventDate: String!, name: String!, quantity: Int!, revision: Int! }
-type SupplyContributor { awaiting: Boolean!, name: String!, quantity: Int! }
+type SupplyContributor { reference: String!, awaiting: Boolean!, name: String!, quantity: Int! }
 type SupplyDate { id: ID!, eventDate: String!, revision: Int!, remaining: Int!, mine: Int!, open: Boolean! }
 type SupplyRequest {
   id: ID!, name: String!, description: String!, durable: Boolean!, quantity: Int!, revision: Int!
@@ -36,6 +36,8 @@ input BillingGrantInput {
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  managedGuestCandidates(eventId: ID!, name: String, managedOnly: Boolean! = false): [AssignmentCandidate!]!
+  guestClaim(token: String!): GuestClaim!
   guestImportPreview(returnKey: String!): GuestImportPreview!
   pushSettings(returnKey: String, endpoint: String): PushSettings!
   "One complete event snapshot for authorized managers. Excludes contacts and signup answers."
@@ -124,6 +126,9 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  assignManagedGuest(input: ManagedAssignment!): ID!
+  guestClaimLink(eventId: ID!, userId: ID!, revoke: Boolean! = false): String
+  claimGuest(token: String!, returnKey: String!, email: String, verificationCode: String): Boolean!
   importGuestCommitments(returnKey: String!, version: String!, confirmed: Boolean!): Boolean!
   subscribePush(returnKey: String, endpoint: String!): Boolean!
   unsubscribePush(returnKey: String, endpoint: String, all: Boolean!): Boolean!
@@ -222,7 +227,7 @@ type Mutation {
   "Cancel your own active registration with write access."
   cancelRegistration(id: ID!): Registration!
   "Event managers with write access. Reuse the same request UUID for retries."
-  assignVolunteer(shiftId: ID!, userId: ID!, requestId: ID!): Registration!
+  assignVolunteer(shiftId: ID!, userId: ID!, requestId: ID!, answers: [AnswerInput!]! = []): Registration!
   "Event managers with write access. Remove a confirmed assignment."
   removeAssignment(id: ID!): Registration!
   "Browser session only. Limit a key to a current organization membership. Save the secret once. Omit expiresInDays for the default or pass null for no expiration if allowed."
@@ -232,7 +237,7 @@ type Mutation {
   "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingMode: BillingMode!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { managedGuestsEnabled: Boolean!, approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingMode: BillingMode!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { evaluationPricing: [BillingOffer!]!, systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
 type Membership { reference: String!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean! }
 enum Visibility { HIDDEN PRIVATE PUBLIC }
@@ -279,7 +284,7 @@ type PublicEventPage { items: [PublicEventSummary!]!, total: Int! }
 type PublicEventSummary { id: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, organizationName: String!, signupOpen: Boolean!, distanceKm: Float }
 type PublicEvent { cancelled: Boolean!, id: ID!, organizationId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, organizationName: String!, signupOpen: Boolean!, jobs: [Job!]! }
 
-type AssignmentCandidate { reference: String!, id: ID!, displayName: String!, guest: Boolean! }
+type AssignmentCandidate { managed: Boolean!, canIssueClaim: Boolean!, reference: String!, id: ID!, displayName: String!, guest: Boolean! }
 type EventInvitation { id: ID!, eventId: ID!, title: String!, description: String!, location: String!, eventDate: String!, timezone: String!, organizationName: String!, signupOpen: Boolean!, allowGuests: Boolean!, reusable: Boolean!, expiresAt: String, status: String! }
 type EventInvitationGrant { token: String!, invitation: EventInvitation! }
 
@@ -400,3 +405,9 @@ type GuestImportPreview {
   commitments: [String!]!
   conflicts: [String!]!
 }
+
+input ManagedAssignment {
+  eventId: ID!, requestId: ID!, name: String, guestId: ID,
+  shiftId: ID, answers: [AnswerInput!]! = [], supply: SupplySelection, quantity: Int
+}
+type GuestClaim { name: String!, eventTitle: String!, reference: String!, series: Boolean! }

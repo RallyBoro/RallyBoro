@@ -21,12 +21,14 @@ public class PublicDiscoveryController {
   private final Templates templates;
   private final Accounts accounts;
   private final Guests guests;
+  private final ManagedGuestPolicy managed;
   private final ApiKeyPolicy policy;
 
   public PublicDiscoveryController(
       PublicDiscovery discovery,
       Accounts accounts,
       Guests guests,
+      ManagedGuestPolicy managed,
       ApiKeyPolicy policy,
       Templates templates,
       BillingPolicy billing,
@@ -37,6 +39,7 @@ public class PublicDiscoveryController {
     this.policy = policy;
     this.accounts = accounts;
     this.guests = guests;
+    this.managed = managed;
     this.discovery = discovery;
   }
 
@@ -47,6 +50,7 @@ public class PublicDiscoveryController {
         "staffing-pilot",
         discovery.enabled(),
         templates.enabled(),
+        managed.enabled(),
         billing.mode(),
         accounts.emailEnabled(),
         accounts.externalMessagingRequired(),

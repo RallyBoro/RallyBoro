@@ -20,9 +20,13 @@ import org.springframework.stereotype.Controller;
 @Controller
 public class GuestController {
   private final Guests guests;
+  private final ManagedGuests managed;
+  private final Access access;
   private final EventInvitations invitations;
 
-  public GuestController(Guests guests, EventInvitations invitations) {
+  public GuestController(Guests guests, EventInvitations invitations, ManagedGuests managed, Access access) {
+    this.managed = managed;
+    this.access = access;
     this.guests = guests;
     this.invitations = invitations;
   }
@@ -63,6 +67,9 @@ public class GuestController {
       @Argument String invitation,
       @ContextValue("clientAddress") String address) {
     separateAgentCredentials(principal);
+    if (invitation != null && invitation.startsWith(ManagedGuests.CLAIM_PREFIX)) {
+      return managed.requestCode(invitation, email, address);
+    }
     return guests.requestCode(email, invitation, address);
   }
 
@@ -131,5 +138,40 @@ public class GuestController {
   public GuestRegistration guestCancel(Principal principal, @Argument String returnKey, @Argument UUID id) {
     separateAgentCredentials(principal);
     return guests.cancel(returnKey, id);
+  }
+
+  @QueryMapping
+  public List<Models.AssignmentCandidate> managedGuestCandidates(
+      Principal principal, @Argument UUID eventId, @Argument String name, @Argument boolean managedOnly) {
+    return managed.matches(access.actor(principal), eventId, name, managedOnly);
+  }
+
+  @MutationMapping
+  public UUID assignManagedGuest(Principal principal, @Argument ManagedGuests.Assignment input) {
+    return managed.assign(access.actor(principal), input);
+  }
+
+  @MutationMapping
+  public String guestClaimLink(
+      Principal principal, @Argument UUID eventId, @Argument UUID userId, @Argument boolean revoke) {
+    return managed.issue(access.actor(principal), eventId, userId, revoke);
+  }
+
+  @QueryMapping
+  public ManagedGuests.Claim guestClaim(Principal principal, @Argument String token) {
+    separateAgentCredentials(principal);
+    return managed.preview(token);
+  }
+
+  @MutationMapping
+  public boolean claimGuest(
+      Principal principal,
+      @Argument String token,
+      @Argument String returnKey,
+      @Argument String email,
+      @Argument String verificationCode,
+      @ContextValue("clientAddress") String address) {
+    separateAgentCredentials(principal);
+    return managed.claim(token, returnKey, email, verificationCode, address);
   }
 }

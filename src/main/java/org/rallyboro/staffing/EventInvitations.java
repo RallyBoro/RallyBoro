@@ -262,15 +262,12 @@ public class EventInvitations {
 
   public List<AssignmentCandidate> attendees(Actor actor, UUID eventId, int first, int offset) {
     var page = RequestPages.page(first, offset, Sort.by("user.displayName", "id.userId"));
-    manager(actor, event(eventId));
-    return data.attendees().findByIdEventId(eventId, page).stream()
-        .map(a ->
-            new AssignmentCandidate(
-                a.getId().getUserId(),
-                a.getUser().getDisplayName(),
-                Access.reference(eventId, a.getId().getUserId()),
-                data.guests().existsById(a.getId().getUserId())))
-        .toList();
+    var date = event(eventId);
+    manager(actor, date);
+    return staffing.candidates(
+        actor,
+        date,
+        data.attendees().findByIdEventId(eventId, page).stream().map(EventAttendeeEntity::getUser).toList());
   }
 
   @Transactional
@@ -286,6 +283,10 @@ public class EventInvitations {
               .findByEventIdAndReusableTrueAndRevokedFalse(eventId)
               .filter(link -> !data.guests().existsById(userId) && !claimed(link, userId))
               .ifPresent(link -> claim(link, userId));
+          data.guests()
+              .lockById(userId)
+              .filter(guest -> eventId.equals(guest.getClaimEvent()))
+              .ifPresent(guest -> guest.revokeClaim());
           data.attendees().delete(attendee);
           audit(actor, event, AccessAuditAction.EVENT_ATTENDEE_REMOVED, userId);
         });

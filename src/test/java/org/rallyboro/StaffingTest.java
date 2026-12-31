@@ -52,6 +52,8 @@ import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.EventPrint;
 import org.rallyboro.staffing.Guests;
+import org.rallyboro.staffing.ManagedGuests;
+import org.rallyboro.staffing.ManagedGuests.Assignment;
 import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
@@ -91,6 +93,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+      "rallyboro.managed-guests-enabled=true",
       "rallyboro.public-discovery=true",
       "rallyboro.templates-enabled=true",
       "rallyboro.approvals-enabled=true",
@@ -2212,5 +2215,133 @@ class StaffingTest extends PostgresIntegrationTest {
         "UPDATE guest_access SET email_tag='synthetic',expires_at=now()-interval '1 minute' WHERE user_id=?",
         guests.supplyActor(key).id());
     assertThat(review(login("volunteer"), key).has("errors")).isTrue();
+  }
+
+  @Autowired ManagedGuests managed;
+
+  private Assignment byName(UUID shift, String name) {
+    return new Assignment(eventForShift(shift), UUID.randomUUID(), name, null, shift, List.of(), null, null);
+  }
+
+  @Test
+  void assignManagedGuest_DuplicateNamesAndRetry_SeparatePeopleAndRespectCapacity() throws Exception {
+    var shift = fixture(2, 9);
+    var request = byName(shift, "Same name");
+    var owner = actor(OWNER);
+    assertThatThrownBy(() -> managed.assign(actor(VOL), request)).isInstanceOf(DomainException.class);
+    var results = race(() -> managed.assign(owner, request), () -> managed.assign(owner, request));
+    assertThat(results.getFirst()).isEqualTo(results.getLast());
+    var second = managed.assign(owner, byName(shift, "Same name"));
+    assertThat(second).isNotEqualTo(results.getFirst());
+    assertThat(managed.matches(owner, request.eventId(), "same NAME", false))
+        .extracting(p -> p.id())
+        .containsExactlyInAnyOrder(second, results.getFirst());
+    assertThatThrownBy(() -> managed.assign(owner, byName(shift, "Over capacity"))).isInstanceOf(DomainException.class);
+    assertThat(repositories.guests().count()).isEqualTo(2);
+    var event = service.event(owner, request.eventId());
+    var overlap =
+        service.saveShift(
+            owner,
+            new ShiftInput(
+                null,
+                event.jobs().getFirst().id(),
+                event.eventDate() + "T09:30:00Z",
+                event.eventDate() + "T10:30:00Z",
+                2));
+    assertThatThrownBy(() -> service.signup(owner, overlap.id(), second, UUID.randomUUID(), true))
+        .hasMessageContaining("already has a shift");
+    var current = service.event(owner, event.id());
+    service.addEventDates(
+        owner, event.id(), current.revision(), List.of(LocalDate.parse(event.eventDate()).plusDays(2).toString()));
+    assertThat(repositories.attendees().findByIdUserId(second)).hasSize(2);
+  }
+
+  @Test
+  void claimGuest_ConcurrentClaims_OneWinnerKeepsBookingsAndCanImport() throws Exception {
+    var shift = fixture(1, 9);
+    var event = eventForShift(shift);
+    var owner = actor(OWNER);
+    var guest = managed.assign(owner, byName(shift, "Guest"));
+    assertThatThrownBy(() -> managed.issue(actor(VOL), event, guest, false)).isInstanceOf(DomainException.class);
+    var original = managed.issue(owner, event, guest, false);
+    var link = managed.issue(owner, event, guest, false);
+    assertThatThrownBy(() -> managed.preview(original)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> guests.supplyActor(link)).isInstanceOf(DomainException.class);
+    var first = Accounts.secret();
+    var second = Accounts.secret();
+    var results =
+        race(
+            () -> ConcurrentRequests.attempt("NOT_FOUND", () -> managed.claim(link, first, null, null, "test")),
+            () -> ConcurrentRequests.attempt("NOT_FOUND", () -> managed.claim(link, second, null, null, "test")));
+    assertThat(results).containsExactlyInAnyOrder(true, false);
+    var key = results.getFirst() ? first : second;
+    assertThat(guests.portal(key, 10, 0).registrations()).hasSize(1);
+    assertThatThrownBy(() -> managed.issue(owner, event, guest, false)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> managed.preview(link)).isInstanceOf(DomainException.class);
+    var browser = login("volunteer");
+    var version = review(browser, key).at("/data/guestImportPreview/version").asText();
+    assertThat(transfer(browser, key, version, true).at("/data/importGuestCommitments").asBoolean()).isTrue();
+    assertThat(repositories.registrations().findByParticipantUserId(VOL)).hasSize(1);
+  }
+
+  @Test
+  void assignManagedGuest_SuppliesAndShift_ReuseIdentityAndValidateOptionalAnswers() {
+    var shift = fixture(1, 9);
+    var owner = actor(OWNER);
+    var event = service.event(owner, eventForShift(shift));
+    var job = event.jobs().getFirst();
+    var saved =
+        service.saveJob(
+            owner,
+            new JobInput(
+                job.id(),
+                event.id(),
+                job.name(),
+                "",
+                "",
+                job.revision(),
+                List.of(
+                    new Question(null, "Can you drive?", QuestionKind.YES_NO, List.of()),
+                    new Question(null, "Other notes?", QuestionKind.SHORT_TEXT, List.of()))));
+    var item = supplies.save(owner, new SupplyInput(event.id(), null, null, "Chairs", "", true, 3));
+    var selection = new SupplySelection(item, 0, 0, event.eventDate());
+    var guest =
+        managed.assign(
+            owner, new Assignment(event.id(), UUID.randomUUID(), "Helper", null, null, List.of(), selection, 2));
+    assertThatThrownBy(() ->
+            managed.assign(
+                owner, new Assignment(event.id(), UUID.randomUUID(), "Another", null, null, List.of(), selection, 2)))
+        .hasMessageContaining("Not enough remaining");
+    assertThat(repositories.guests().count()).isOne();
+    var answers = List.of(new AnswerInput(saved.questions().getFirst().id(), List.of("Yes")));
+    managed.assign(owner, new Assignment(event.id(), UUID.randomUUID(), null, guest, shift, answers, null, null));
+    assertThat(service.coverage(owner, event.id(), 10, 0).getFirst().answers()).hasSize(1);
+    assertThat(supplies.list(owner, event.id()).getFirst().remaining()).isOne();
+    var updated = new SupplySelection(item, 0, 2, event.eventDate());
+    managed.assign(owner, new Assignment(event.id(), UUID.randomUUID(), null, guest, null, List.of(), updated, 0));
+    assertThat(supplies.list(owner, event.id()).getFirst().remaining()).isEqualTo(3);
+  }
+
+  @Test
+  void guestClaimLink_DateManager_RestrictsAuthorityAndRejectsRevocation() {
+    var shift = fixture(3, 9);
+    var event = eventForShift(shift);
+    var seriesGuest = managed.assign(actor(OWNER), byName(shift, "Series"));
+    db.update("INSERT INTO event_manager(event_id,user_id) VALUES (?,?)", event, VOL);
+    try {
+      var manager = actor(VOL);
+      assertThatThrownBy(() -> managed.issue(manager, event, seriesGuest, false)).isInstanceOf(DomainException.class);
+      var local = managed.assign(manager, byName(shift, "Single date"));
+      var revoked = managed.issue(manager, event, local, false);
+      managed.issue(manager, event, local, true);
+      assertThatThrownBy(() -> managed.preview(revoked)).isInstanceOf(DomainException.class);
+      var link = managed.issue(manager, event, local, false);
+      assertThat(managed.preview(link).series()).isFalse();
+      invitations.remove(actor(OWNER), event, local);
+      assertThatThrownBy(() -> managed.claim(link, Accounts.secret(), null, null, "test"))
+          .isInstanceOf(DomainException.class);
+    } finally {
+      db.update("DELETE FROM event_manager WHERE event_id=?", event);
+    }
   }
 }

@@ -159,6 +159,7 @@ public final class Models {
       String stage,
       boolean publicDiscoveryEnabled,
       boolean templatesEnabled,
+      boolean managedGuestsEnabled,
       BillingPolicy.Mode billingMode,
       boolean emailEnabled,
       boolean externalMessagingRequired,
@@ -190,7 +191,8 @@ public final class Models {
       boolean directOrganizer,
       Integer eventGrantCount) {}
 
-  public record AssignmentCandidate(UUID id, String displayName, String reference, boolean guest) {}
+  public record AssignmentCandidate(
+      UUID id, String displayName, String reference, boolean guest, boolean managed, boolean canIssueClaim) {}
 
   public record SeriesDate(UUID id, String eventDate) {}
 

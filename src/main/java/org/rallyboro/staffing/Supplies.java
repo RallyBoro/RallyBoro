@@ -37,7 +37,7 @@ public class Supplies {
       int revision,
       boolean awaiting) {}
 
-  public record Contributor(String name, int quantity, boolean awaiting) {}
+  public record Contributor(String reference, String name, int quantity, boolean awaiting) {}
 
   public record DateOption(UUID id, String eventDate, int revision, int remaining, int mine, boolean open) {}
 
@@ -169,7 +169,12 @@ public class Supplies {
           var contributors =
               manager
                   ? commitments.stream()
-                      .map(c -> new Contributor(names.get(c.getUserId()), c.getQuantity(), c.getResponseId() != null))
+                      .map(c ->
+                          new Contributor(
+                              Access.reference(eventId, c.getUserId()),
+                              names.get(c.getUserId()),
+                              c.getQuantity(),
+                              c.getResponseId() != null))
                       .toList()
                   : List.<Contributor>of();
           var mine = own(commitments, actor);

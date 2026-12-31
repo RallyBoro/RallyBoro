@@ -1,9 +1,10 @@
+import { ManagedSupply } from "./ManagedGuests";
 import { AdjustStaffing } from "./StaffingAdjustments";
-import { useState, type FormEvent } from "react";
+import { useContext, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Package, Plus } from "lucide-react";
 import { client, message } from "../api";
-import { Alert, dateLabel, useLoad } from "../ui";
+import { Session, Alert, dateLabel, useLoad } from "../ui";
 import * as G from "../generated";
 import "./supplies.css";
 
@@ -234,6 +235,7 @@ export function Supplies({
   returnKey?: string;
   ended: boolean;
 }) {
+  const managed = useContext(Session)?.managedGuestsEnabled && manager;
   const [edit, setEdit] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -323,7 +325,7 @@ export function Supplies({
                 <ul>
                   {item.contributors.map((c, index) => (
                     <li key={index}>
-                      {c.name} · {c.quantity}
+                      {c.name} · {c.quantity} {managed && " · " + c.reference}
                       {c.awaiting && " · Awaiting reconfirmation"}
                     </li>
                   ))}
@@ -336,6 +338,9 @@ export function Supplies({
                   <button onClick={() => show("commit" + item.id)}>
                     {item.mine ? "Manage commitment" : "Provide supplies"}
                   </button>
+                )}
+                {managed && item.dates.some((d) => d.id === item.id && d.open) && (
+                  <button onClick={() => show("managed" + item.id)}>Assign guest supplies</button>
                 )}
                 {manager && item.quantity - item.remaining > 1 && (
                   <AdjustStaffing
@@ -351,6 +356,9 @@ export function Supplies({
               </div>
             )}
             {edit === "edit" + item.id && <RequestForm eventId={eventId} item={item} save={save} cancel={cancel} />}
+            {managed && edit === "managed" + item.id && (
+              <ManagedSupply eventId={eventId} item={item} save={save} cancel={cancel} />
+            )}
             {edit === "commit" + item.id && (
               <CommitmentForm item={item} save={save} cancel={cancel} returnKey={returnKey} />
             )}

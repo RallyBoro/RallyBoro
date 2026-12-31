@@ -1,3 +1,5 @@
+import { GuestPicker, type GuestChoice } from "./ManagedGuests";
+import { AnswerField, readAnswers } from "./Questions";
 import { PrintEvent } from "./PrintEvent";
 import { AdjustStaffing } from "./StaffingAdjustments";
 import { CancelSchedule } from "./Cancellations";
@@ -6,7 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { UserPlus } from "lucide-react";
 import { client, message } from "../api";
-import { type useBookingRequests, Alert, availability, count, useLoad, shiftRange, shiftOpen } from "../ui";
+import { useSession, type useBookingRequests, Alert, availability, count, useLoad, shiftRange, shiftOpen } from "../ui";
 import { SharedContact } from "./Contacts";
 import { shiftStatus, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
@@ -91,6 +93,8 @@ export function Coverage({
   }, [event, refreshRoster, refreshPeople]);
 
   const personSelect = useRef<HTMLSelectElement>(null);
+  const { managedGuestsEnabled } = useSession();
+  const [choice, setChoice] = useState<GuestChoice>();
   const [personId, setPersonId] = useState("");
   const [shiftId, setShiftId] = useState("");
   const [error, setError] = useState("");
@@ -100,8 +104,10 @@ export function Coverage({
   const filled = shifts.reduce((total, s) => total + s.filled, 0);
   const capacity = shifts.reduce((total, s) => total + (s.cancelled ? 0 : s.capacity), 0);
   const participants = people.data?.assignmentCandidates ?? [];
-  const candidates = participants.slice(0, pageSize);
-  const person = candidates.find((p) => p.id === personId);
+  const candidates = participants.slice(0, pageSize).filter((p) => managedGuestsEnabled || !p.managed);
+  const byName = managedGuestsEnabled && personId === "new";
+  const person = byName ? choice?.person : candidates.find((p) => p.id === personId);
+  const displayName = byName ? choice?.name : person?.displayName;
   const assignments = roster.data?.coverage ?? [];
   const grouped = new Map<string, Assignment[]>();
   for (const row of assignments.slice(0, pageSize)) {
@@ -117,6 +123,7 @@ export function Coverage({
     job.shifts.map((shift) => ({
       shift,
       job: job.name,
+      questions: [...(job.questions ?? []), ...(shift.questions ?? [])],
       eligibility: job.eligibility,
       description: job.description,
       status: shiftStatus(event, shift, guidance.get(shift.id), now),
@@ -141,23 +148,37 @@ export function Coverage({
 
   async function assign(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selected || !open || !person) {
+    if (!selected || !open || !displayName) {
       return;
     }
+    const answers = readAnswers(new FormData(e.currentTarget), selected.questions);
     setBusy(true);
     clearFeedback();
     try {
-      const result = await submit(shiftId + ":" + personId, (requestId) =>
-        client.request(G.AssignDocument, {
-          shiftId,
-          userId: personId,
-          requestId,
-        }),
-      );
-      if (result.assignVolunteer.status === "CANCELLED") {
+      const cancelled = await submit(JSON.stringify([shiftId, person?.id, displayName, answers]), async (requestId) => {
+        if (person) {
+          const result = await client.request(G.AssignDocument, { shiftId, userId: person.id, requestId, answers });
+          return result.assignVolunteer.status === "CANCELLED";
+        }
+        await client.request(G.AssignManagedGuestDocument, {
+          input: {
+            eventId: event.id,
+            shiftId,
+            requestId,
+            name: displayName,
+            answers,
+            guestId: null,
+            supply: null,
+            quantity: null,
+          },
+        });
+        return false;
+      });
+      if (cancelled) {
         setError("The earlier assignment was cancelled. Assign again to make a new booking.");
       } else {
-        setNotice(`${person.displayName} assigned to ${selected.job} · ${selected.range}.`);
+        setChoice(undefined);
+        setNotice(`${displayName} assigned to ${selected.job} · ${selected.range}.`);
         setPersonId("");
         setShiftId("");
       }
@@ -234,21 +255,35 @@ export function Coverage({
                 <select
                   ref={personSelect}
                   name="person"
-                  value={person?.id ?? ""}
-                  onChange={(e) => setPersonId(e.target.value)}
+                  value={byName ? "new" : (person?.id ?? "")}
+                  onChange={(e) => {
+                    setChoice(undefined);
+                    setPersonId(e.target.value);
+                  }}
                   required
                   disabled={updating || people.loading || !!people.error}
                 >
                   <option value="">{people.loading ? "Loading volunteers…" : "Choose a volunteer"}</option>
+                  {managedGuestsEnabled && <option value="new">Add by name</option>}
                   {candidates.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.displayName}
-                      {p.guest ? " (Guest)" : ""} · {p.reference}
+                      {p.managed ? " (Managed guest)" : p.guest ? " (Guest)" : ""} · {p.reference}
                     </option>
                   ))}
                 </select>
               </label>
-              <button className="primary" disabled={updating || !person || !selected}>
+              {byName && <GuestPicker eventId={event.id} choose={setChoice} />}
+              {selected && displayName && selected.questions.length > 0 && (
+                <details key={JSON.stringify([shiftId, person?.id, displayName])} className="assignment-summary">
+                  <summary>Optional signup answers</summary>
+                  <p>Enter only answers this volunteer provided. Leave the others blank.</p>
+                  {selected.questions.map((q) => (
+                    <AnswerField key={q.id} q={q} values={[]} />
+                  ))}
+                </details>
+              )}
+              <button className="primary" disabled={updating || !displayName || !selected}>
                 Assign volunteer
               </button>
               {selected && (
@@ -381,9 +416,16 @@ export function Coverage({
                               <SharedContact name={row.participantName} target={{ registrationId: row.id }} />
                             )}{" "}
                             <small className="muted">· {row.reference}</small>
-                            {!!row.answers?.length && (
+                            {(!!row.answers?.length ||
+                              !!slots.find((s) => s.shift.id === shift.id)?.questions.length) && (
                               <details>
                                 <summary>Signup answers</summary>
+                                {slots
+                                  .find((s) => s.shift.id === shift.id)
+                                  ?.questions.filter((q) => !row.answers.some((a) => a.questionId === q.id))
+                                  .map((q) => (
+                                    <p key={q.id}>{q.prompt} · Unanswered</p>
+                                  ))}
                                 {row.answers.map((answer) => (
                                   <p key={answer.questionId}>
                                     <strong>{answer.prompt}</strong>

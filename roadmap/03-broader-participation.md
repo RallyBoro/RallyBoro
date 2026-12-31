@@ -25,6 +25,12 @@ Guests can review and cancel their own bookings. Removing attendee access stops 
 
 [Guest access across dates](../docs/api.md#guest-invitations-and-private-return-keys) depends on the issuer. New guests invited by an organization-wide organizer can access visible series dates, including later additions. A single-event manager can grant only that date. Older return keys retain their original scope.
 
+## Organizer-managed guests
+
+With [organizer-managed guests](../docs/running.md#organizer-managed-guests) enabled, a staffing manager can record an agreed shift or supply quantity by name. Existing people remain selectable and duplicate names require an explicit choice. An organization organizer can reuse a guest across dates in one series. A manager responsible for one event can create guests only for that date.
+
+The organizer handles communication and reconfirmation until the volunteer uses a private one-time claim link. Claiming preserves the guest’s commitments and enables regular guest access and optional account import. Nobody needs to create an account to appear on a roster.
+
 ## Import guest commitments
 
 Volunteers can create an account or sign in from guest access, or use **Account → Import guest commitments** with a private return link. A recent browser sign-in and one valid guest key allow a [review and permanent import](../docs/api.md#import-guest-commitments). A matching name or email never starts a transfer.
@@ -45,7 +51,7 @@ City and address lookup remain future work. The current search uses coordinates 
 
 ## Remaining work and acceptance checks
 
-- Define authority, partial capacity and privacy for guardians, dependents and registering others. Keep minors’ names out of public results.
+- Defer dependent registration and volunteer-managed groups. Revisit authority, partial capacity and privacy only if pilots demonstrate a need. Keep minors’ names out of public results.
 - Verify consent changes and revocation across organizations, events and changing managers. Test denied access alongside authorized reads.
 - Keep significant-change alerts opt-in and preserve access without notifications in [phase 6](06-notifications-calendars-outputs.md). Identity and recovery mail already works independently.
 - Continue mobile and desktop checks for invitation expiry, revocation, guest recovery, organization isolation and signup retries. Review abuse limits before wider exposure.

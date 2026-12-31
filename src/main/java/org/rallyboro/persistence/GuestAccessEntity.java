@@ -30,6 +30,61 @@ public class GuestAccessEntity {
   private Instant expiresAt;
 
   private boolean converted;
+  private boolean managed;
+  private boolean managedSeries;
+
+  @Column(length = 64)
+  private String claimHash;
+
+  private UUID claimIssuer;
+  private UUID claimEvent;
+  private Instant claimExpires;
+
+  public void manage(boolean series) {
+    managed = true;
+    managedSeries = series;
+  }
+
+  public boolean isManaged() {
+    return managed;
+  }
+
+  public boolean isManagedSeries() {
+    return managedSeries;
+  }
+
+  public UUID getClaimIssuer() {
+    return claimIssuer;
+  }
+
+  public UUID getClaimEvent() {
+    return claimEvent;
+  }
+
+  public void issueClaim(String hash, UUID issuer, UUID event, Instant expires) {
+    claimHash = hash;
+    claimIssuer = issuer;
+    claimEvent = event;
+    claimExpires = expires;
+  }
+
+  public boolean canClaim(String hash) {
+    return managed && hash.equals(claimHash) && claimExpires.isAfter(Instant.now());
+  }
+
+  public void revokeClaim() {
+    claimHash = null;
+    claimIssuer = null;
+    claimEvent = null;
+    claimExpires = null;
+  }
+
+  public void claim(String hash) {
+    tokenHash = hash;
+    managed = false;
+    managedSeries = false;
+    revokeClaim();
+  }
 
   public boolean isConverted() {
     return converted;
@@ -60,7 +115,7 @@ public class GuestAccessEntity {
   }
 
   public boolean isExpired() {
-    return converted || (expiresAt != null && !expiresAt.isAfter(Instant.now()));
+    return managed || converted || (expiresAt != null && !expiresAt.isAfter(Instant.now()));
   }
 
   protected GuestAccessEntity() {}

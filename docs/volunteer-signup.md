@@ -261,6 +261,14 @@ Earlier recommendations were: emailed secure management links for anonymous regi
 
 [Decision 007](decisions/007-private-event-attendee-invitations.md) adds account-based invitations for one private event, independent of organization membership and management rights. Recipients preview/accept after sign-in, return through Invited events, and choose/cancel shifts under the usual capacity/conflict rules. Invitation acceptance reserves no capacity. Removing attendee access blocks future signup while preserving bookings/history/self-cancellation; event managers remove assignments separately. Existing member access remains independent. Single-use expiring invitations and accepted-access removal are distinct from organization invitations and event-manager grants. Guest participation via private return keys follows decision 008 below; general notification/contact policy remains separate.
 
+## Organizer-managed guests
+
+[Add by name](running.md#organizer-managed-guests) records an offline agreement through the existing staffing permissions. The guest and the first shift or supply commitment are created in one transaction. Failed assignments leave no unused guest. Names are labels. Each guest has a separate participant ID and event reference, and selecting the same person preserves overlap checks. Separate identities cannot detect one another’s conflicts.
+
+Organization-wide organizers create one identity for the event series, including later dates while the source grant remains. A single-event manager creates a date-only identity. No guest becomes an organization member or gains management rights. The usual signup, capacity, optional question, reassignment, printed roster and reconfirmation rules apply. No contact details or notification consent are inferred.
+
+A [one-time claim](api.md#organizer-managed-guests) hands control to the volunteer without changing registration IDs, answers, reserved quantities or outstanding reconfirmations. Claiming a series guest requires a link issued by an organization-wide organizer. A successful claim is permanent. The separate account import still requires proof of both identities.
+
 ## Guest return links — first implementation
 
 [Decision 008](decisions/008-guest-return-links.md) delivers account-free participation through an explicitly guest-enabled single-use event invitation. Guests save a private event-scoped return link before acceptance, provide a display name, and can sign up, return, and cancel without collecting email/phone or creating login credentials. Keys are hashed and carried in URL fragments. They grant no organization/management access or other participant/event data. Names never merge identities; independent identities are checked together during an explicit import. Removing event access preserves personal booking history/cancellation. Lost keys cannot be retrieved by organizers or recovered by matching names; an organizer can cancel/reinvite.

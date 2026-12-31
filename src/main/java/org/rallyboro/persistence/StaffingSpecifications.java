@@ -122,6 +122,19 @@ public final class StaffingSpecifications {
         .and((event, q, criteriaBuilder) -> criteriaBuilder.equal(event.get(EventEntity_.seriesId), series));
   }
 
+  public static Specification<UserEntity> managedGuests() {
+    return (user, query, builder) -> {
+      var managed = query.subquery(Integer.class);
+      var guest = managed.from(GuestAccessEntity.class);
+      managed
+          .select(builder.literal(1))
+          .where(
+              builder.equal(guest.get(GuestAccessEntity_.userId), user.get(UserEntity_.id)),
+              builder.isTrue(guest.get(GuestAccessEntity_.managed)));
+      return builder.exists(managed);
+    };
+  }
+
   public static Specification<UserEntity> eventCandidates(UUID eventId, UUID organization) {
     return (user, query, criteriaBuilder) -> {
       var memberships = query.subquery(Integer.class);

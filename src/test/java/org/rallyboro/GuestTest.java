@@ -28,6 +28,8 @@ import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
+import org.rallyboro.staffing.ManagedGuests;
+import org.rallyboro.staffing.ManagedGuests.Assignment;
 import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
@@ -803,5 +805,12 @@ class GuestTest extends PostgresIntegrationTest {
     assertThat(overview.allEvents()).containsExactly("Synthetic owner");
     assertThat(overview.items().getFirst().managers()).containsExactly("Event manager");
     assertThat(overview.items().getLast().managers()).isEmpty();
+  }
+
+  @Test
+  void assignManagedGuest_DefaultDeployment_RejectsAssignmentAndClaim(@Autowired ManagedGuests managed) {
+    var input = new Assignment(event, UUID.randomUUID(), "Guest", null, shifts().getFirst(), List.of(), null, null);
+    assertThatThrownBy(() -> managed.assign(owner, input)).hasMessageContaining("disabled");
+    assertThatThrownBy(() -> managed.preview(Accounts.secret())).hasMessageContaining("disabled");
   }
 }

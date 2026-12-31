@@ -84,6 +84,7 @@ public class ShiftQueue {
   private final ShiftRequestRepository requests;
   private final PromotionEmailRepository emails;
   private final Optional<AccountMail> mail;
+  private final ManagedGuestPolicy managed;
   private final boolean guestMail;
   private final boolean approvals;
   private final boolean waitlists;
@@ -92,6 +93,7 @@ public class ShiftQueue {
   private final PushQueue push;
 
   public ShiftQueue(
+      ManagedGuestPolicy managed,
       PushQueue push,
       PersistenceRepositories data,
       Access access,
@@ -111,6 +113,7 @@ public class ShiftQueue {
     this.requests = requests;
     this.emails = emails;
     this.mail = mail;
+    this.managed = managed;
     this.guestMail = guestMail;
     this.approvals = approvals;
     this.waitlists = waitlists;
@@ -219,6 +222,11 @@ public class ShiftQueue {
 
   RegistrationEntity direct(
       ShiftEntity shift, ParticipantEntity participant, List<AnswerInput> answers, UUID manager, boolean agreed) {
+    if (manager != null
+        && !managed.enabled()
+        && data.guests().findById(participant.getUserId()).map(g -> g.isManaged()).orElse(false)) {
+      managed.requireEnabled();
+    }
     var active = requests.findByShiftIdAndUserIdAndStatusIn(shift.getId(), participant.getUserId(), ACTIVE);
     require(
         manager != null || (!review(shift) && active.isEmpty()),

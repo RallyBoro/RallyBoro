@@ -494,6 +494,7 @@ export function App() {
         organization,
         billingMode,
         templatesEnabled: session.data?.appInfo.templatesEnabled ?? false,
+        managedGuestsEnabled: session.data?.appInfo.managedGuestsEnabled ?? false,
         approvalsEnabled: session.data?.appInfo.approvalsEnabled ?? false,
         waitlistsEnabled: session.data?.appInfo.waitlistsEnabled ?? false,
         publicDiscoveryEnabled: discoveryEnabled,

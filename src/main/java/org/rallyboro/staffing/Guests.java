@@ -14,6 +14,7 @@ import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.EventAttendeeEntity;
 import org.rallyboro.persistence.EventAttendeeId;
+import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.ParticipantEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
@@ -107,7 +108,7 @@ public class Guests {
     return SecurityConfig.digest(key);
   }
 
-  private void throttle(String address) {
+  void throttle(String address) {
     if (!attempts.allow(address, limit)) {
       throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Too many guest requests. Please try again later.");
     }
@@ -154,6 +155,19 @@ public class Guests {
     if (existing.isPresent()) {
       throw unavailable();
     }
+    var guest = createIdentity(event, displayName, hash, invitations.seriesAuthority(locked));
+    UUID userId = guest.getUserId();
+    mail.ifPresent(provider -> guest.verifyEmail(provider.verifyGuest(email, code, token)));
+    mail.ifPresent(provider -> provider.sendGuestLink(email, returnKey));
+    invitations.claim(invitation, userId);
+    data.audit()
+        .persist(
+            new AccessAuditEntity(
+                event.getOrganizationId(), userId, AccessAuditAction.EVENT_GUEST_ACCEPTED, invitation.getId()));
+    return true;
+  }
+
+  GuestAccessEntity createIdentity(EventEntity event, String displayName, String hash, boolean series) {
     UUID userId = UUID.randomUUID();
     var user = new UserEntity(userId);
     user.setDisplayName(displayName.strip());
@@ -162,8 +176,6 @@ public class Guests {
     participant.setUserId(userId);
     data.participants().persist(participant);
     var guest = new GuestAccessEntity(userId, event.getId(), hash);
-    mail.ifPresent(provider -> guest.verifyEmail(provider.verifyGuest(email, code, token)));
-    boolean series = invitations.seriesAuthority(locked);
 
     data.guests().persist(guest);
     var dates = series ? data.events().findBySeriesIdOrderByEventDate(event.getSeriesId()) : List.of(event);
@@ -174,20 +186,26 @@ public class Guests {
       }
       data.attendees().persist(grant);
     }
-    mail.ifPresent(provider -> provider.sendGuestLink(email, returnKey));
-    invitations.claim(invitation, userId);
-    data.audit()
-        .persist(
-            new AccessAuditEntity(
-                event.getOrganizationId(), userId, AccessAuditAction.EVENT_GUEST_ACCEPTED, invitation.getId()));
-    return true;
+    return guest;
+  }
+
+  void finishClaim(GuestAccessEntity guest, String key, String email, String code, String purpose) {
+    String hash = digest(key);
+    if (data.guests().findByTokenHash(hash).isPresent()) {
+      throw unavailable();
+    }
+    guest.claim(hash);
+    mail.ifPresent(provider -> {
+      guest.verifyEmail(provider.verifyGuest(email, code, purpose));
+      provider.sendGuestLink(email, key);
+    });
   }
 
   public boolean emailEnabled() {
     return mail.isPresent();
   }
 
-  private AccountMail provider() {
+  AccountMail provider() {
     return mail.orElseThrow(
         () -> new DomainException(DomainErrorCode.FEATURE_DISABLED, "Guest email access is disabled."));
   }

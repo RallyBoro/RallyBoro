@@ -83,8 +83,10 @@ public class StaffingService {
   private final SystemAdministrators administrators;
 
   private final PushQueue push;
+  private final ManagedGuestPolicy managed;
 
   public StaffingService(
+      ManagedGuestPolicy managed,
       PushQueue push,
       PersistenceRepositories data,
       Access access,
@@ -94,6 +96,7 @@ public class StaffingService {
       ShiftQueue queue,
       ScheduleChanges changes) {
     this.push = push;
+    this.managed = managed;
     this.changes = changes;
     this.queue = queue;
     this.billing = billing;
@@ -243,19 +246,31 @@ public class StaffingService {
   public List<AssignmentCandidate> assignmentCandidates(Actor actor, UUID eventId, int first, int offset) {
     var event = eventRow(eventId);
     access.requireEvent(actor, eventId, event.getOrganizationId());
-    var users =
+    return candidates(
+        actor,
+        event,
         data.users()
             .findAll(
                 eventCandidates(eventId, event.getOrganizationId()),
-                RequestPages.page(first, offset, Sort.by("displayName", "id")));
-    var guests = guestParticipants(users.stream().map(UserEntity::getId).toList());
+                RequestPages.page(first, offset, Sort.by("displayName", "id")))
+            .getContent());
+  }
+
+  List<AssignmentCandidate> candidates(Actor actor, EventEntity event, List<UserEntity> users) {
+    var guests =
+        data.guests().findAllById(users.stream().map(UserEntity::getId).toList()).stream()
+            .collect(Collectors.toMap(GuestAccessEntity::getUserId, g -> g));
     return users.stream()
-        .map(user ->
-            new AssignmentCandidate(
-                user.getId(),
-                user.getDisplayName(),
-                Access.reference(eventId, user.getId()),
-                guests.contains(user.getId())))
+        .map(user -> {
+          var guest = guests.get(user.getId());
+          return new AssignmentCandidate(
+              user.getId(),
+              user.getDisplayName(),
+              Access.reference(event.getId(), user.getId()),
+              guest != null,
+              guest != null && guest.isManaged(),
+              managed.canIssue(actor, guest, event.getId(), event.getOrganizationId()));
+        })
         .toList();
   }
 

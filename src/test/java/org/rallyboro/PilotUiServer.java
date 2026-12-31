@@ -42,6 +42,7 @@ public class PilotUiServer {
     System.setProperty("spring.datasource.password", database.getPassword());
     System.setProperty(
         "rallyboro.public-discovery", System.getenv().getOrDefault("RALLYBORO_TEST_PUBLIC_DISCOVERY", "true"));
+    System.setProperty("rallyboro.managed-guests-enabled", "true");
     System.setProperty("rallyboro.templates-enabled", System.getenv().getOrDefault("RALLYBORO_TEST_TEMPLATES", "true"));
     System.setProperty("rallyboro.approvals-enabled", "true");
     System.setProperty("rallyboro.waitlists-enabled", "true");

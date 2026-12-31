@@ -1,3 +1,4 @@
+import { ClaimLink } from "./ManagedGuests";
 import { GroupLink, invitationUrl, signupSummary } from "./GroupLink";
 import { Activity, useId, useState } from "react";
 import { client, message } from "../api";
@@ -388,7 +389,8 @@ function Attendees({ event, onChanged }: EventProps) {
             <div className="member-row" key={person.id}>
               <strong>{person.displayName}</strong>
               <small>Event reference · {person.reference}</small>
-              {person.guest && <span>Guest</span>}
+              {person.guest && <span>{person.managed ? "Managed guest" : "Guest"}</span>}
+              {person.canIssueClaim && <ClaimLink eventId={event.id} userId={person.id} />}
               <button disabled={busy} onClick={() => remove(person.id, person.reference)}>
                 Remove event access
               </button>

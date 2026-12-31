@@ -167,8 +167,12 @@ public class StaffingController {
 
   @MutationMapping
   public RegistrationData assignVolunteer(
-      Principal principal, @Argument UUID shiftId, @Argument UUID userId, @Argument UUID requestId) {
-    return service.signup(access.actor(principal), shiftId, userId, requestId, true);
+      Principal principal,
+      @Argument UUID shiftId,
+      @Argument UUID userId,
+      @Argument UUID requestId,
+      @Argument List<AnswerInput> answers) {
+    return service.signup(access.actor(principal), shiftId, userId, requestId, true, answers);
   }
 
   @MutationMapping

@@ -102,6 +102,7 @@ public class SecurityConfig {
                 "/guest",
                 "/guest-invite/**",
                 "/account",
+                "/account/import",
                 "/system-administration",
                 "/assets/**",
                 "/push-worker.js",

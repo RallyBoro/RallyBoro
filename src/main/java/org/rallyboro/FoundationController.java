@@ -17,6 +17,7 @@ public class FoundationController {
     "/my-registrations",
     "/settings",
     "/account",
+    "/account/import",
     "/system-administration",
     "/organizations",
     "/organizations/new",

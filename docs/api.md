@@ -167,6 +167,16 @@ When guest email is enabled, call `requestGuestCode(email, invitation: token)` a
 
 To recover a guest, call `requestGuestCode(email)` without an invitation and pass the code to `guestChoices(email, verificationCode)`. Choose the matching guest and event, then call `resumeGuest(ticket, returnKey)` with a fresh random key. This replaces that guest's previous session. Guest access never creates an account session or merges identities. The database stores a keyed address tag for guest lookup and encrypted addresses for local accounts. See [deployment and key backup](running.md#optional-verified-email).
 
+## Import guest commitments
+
+Use a browser signed into the destination account within the past ten minutes. A guest key alone or an agent token cannot authorize either operation. Use the active private key as a GraphQL variable. For expired email sessions, verify the mailbox and resume the selected guest first. Each link requires its own review.
+
+1. Query `guestImportPreview(returnKey)` for `guestName`, `accountName`, visible `dates`, `futureDates`, `commitments`, `conflicts` and an opaque `version`. The preview makes no changes.
+2. Show the destination, combined supply totals and consequences. Resolve duplicate places or active requests for the same shift and overlapping confirmed commitments before retrying. Ended bookings and cancellations remain history. Provisional places still require reconfirmation.
+3. After explicit consent call `importGuestCommitments(returnKey, version, confirmed: true)`. A changed review or conflict rejects the entire operation. Refresh the preview before retrying. Success returns `true` and permanently disables guest access. If the response is lost, check the account schedule before retrying.
+
+The account receives remaining event grants, registrations, answers, request history and supply commitments. Account contact and notification rules apply immediately. Automatic promotion requires renewed consent. The import sends no messages and does not grant membership or manager access. See [decision 008](decisions/008-guest-return-links.md#permanent-account-import).
+
 ## Group signup links
 
 [Decision 009](decisions/009-event-group-links.md) extends the event invitation routes and acceptance operations to reusable group links. Browser-session managers use the following operations.

@@ -1,3 +1,4 @@
+import { remember, remembered, parseGuestKey } from "./guestKey";
 import { detachBrowser, PushSettings } from "./PushSettings";
 import { Reconfirmations } from "./Reconfirmations";
 import { CancellationInbox } from "./Cancellations";
@@ -15,25 +16,6 @@ import { VolunteerSchedule, type SignupFeedback } from "./VolunteerSchedule";
 import * as G from "../generated";
 import { Alert, CopyButton, dateLabel, Loader, shiftRange, shiftOpen, useNow, useLoad } from "../ui";
 
-const storedKey = "rallyboro.guestReturnKey";
-function remember(key: string) {
-  try {
-    if (key) {
-      sessionStorage.setItem(storedKey, key);
-    } else {
-      sessionStorage.removeItem(storedKey);
-    }
-  } catch {
-    /* Private return links still work when storage is unavailable. */
-  }
-}
-function remembered() {
-  try {
-    return sessionStorage.getItem(storedKey) ?? "";
-  } catch {
-    return "";
-  }
-}
 function randomKey() {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
     .replaceAll("+", "-")
@@ -310,7 +292,7 @@ function GuestReturn({ onOpen }: { onOpen: (key: string) => void }) {
   );
 }
 
-export function GuestAccess({ emailEnabled }: { emailEnabled: boolean }) {
+export function GuestAccess({ emailEnabled, signedIn }: { emailEnabled: boolean; signedIn: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [stored, setStored] = useState(remembered);
@@ -334,6 +316,7 @@ export function GuestAccess({ emailEnabled }: { emailEnabled: boolean }) {
   const eventId = new URLSearchParams(location.search).get("date");
   return (
     <GuestPortal
+      signedIn={signedIn}
       emailEnabled={emailEnabled}
       key={key + ":" + eventId}
       eventId={eventId}
@@ -344,6 +327,7 @@ export function GuestAccess({ emailEnabled }: { emailEnabled: boolean }) {
 }
 
 function GuestPortal({
+  signedIn,
   eventId,
   emailEnabled,
   returnKey,
@@ -352,6 +336,7 @@ function GuestPortal({
   emailEnabled: boolean;
   eventId: string | null;
   returnKey: string;
+  signedIn: boolean;
   changeKey: (key: string) => void;
 }) {
   const now = useNow();
@@ -391,22 +376,9 @@ function GuestPortal({
   function open(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const value = String(new FormData(e.currentTarget).get("key")).trim();
-    const valid = /^[A-Za-z0-9_-]{43}$/;
-    let next = value;
-    if (!valid.test(next)) {
-      try {
-        const url = new URL(value);
-        if (url.origin !== window.location.origin || url.pathname !== "/guest") {
-          throw new Error();
-        }
-        next = new URLSearchParams(url.hash.slice(1)).get("key") ?? "";
-      } catch {
-        setError("Enter a private return link for this site, or its return key.");
-        return;
-      }
-    }
-    if (!valid.test(next)) {
-      setError("Enter a valid private return key.");
+    const next = parseGuestKey(value);
+    if (!next) {
+      setError("Enter a private return link for this site, or its return key.");
       return;
     }
     if (next === returnKey) {
@@ -485,6 +457,11 @@ function GuestPortal({
           <h1>Guest access</h1>
           {clearLink}
         </div>
+        {load.error && (
+          <p>
+            If you already imported this link, <Link to="/my-registrations">open your account commitments</Link>.
+          </p>
+        )}
         {emailEnabled && <GuestReturn onOpen={changeKey} />}
         <section className="panel">
           {emailEnabled && <h2>Have a private return link?</h2>}
@@ -558,6 +535,14 @@ function GuestPortal({
         <span className="small muted">Guest · {portal.displayName}</span>
         {clearLink}
       </div>
+      <details className="panel">
+        <summary>Keep your commitments in an account</summary>
+        <p>Review everything on this guest link before moving it. You can keep volunteering as a guest.</p>
+        <div className="action-row">
+          {!signedIn && <Link to="/account/import?create=1">Create an account</Link>}
+          <Link to="/account/import">{signedIn ? "Import guest commitments" : "Sign in to import"}</Link>
+        </div>
+      </details>
       <div className="schedule-links">
         <a href="#guest-shifts">
           <ArrowDown size={15} aria-hidden /> View shifts

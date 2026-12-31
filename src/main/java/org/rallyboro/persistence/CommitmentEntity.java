@@ -51,6 +51,14 @@ public class CommitmentEntity {
     return requestId;
   }
 
+  public void transfer(UUID account) {
+    userId = account;
+  }
+
+  public boolean isCancelled() {
+    return cancelled;
+  }
+
   public UUID getUserId() {
     return userId;
   }

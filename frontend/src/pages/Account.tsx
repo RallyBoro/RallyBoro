@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { detachBrowser, PushSettings } from "./PushSettings";
 import { CancellationInbox } from "./Cancellations";
 import { ContactSettings } from "./Contacts";
@@ -71,6 +72,7 @@ export function Account({
     <div className="settings-page">
       <div className="page-heading">
         <h1>Account</h1>
+        <Link to="/account/import">Import guest commitments</Link>
       </div>
       <SignInMethods onPassword={setPassword} />
       <ContactSettings />

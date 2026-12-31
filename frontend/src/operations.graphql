@@ -1071,3 +1071,18 @@ mutation SubscribePush($returnKey: String, $endpoint: String!) {
 mutation UnsubscribePush($returnKey: String, $endpoint: String, $all: Boolean!) {
   unsubscribePush(returnKey: $returnKey, endpoint: $endpoint, all: $all)
 }
+
+query GuestImportPreview($returnKey: String!) {
+  guestImportPreview(returnKey: $returnKey) {
+    version
+    guestName
+    accountName
+    dates
+    futureDates
+    commitments
+    conflicts
+  }
+}
+mutation ImportGuestCommitments($returnKey: String!, $version: String!, $confirmed: Boolean!) {
+  importGuestCommitments(returnKey: $returnKey, version: $version, confirmed: $confirmed)
+}

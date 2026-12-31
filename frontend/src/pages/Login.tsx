@@ -54,7 +54,16 @@ export function Login({
   useEffect(() => {
     fetch("/auth/options")
       .then((r) => r.json())
-      .then(setOptions)
+      .then((options: LoginOptions) => {
+        setOptions(options);
+        if (
+          options.local &&
+          window.location.pathname === "/account/import" &&
+          new URLSearchParams(window.location.search).get("create") === "1"
+        ) {
+          setMode("register");
+        }
+      })
       .catch(() => setError("Could not load sign-in options."));
   }, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -164,6 +173,9 @@ export function Login({
           </h1>
           {(error || (mode === "login" && sessionError && !sessionError.includes("Please sign in"))) && (
             <Alert>{error || sessionError}</Alert>
+          )}
+          {!key && pathname === "/account/import" && (
+            <p>Continue to review your guest commitments. Nothing moves until you confirm.</p>
           )}
           {!key && invitation && (
             <p className="muted">

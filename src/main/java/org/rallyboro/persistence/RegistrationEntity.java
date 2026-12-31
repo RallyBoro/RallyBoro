@@ -17,6 +17,12 @@ import org.rallyboro.domain.RegistrationStatus;
 @Table(name = "registration")
 public class RegistrationEntity {
   private UUID responseId;
+  private boolean historicalDuplicate;
+
+  public void transfer(UUID accountParticipant, boolean duplicate) {
+    participantId = accountParticipant;
+    historicalDuplicate = duplicate;
+  }
 
   public UUID getResponseId() {
     return responseId;

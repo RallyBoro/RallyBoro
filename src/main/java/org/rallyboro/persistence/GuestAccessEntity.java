@@ -29,11 +29,16 @@ public class GuestAccessEntity {
   @Column(name = "expires_at")
   private Instant expiresAt;
 
-  @Column(name = "series_access")
-  private boolean seriesAccess;
+  private boolean converted;
 
-  public void enableSeries() {
-    seriesAccess = true;
+  public boolean isConverted() {
+    return converted;
+  }
+
+  public void retire() {
+    converted = true;
+    emailTag = null;
+    expiresAt = null;
   }
 
   public void verifyEmail(String tag) {
@@ -55,7 +60,7 @@ public class GuestAccessEntity {
   }
 
   public boolean isExpired() {
-    return expiresAt != null && !expiresAt.isAfter(Instant.now());
+    return converted || (expiresAt != null && !expiresAt.isAfter(Instant.now()));
   }
 
   protected GuestAccessEntity() {}

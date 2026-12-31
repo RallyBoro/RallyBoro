@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { operation } from "./graphql";
 import fs from "node:fs";
 import jsQR from "jsqr";
@@ -218,4 +219,50 @@ test("a group QR serves two guests and replacement stops new joins without cance
     await expect(visitor.locator(".registration-card")).toContainText("Confirmed");
     await visitor.close();
   }
+});
+
+test("a guest creates an account and explicitly imports a private booking once", async ({ page, browser }, info) => {
+  const title = "Guest import " + info.project.name;
+  await prepareEvent(page, title);
+  await page.getByRole("tab", { name: "Individual invites" }).click();
+  await page.getByRole("checkbox", { name: "Allow signup without an account", exact: true }).check();
+  await page.getByRole("button", { name: "Create individual invite", exact: true }).click();
+  const visitor = await browser.newPage({
+    viewport: info.project.use.viewport,
+    isMobile: info.project.use.isMobile,
+    hasTouch: info.project.use.hasTouch,
+  });
+  await visitor.goto(await page.getByLabel("Individual invitation link").inputValue());
+  await visitor.getByLabel("Name shown to event managers").fill("Guest volunteer");
+  await visitor.getByRole("button", { name: "Continue as guest" }).click();
+  const link = await visitor.getByLabel("Private return link", { exact: true }).inputValue();
+  await visitor.getByLabel("I saved my private return link").check();
+  await visitor.getByRole("button", { name: "Accept guest invitation" }).click();
+  await visitor.getByRole("button", { name: /^Sign up for Welcome team, / }).click();
+  await expect(visitor.getByRole("button", { name: "Registered", exact: true })).toBeVisible();
+  await visitor.getByText("Keep your commitments in an account").click();
+  await visitor.getByRole("link", { name: "Create an account" }).click();
+  const password = "synthetic-guest-import-password";
+  await visitor.getByLabel("Display name").fill("Account volunteer");
+  await visitor.getByLabel("Username", { exact: true }).fill("import" + randomUUID().slice(0, 8));
+  await visitor.getByLabel("Password", { exact: true }).fill(password);
+  await visitor.getByRole("button", { name: "Create account", exact: true }).click();
+  await visitor.getByLabel("I saved my recovery key").check();
+  await visitor.getByRole("button", { name: "Continue to sign in" }).click();
+  await visitor.getByLabel("Password", { exact: true }).fill(password);
+  await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
+  await visitor.getByRole("button", { name: "Review guest link in this tab" }).click();
+  await expect(visitor.getByRole("heading", { name: /Guest volunteer to Account volunteer/ })).toBeVisible();
+  await expect(visitor.getByText(/Welcome team ·/)).toBeVisible();
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const confirm = visitor.getByRole("button", { name: "Confirm import" });
+  await expect(confirm).toBeDisabled();
+  await visitor.getByLabel(/I understand this import is permanent/).check();
+  await confirm.click();
+  await expect(visitor.getByRole("heading", { name: "Guest commitments imported" })).toBeVisible();
+  await visitor.getByRole("link", { name: "My registrations", exact: true }).last().click();
+  await expect(visitor.locator(".registration-card").filter({ hasText: "Welcome team" })).toBeVisible();
+  await visitor.goto(link);
+  await expect(visitor.getByRole("alert").first()).toContainText("This guest access is unavailable");
+  await visitor.close();
 });

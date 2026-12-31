@@ -1,6 +1,5 @@
 package org.rallyboro.staffing;
 
-import static org.rallyboro.persistence.StaffingSpecifications.activeSeriesGuests;
 import static org.rallyboro.persistence.StaffingSpecifications.eventCandidates;
 import static org.rallyboro.persistence.StaffingSpecifications.eventPeriod;
 import static org.rallyboro.persistence.StaffingSpecifications.invitedEventFilter;
@@ -584,7 +583,11 @@ public class StaffingService {
     var shifts =
         data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(sourceId).stream()
             .collect(Collectors.groupingBy(ShiftEntity::getJobId));
-    var guests = data.guests().findAll(activeSeriesGuests(series.getId()));
+    var recipients =
+        data.attendees().findByEventSeriesIdAndSeriesSourceTrue(series.getId()).stream()
+            .map(a -> a.getId().getUserId())
+            .distinct()
+            .toList();
     var created = new ArrayList<EventData>();
     var supplies = data.supplies().findByEventIdOrderByName(sourceId);
     var zone = ZoneId.of(source.getTimezone());
@@ -616,8 +619,8 @@ public class StaffingService {
       for (var request : supplies) {
         data.supplies().persist(request.copy(event.getId()));
       }
-      for (var guest : guests) {
-        data.attendees().persist(new EventAttendeeEntity(new EventAttendeeId(event.getId(), guest.getUserId())));
+      for (var recipient : recipients) {
+        data.attendees().persist(new EventAttendeeEntity(new EventAttendeeId(event.getId(), recipient)));
       }
       for (var original : jobs) {
         var job = new JobEntity(UUID.randomUUID());
@@ -1037,6 +1040,9 @@ public class StaffingService {
     }
     data.participants().lockById(participant.getId()).orElseThrow(StaffingService::unavailable);
     registration = data.registrations().lockById(id).orElseThrow(StaffingService::unavailable);
+    if (!registration.getParticipantId().equals(participant.getId())) {
+      throw unavailable();
+    }
     if (registration.isCancelledBySchedule()) {
       return registration(actor, registration);
     }

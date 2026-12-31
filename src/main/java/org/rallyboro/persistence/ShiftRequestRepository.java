@@ -9,6 +9,8 @@ import org.rallyboro.domain.QueueStatus;
 import org.springframework.data.domain.Pageable;
 
 public interface ShiftRequestRepository extends LockedRepository<ShiftRequest, UUID> {
+  List<ShiftRequest> findByUserId(UUID user);
+
   List<ShiftRequest> findByShiftJobEventIdAndStatusInOrderByAppliedAtAscIdAsc(
       UUID eventId, Collection<QueueStatus> states);
 

@@ -49,7 +49,9 @@ import org.rallyboro.staffing.Calendars;
 import org.rallyboro.staffing.CancellationInbox;
 import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
+import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.EventPrint;
+import org.rallyboro.staffing.Guests;
 import org.rallyboro.staffing.Models.AnswerInput;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
@@ -118,6 +120,8 @@ class StaffingTest extends PostgresIntegrationTest {
   @Autowired Calendars calendars;
   @Autowired CancellationInbox notices;
   @Autowired StaffingService service;
+  @Autowired Guests guests;
+  @Autowired EventInvitations invitations;
   @Autowired EventPrint print;
   @Autowired StaffingAdjustments adjustments;
   @Autowired SystemAdministration administration;
@@ -147,7 +151,10 @@ class StaffingTest extends PostgresIntegrationTest {
     // One database round trip, preserving foreign-key deletion order and shared account fixtures.
     db.batchUpdate(
         "DELETE FROM push_device",
+        "DELETE FROM guest_conversion",
         "DELETE FROM guest_access",
+        "DELETE FROM event_link_claim",
+        "DELETE FROM event_invitation",
         "DELETE FROM system_admin_audit",
         "DELETE FROM event_template",
         "DELETE FROM supply_commitment",
@@ -2077,5 +2084,133 @@ class StaffingTest extends PostgresIntegrationTest {
     worker(sender).deliver();
     verifyNoInteractions(sender);
     assertThat(pushDeliveries.count()).isZero();
+  }
+
+  private String guestFor(UUID shift) {
+    var key = Accounts.secret();
+    guests.begin(
+        invitations.create(actor(OWNER), eventForShift(shift), true).token(), "Visiting volunteer", key, "test");
+    return key;
+  }
+
+  private JsonNode review(Browser browser, String key) throws Exception {
+    return gql(
+        browser,
+        "query($key:String!){guestImportPreview(returnKey:$key){version commitments conflicts dates futureDates}}",
+        Map.of("key", key));
+  }
+
+  private JsonNode transfer(Browser browser, String key, String version, boolean confirmed) throws Exception {
+    return gql(
+        browser,
+        """
+        mutation($key:String!,$version:String!,$confirmed:Boolean!){
+        importGuestCommitments(returnKey:$key,version:$version,confirmed:$confirmed)}
+        """,
+        Map.of("key", key, "version", version, "confirmed", confirmed));
+  }
+
+  @Test
+  void importGuestCommitments_ConfirmedReview_MovesHistoryCombinesSuppliesAndRetiresLink() throws Exception {
+    var shift = fixture(2, 9);
+    var event = service.event(actor(OWNER), eventForShift(shift));
+    var key = guestFor(shift);
+    var guest = guests.supplyActor(key);
+    var cancelled = guests.signup(key, shift, UUID.randomUUID());
+    guests.cancel(key, cancelled.id());
+    var booked = guests.signup(key, shift, UUID.randomUUID());
+    var item = supplies.save(actor(OWNER), new SupplyInput(event.id(), null, null, "Tables", "", true, 5));
+    var selection = List.of(new SupplySelection(item, 0, 0, event.eventDate()));
+    supplies.commit(guest, selection, 2);
+    supplies.commit(actor(VOL), selection, 1);
+    var browser = login("volunteer");
+    var result = review(browser, key);
+    assertThat(result.has("errors")).as(result.toString()).isFalse();
+    var preview = result.at("/data/guestImportPreview");
+    assertThat(preview.get("commitments").toString()).contains("combined total 3", "CANCELLED", "CONFIRMED");
+    assertThat(preview.get("futureDates").asBoolean()).isTrue();
+    String version = preview.get("version").asText();
+    assertThat(transfer(browser, key, version, false).has("errors")).isTrue();
+    assertThat(transfer(browser, key, version, true).at("/data/importGuestCommitments").asBoolean()).isTrue();
+    assertThat(repositories.registrations().findByParticipantUserId(VOL))
+        .extracting(r -> r.getId())
+        .containsExactlyInAnyOrder(cancelled.id(), booked.id());
+    assertThat(repositories.commitments().findByUserId(VOL)).extracting(c -> c.getQuantity()).containsExactly(3);
+    assertThat(repositories.attendees().findByIdUserId(guest.id())).isEmpty();
+    assertThat(repositories.attendees().findByIdUserId(VOL)).hasSize(1);
+    assertThat(db.queryForObject("SELECT guest_name FROM guest_conversion WHERE account_id=?", String.class, VOL))
+        .isEqualTo("Visiting volunteer");
+    assertThatThrownBy(() -> guests.supplyActor(key)).isInstanceOf(DomainException.class);
+    assertThat(transfer(browser, key, version, true).has("errors")).isTrue();
+    var current = service.event(actor(OWNER), event.id());
+    service.addEventDates(
+        actor(OWNER),
+        event.id(),
+        current.revision(),
+        List.of(LocalDate.parse(event.eventDate()).plusDays(1).toString()));
+    assertThat(repositories.attendees().findByIdUserId(VOL)).hasSize(2);
+  }
+
+  @Test
+  void importGuestCommitments_ConflictingAccountOrStaleGrant_RequiresFreshReviewWithoutRestoringAccess()
+      throws Exception {
+    var shift = fixture(2, 9);
+    var key = guestFor(shift);
+    var guest = guests.supplyActor(key);
+    guests.signup(key, shift, UUID.randomUUID());
+    var browser = login("volunteer");
+    var version = review(browser, key).at("/data/guestImportPreview/version").asText();
+    var other = service.signup(actor(VOL), fixture(1, 9), VOL, UUID.randomUUID(), false);
+    var conflicts = review(browser, key).at("/data/guestImportPreview");
+    assertThat(conflicts.get("conflicts").toString()).contains("overlaps");
+    assertThat(transfer(browser, key, conflicts.get("version").asText(), true).has("errors")).isTrue();
+    service.cancel(actor(VOL), other.id(), false);
+    var duplicate = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false);
+    assertThat(review(browser, key).at("/data/guestImportPreview/conflicts").toString()).contains("Already booked");
+    service.cancel(actor(VOL), duplicate.id(), false);
+    invitations.remove(actor(OWNER), eventForShift(shift), guest.id());
+    assertThat(transfer(browser, key, version, true).has("errors")).isTrue();
+    assertThat(repositories.registrations().findByParticipantUserId(guest.id())).hasSize(1);
+    var updated = review(browser, key).at("/data/guestImportPreview");
+    assertThat(updated.get("futureDates").asBoolean()).isFalse();
+    assertThat(
+            transfer(browser, key, updated.get("version").asText(), true)
+                .at("/data/importGuestCommitments")
+                .asBoolean())
+        .isTrue();
+    assertThat(repositories.attendees().findByIdUserId(VOL)).isEmpty();
+  }
+
+  @Test
+  void importGuestCommitments_ApprovedWaitlist_KeepsPositionWithoutAutomaticPromotion() throws Exception {
+    var shift = reviewedShift(true);
+    service.signup(actor(OWNER), shift, OWNER, UUID.randomUUID(), true);
+    var key = guestFor(shift);
+    var first = queue.join(guests.supplyActor(key), shift, UUID.randomUUID(), List.of(), false, null);
+    var second = queue.join(actor(OTHER), shift, UUID.randomUUID(), List.of(), false, null);
+    queue.update(actor(OWNER), first, Action.APPROVE, false, null);
+    queue.update(actor(OWNER), second, Action.APPROVE, false, null);
+    var browser = login("volunteer");
+    var preview = review(browser, key).at("/data/guestImportPreview");
+    assertThat(preview.get("commitments").toString()).contains("WAITLISTED");
+    assertThat(
+            transfer(browser, key, preview.get("version").asText(), true)
+                .at("/data/importGuestCommitments")
+                .asBoolean())
+        .isTrue();
+    assertThat(queue.list(actor(VOL), null, 0).getFirst().position()).isEqualTo(1);
+    assertThat(queue.list(actor(OTHER), null, 0).getFirst().position()).isEqualTo(2);
+  }
+
+  @Test
+  void guestImportPreview_ExpiredSignInOrGuestKey_RejectsAccess() throws Exception {
+    var key = guestFor(fixture(1, 9));
+    var browser = login("volunteer");
+    db.update("UPDATE browser_sign_in SET signed_in_at=now()-interval '11 minutes' WHERE user_id=?", VOL);
+    assertThat(review(browser, key).has("errors")).isTrue();
+    db.update(
+        "UPDATE guest_access SET email_tag='synthetic',expires_at=now()-interval '1 minute' WHERE user_id=?",
+        guests.supplyActor(key).id());
+    assertThat(review(login("volunteer"), key).has("errors")).isTrue();
   }
 }

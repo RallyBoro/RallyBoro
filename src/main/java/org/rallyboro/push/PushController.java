@@ -101,6 +101,12 @@ public class PushController {
         && !data.browserSignIns().findById(browserHash).filter(b -> b.getUserId().equals(user)).isPresent()) {
       Access.denied();
     }
+    if (returnKey != null) {
+      var guest = data.guests().lockById(user).orElseThrow();
+      if (guest.isExpired() || !guest.getTokenHash().equals(SecurityConfig.digest(returnKey))) {
+        Access.denied();
+      }
+    }
     data.users().lockById(user).orElseThrow();
     byte[] sealed;
     try {

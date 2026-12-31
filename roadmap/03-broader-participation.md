@@ -25,6 +25,12 @@ Guests can review and cancel their own bookings. Removing attendee access stops 
 
 [Guest access across dates](../docs/api.md#guest-invitations-and-private-return-keys) depends on the issuer. New guests invited by an organization-wide organizer can access visible series dates, including later additions. A single-event manager can grant only that date. Older return keys retain their original scope.
 
+## Import guest commitments
+
+Volunteers can create an account or sign in from guest access, or use **Account → Import guest commitments** with a private return link. A recent browser sign-in and one valid guest key allow a [review and permanent import](../docs/api.md#import-guest-commitments). A matching name or email never starts a transfer.
+
+The import moves bookings, history, requests, supply quantities and remaining attendee access together. It preserves waitlist order, reconfirmations and eligible future series dates. Resolve conflicts first. The guest link stops working and account preferences apply. No membership, management rights or additional notification consent are granted.
+
 ## Contact sharing
 
 With [encrypted contact storage](../docs/running.md#optional-contact-sharing) enabled, participants can share phone and email independently by organization or by event. An organization manager sees only organization selections on the member list. An event manager sees a field for a confirmed assignment when either selection permits it. Event-specific consent also works for participants outside the organization.
@@ -40,7 +46,6 @@ City and address lookup remain future work. The current search uses coordinates 
 ## Remaining work and acceptance checks
 
 - Define authority, partial capacity and privacy for guardians, dependents and registering others. Keep minors’ names out of public results.
-- Decide how a guest could deliberately transfer bookings to an account. Test proof of control, duplicates and overlap across identities separately from provider linking.
 - Verify consent changes and revocation across organizations, events and changing managers. Test denied access alongside authorized reads.
 - Keep significant-change alerts opt-in and preserve access without notifications in [phase 6](06-notifications-calendars-outputs.md). Identity and recovery mail already works independently.
 - Continue mobile and desktop checks for invitation expiry, revocation, guest recovery, organization isolation and signup retries. Review abuse limits before wider exposure.

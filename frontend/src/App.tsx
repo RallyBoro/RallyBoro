@@ -39,6 +39,7 @@ const EventEditor = lazy(async () => ({
 const EventView = lazy(async () => ({
   default: (await import("./pages/EventView")).EventView,
 }));
+const GuestImport = lazy(async () => ({ default: (await import("./pages/GuestImport")).GuestImport }));
 const GuestAccess = lazy(async () => ({
   default: (await import("./pages/Guest")).GuestAccess,
 }));
@@ -183,7 +184,7 @@ export function App() {
                 path="/guest-invite/:token"
                 element={<GuestInvitation emailEnabled={guestEmail} viewer={viewer} />}
               />
-              <Route path="/guest" element={<GuestAccess emailEnabled={guestEmail} />} />
+              <Route path="/guest" element={<GuestAccess signedIn={!!viewer} emailEnabled={guestEmail} />} />
               <Route
                 path="/public/events/:id"
                 element={<PublicEventView viewer={viewer} discoveryEnabled={discoveryEnabled} />}
@@ -431,6 +432,7 @@ export function App() {
               path="/settings"
               element={<Settings memberships={viewer.memberships} policy={session.data.appInfo} />}
             />
+            <Route path="/account/import" element={<GuestImport key={viewer.id} />} />
             <Route path="/my-registrations" element={<Registrations />} />
             {viewer.systemAdministrator && (
               <Route

@@ -48,6 +48,11 @@ public class ShiftRequest {
     this.answers = answers;
   }
 
+  public void transfer(UserEntity account) {
+    user = account;
+    recipient = null;
+  }
+
   public UUID getRegistrationId() {
     return registrationId;
   }

@@ -11,6 +11,15 @@ import jakarta.persistence.Table;
 @Table(name = "event_attendee")
 public class EventAttendeeEntity {
   @EmbeddedId private EventAttendeeId id;
+  private boolean seriesSource;
+
+  public boolean isSeriesSource() {
+    return seriesSource;
+  }
+
+  public void enableSeries() {
+    seriesSource = true;
+  }
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "user_id", insertable = false, updatable = false)

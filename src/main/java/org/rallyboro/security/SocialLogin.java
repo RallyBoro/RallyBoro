@@ -67,7 +67,7 @@ public class SocialLogin {
   }
 
   static String destination(String path) {
-    return INVITATION_PATH.matcher(path).matches() ? path : "/";
+    return path.equals("/account/import") || INVITATION_PATH.matcher(path).matches() ? path : "/";
   }
 
   @PostMapping(START + "/{provider}")

@@ -96,7 +96,7 @@ public class Guests {
       List<GuestRegistration> registrations,
       List<SignupGuidance> signupGuidance) {}
 
-  private static DomainException unavailable() {
+  static DomainException unavailable() {
     return new DomainException(DomainErrorCode.NOT_FOUND, "This guest access is unavailable.");
   }
 
@@ -113,7 +113,7 @@ public class Guests {
     }
   }
 
-  private GuestAccessEntity entry(String key) {
+  GuestAccessEntity entry(String key) {
     return data.guests().findByTokenHash(digest(key)).filter(g -> !g.isExpired()).orElseThrow(Guests::unavailable);
   }
 
@@ -164,13 +164,15 @@ public class Guests {
     var guest = new GuestAccessEntity(userId, event.getId(), hash);
     mail.ifPresent(provider -> guest.verifyEmail(provider.verifyGuest(email, code, token)));
     boolean series = invitations.seriesAuthority(locked);
-    if (series) {
-      guest.enableSeries();
-    }
+
     data.guests().persist(guest);
     var dates = series ? data.events().findBySeriesIdOrderByEventDate(event.getSeriesId()) : List.of(event);
     for (var date : dates) {
-      data.attendees().persist(new EventAttendeeEntity(new EventAttendeeId(date.getId(), userId)));
+      var grant = new EventAttendeeEntity(new EventAttendeeId(date.getId(), userId));
+      if (series && date.getId().equals(event.getId())) {
+        grant.enableSeries();
+      }
+      data.attendees().persist(grant);
     }
     mail.ifPresent(provider -> provider.sendGuestLink(email, returnKey));
     invitations.claim(invitation, userId);
@@ -253,7 +255,7 @@ public class Guests {
       throw unavailable();
     }
     var guest = data.guests().lockById(proof.userId()).orElseThrow(Guests::unavailable);
-    if (!guest.getTokenHash().equals(proof.previousHash()) || dates(guest).isEmpty()) {
+    if (guest.isConverted() || !guest.getTokenHash().equals(proof.previousHash()) || dates(guest).isEmpty()) {
       throw unavailable();
     }
     guest.renew(hash);

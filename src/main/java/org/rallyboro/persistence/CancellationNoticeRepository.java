@@ -8,5 +8,6 @@ import org.springframework.data.domain.Pageable;
 public interface CancellationNoticeRepository extends LockedRepository<CancellationNotice, UUID> {
   List<CancellationNotice> findTop20ByDueAtLessThanEqualOrderByDueAt(Instant now);
 
-  List<CancellationNotice> findByUserIdOrderByCreatedAtDescIdDesc(UUID user, Pageable page);
+  List<CancellationNotice> findByUserIdAndCreatedAtAfterOrderByCreatedAtDescIdDesc(
+      UUID user, Instant cutoff, Pageable page);
 }

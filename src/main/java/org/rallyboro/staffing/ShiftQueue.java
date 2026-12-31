@@ -352,7 +352,7 @@ public class ShiftQueue {
       consent(row, guestEmail);
     }
     requests.persist(row);
-    var receipt = new MutationReceiptEntity(key);
+    var receipt = new MutationReceiptEntity(key, event.getId());
     receipt.setFingerprint(fingerprint);
     receipt.setResultId(row.getId());
     data.receipts().persist(receipt);
@@ -555,7 +555,7 @@ public class ShiftQueue {
         !manager && waiting(shift) && timely(shift) && verified(user.getId()),
         cutoff,
         overlap,
-        Questions.answers(row.getAnswers()),
+        Questions.answers(row.visibleAnswers(Instant.now())),
         failed);
   }
 }

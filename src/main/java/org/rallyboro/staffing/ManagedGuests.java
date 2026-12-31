@@ -107,7 +107,10 @@ public class ManagedGuests {
         data.attendees().existsById(new EventAttendeeId(eventId, userId)),
         DomainErrorCode.FORBIDDEN,
         "Guest no longer has access.");
-    return data.guests().lockById(userId).filter(GuestAccessEntity::isManaged).orElseThrow(Guests::unavailable);
+    return data.guests()
+        .lockById(userId)
+        .filter(g -> g.isManaged() && !data.guests().pastRetention(userId))
+        .orElseThrow(Guests::unavailable);
   }
 
   @Transactional
@@ -169,7 +172,7 @@ public class ManagedGuests {
     } else {
       supplies.commit(new Actor(id, event.getOrganizationId(), false, true), List.of(input.supply()), input.quantity());
     }
-    var receipt = new MutationReceiptEntity(receiptId);
+    var receipt = new MutationReceiptEntity(receiptId, event.getId());
     receipt.setFingerprint(fingerprint);
     receipt.setResultId(id);
     data.receipts().persist(receipt);
@@ -214,6 +217,7 @@ public class ManagedGuests {
       guest = data.guests().lockById(guest.getUserId()).orElseThrow(Guests::unavailable);
     }
     if (!guest.canClaim(hash)
+        || data.guests().pastRetention(guest.getUserId())
         || !eventId.equals(guest.getClaimEvent())
         || !event.isPublished()
         || !data.attendees().existsById(new EventAttendeeId(eventId, guest.getUserId()))

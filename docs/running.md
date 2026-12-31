@@ -54,6 +54,22 @@ docker build --build-arg VITE_ABOUT_URL=/about/ --build-arg VITE_PRIVACY_URL=/pr
 
 The first migration creates `foundation_probe` and Flyway's history table. For a disposable development database only, enable the `development` profile and `rallyboro.fixture.enabled=true` at startup. The runner inserts one fixed synthetic record without an HTTP write route. Repeated startup preserves the record; production disables this runner even if the flag is set. Never use fixture mode with real volunteer data.
 
+## Data retention
+
+Cleanup runs daily at 03:15 UTC, including on deployments without email or Web Push. The rules are fixed. A day means 24 elapsed hours. Access checks hide expired answers, assignment contacts and inbox notices and reject expired guest credentials before the next cleanup. The job processes up to 100 rows per batch and reports aggregate counts through `rallyboro.retention.processed` by category.
+
+| Data | Retention rule |
+| --- | --- |
+| Signup answers | Clear on cancellation or withdrawal. Promotion moves answers to the registration. Remove declined answers 30 days after the decision and confirmed or unresolved answers 90 days after event end. Keep the decision and participation record. |
+| Assignment contacts | Close access and clear event selections seven days after event end. Organization consent continues to apply on the member list. |
+| Guest profiles | After 365 days from the latest associated event end, replace the name with “Former guest”, clear contact and recovery data, revoke access and remove push devices. Check the source event, attendee grants, shifts, requests and supplies across dates. Keep stable IDs for history and a disabled key digest to prevent reuse. |
+| Private notices and delivery | Remove schedule and cancellation notices after 90 days. Remove completed promotion deliveries on the next run and terminal failures after 30 days. Drop expired push deliveries and obsolete guest devices. |
+| Access credentials | Remove expired browser sign-ins, expired guest claims and expired or revoked invitation hashes. Delete API tokens 90 days after expiry or revocation. |
+| Access history | Remove routine access audit entries after 365 days. Keep organization creation and publication history. |
+| Staffing retries | Remove receipts 90 days after the associated event ends. Keep financial receipts and older receipts that cannot be associated reliably with an event. |
+
+The guest rule covers private links, verified email and organizer-managed guests. Account imports follow the registered account lifecycle. Cleanup does not delete inactive accounts, conversion records, financial records or system administration audits. Backup retention is managed separately. After restoring an older backup, allow cleanup to run again.
+
 ## Backup and restore
 
 The scripts use the PostgreSQL client tools already supplied by operator infrastructure. Set `RALLYBORO_DATABASE_CONTAINER`, `RALLYBORO_DATABASE_NAME`, and `RALLYBORO_DATABASE_USERNAME` for the application database. They use a container-local database connection; the operator must provide authentication accepted by that infrastructure. They do not initialize containers or install credentials.

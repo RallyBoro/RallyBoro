@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 import org.rallyboro.domain.RegistrationStatus;
+import org.rallyboro.domain.Retention;
 
 @Entity
 @Table(name = "registration")
@@ -45,7 +46,7 @@ public class RegistrationEntity {
   public void cancelSchedule(Instant now) {
     responseId = null;
     cancelledBySchedule = true;
-    status = RegistrationStatus.CANCELLED;
+    setStatus(RegistrationStatus.CANCELLED);
     updatedAt = now;
   }
 
@@ -87,8 +88,14 @@ public class RegistrationEntity {
   @Column(columnDefinition = "text")
   private String answers = "[]";
 
-  public String getAnswers() {
-    return answers;
+  public void clearAnswers() {
+    answers = "[]";
+  }
+
+  public String visibleAnswers(Instant eventEnd) {
+    return status == RegistrationStatus.CONFIRMED && eventEnd.isAfter(Instant.now().minus(Retention.ANSWERS))
+        ? answers
+        : "[]";
   }
 
   public void setAnswers(String value) {
@@ -159,6 +166,7 @@ public class RegistrationEntity {
 
   public void setStatus(RegistrationStatus status) {
     if (status == RegistrationStatus.CANCELLED) {
+      clearAnswers();
       responseId = null;
     }
     this.status = status;

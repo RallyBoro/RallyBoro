@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.rallyboro.domain.EventVisibility;
 import org.rallyboro.domain.RegistrationStatus;
+import org.rallyboro.domain.Retention;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class StaffingSpecifications {
@@ -61,7 +62,9 @@ public final class StaffingSpecifications {
           .where(
               criteriaBuilder.equal(row.get(RegistrationEntity_.participant).get(ParticipantEntity_.userId), user),
               criteriaBuilder.equal(row.get(RegistrationEntity_.status), RegistrationStatus.CONFIRMED));
-      return event.get(EventEntity_.id).in(bookings);
+      return criteriaBuilder.and(
+          criteriaBuilder.greaterThan(event.get(EventEntity_.endsAt), Instant.now().minus(Retention.CONTACTS)),
+          event.get(EventEntity_.id).in(bookings));
     };
   }
 

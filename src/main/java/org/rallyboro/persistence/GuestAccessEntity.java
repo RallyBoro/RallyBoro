@@ -29,6 +29,21 @@ public class GuestAccessEntity {
   @Column(name = "expires_at")
   private Instant expiresAt;
 
+  private boolean anonymized;
+
+  public boolean isAnonymized() {
+    return anonymized;
+  }
+
+  public void anonymize() {
+    anonymized = true;
+    managed = false;
+    managedSeries = false;
+    revokeClaim();
+    emailTag = null;
+    expiresAt = null;
+  }
+
   private boolean converted;
   private boolean managed;
   private boolean managedSeries;
@@ -115,7 +130,7 @@ public class GuestAccessEntity {
   }
 
   public boolean isExpired() {
-    return managed || converted || (expiresAt != null && !expiresAt.isAfter(Instant.now()));
+    return anonymized || managed || converted || (expiresAt != null && !expiresAt.isAfter(Instant.now()));
   }
 
   protected GuestAccessEntity() {}

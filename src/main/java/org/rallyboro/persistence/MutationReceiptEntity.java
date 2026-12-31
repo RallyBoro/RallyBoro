@@ -17,6 +17,13 @@ public class MutationReceiptEntity {
   @Column(name = "result_id")
   private UUID resultId;
 
+  private UUID staffingEventId;
+
+  public MutationReceiptEntity(ReceiptId id, UUID eventId) {
+    this(id);
+    this.staffingEventId = eventId;
+  }
+
   protected MutationReceiptEntity() {}
 
   public MutationReceiptEntity(ReceiptId id) {

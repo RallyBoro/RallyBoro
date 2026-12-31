@@ -115,7 +115,10 @@ public class Guests {
   }
 
   GuestAccessEntity entry(String key) {
-    return data.guests().findByTokenHash(digest(key)).filter(g -> !g.isExpired()).orElseThrow(Guests::unavailable);
+    return data.guests()
+        .findByTokenHash(digest(key))
+        .filter(g -> !g.isExpired() && !data.guests().pastRetention(g.getUserId()))
+        .orElseThrow(Guests::unavailable);
   }
 
   /** Internal actor only: return keys are never account/session/agent principals. */
@@ -147,6 +150,7 @@ public class Guests {
     if (invitation.isAllowGuests()
         && existing.isPresent()
         && !existing.get().isExpired()
+        && !data.guests().pastRetention(existing.get().getUserId())
         && existing.get().getEventId().equals(event.getId())
         && invitations.claimed(invitation, existing.get().getUserId())) {
       return true;
@@ -245,6 +249,9 @@ public class Guests {
     String tag = provider().verifyGuest(email, code, null);
     return data.guests().findByEmailTagOrderByCreatedAtDesc(tag).stream()
         .<GuestChoice>mapMulti((guest, choices) -> {
+          if (data.guests().pastRetention(guest.getUserId())) {
+            return;
+          }
           var available = dates(guest);
           if (available.isEmpty()) {
             return;
@@ -273,7 +280,11 @@ public class Guests {
       throw unavailable();
     }
     var guest = data.guests().lockById(proof.userId()).orElseThrow(Guests::unavailable);
-    if (guest.isConverted() || !guest.getTokenHash().equals(proof.previousHash()) || dates(guest).isEmpty()) {
+    if (guest.isConverted()
+        || guest.isAnonymized()
+        || data.guests().pastRetention(guest.getUserId())
+        || !guest.getTokenHash().equals(proof.previousHash())
+        || dates(guest).isEmpty()) {
       throw unavailable();
     }
     guest.renew(hash);

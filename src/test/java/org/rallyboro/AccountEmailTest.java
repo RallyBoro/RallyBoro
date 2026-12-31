@@ -15,6 +15,7 @@ import org.rallyboro.domain.QueueStatus;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.QueueRules;
+import org.rallyboro.persistence.RetentionService;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.AccountMail;
 import org.rallyboro.security.Accounts;
@@ -577,5 +578,44 @@ class AccountEmailTest extends PostgresIntegrationTest {
     managed.claim(token, key, email, code, "local");
     assertThat(guests.portal(key, 10, 0).emailVerified()).isTrue();
     assertThat(inbox.read(email)).contains("/guest#key=" + key);
+  }
+
+  @Test
+  void assignment_SevenDaysAfterEvent_HidesBothConsentSourcesAndRemovesOnlyEventSharing(
+      @Autowired RetentionService retention) throws Exception {
+    String host = "retention-host@example.test", member = "retention-member@example.test";
+    var account = accounts.register("retentionhost", "Host", PASSWORD, host, code(null, host), "local");
+    var person = accounts.register("retentionmember", "Member", PASSWORD, member, code(null, member), "local");
+    var organizer = new Actor(account.id(), null, false, true);
+    var volunteer = new Actor(person.id(), null, false, true);
+    UUID org = organizations.create(organizer, "First").id();
+    organizations.accept(volunteer, organizations.invite(organizer, org, false, false, null).token());
+    contacts.save(volunteer, 0, "555-0100", member, List.of(org), List.of(), List.of(), List.of());
+    String date = LocalDate.now().plusDays(7).toString();
+    var event =
+        staffing.saveEvent(
+            organizer, new EventInput(null, org, "Welcome", "", "", date, "UTC", "PRIVATE", false, null));
+    var job = staffing.saveJob(organizer, new JobInput(null, event.id(), "Welcome team", "", ""));
+    var shift =
+        staffing.saveShift(organizer, new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 2));
+    staffing.saveEvent(
+        organizer, new EventInput(event.id(), org, "Welcome", "", "", date, "UTC", "PRIVATE", true, event.revision()));
+    var booking = staffing.signup(volunteer, shift.id(), volunteer.id(), UUID.randomUUID(), false);
+    assertThat(contacts.assignment(organizer, booking.id())).isEqualTo(new Contacts.Contact("555-0100", null));
+    contacts.save(volunteer, 1, "555-0100", member, List.of(org), List.of(), List.of(), List.of(event.id()));
+    assertThat(contacts.assignment(organizer, booking.id())).isEqualTo(new Contacts.Contact("555-0100", member));
+
+    db.update(
+        "UPDATE event SET starts_at=now()-interval '8 days',ends_at=now()-interval '7 days' WHERE id=?", event.id());
+    assertThat(contacts.assignment(organizer, booking.id())).isEqualTo(new Contacts.Contact(null, null));
+    assertThat(contacts.profile(volunteer).events()).isEmpty();
+    assertThatThrownBy(() ->
+            contacts.save(volunteer, 2, "555-0100", member, List.of(org), List.of(), List.of(), List.of(event.id())))
+        .isInstanceOf(DomainException.class);
+    retention.cleanup();
+    assertThat(
+            db.queryForObject("SELECT count(*) FROM event_contact_consent WHERE event_id=?", Integer.class, event.id()))
+        .isZero();
+    assertThat(contacts.member(organizer, org, volunteer.id()).phone()).isEqualTo("555-0100");
   }
 }

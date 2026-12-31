@@ -1125,3 +1125,21 @@ query GuestClaim($token: String!) {
 mutation ClaimGuest($token: String!, $returnKey: String!, $email: String, $verificationCode: String) {
   claimGuest(token: $token, returnKey: $returnKey, email: $email, verificationCode: $verificationCode)
 }
+
+query AccountDeletionPreview {
+  accountDeletionPreview {
+    version
+    administrator
+    organizations {
+      id
+      name
+      soleOwner
+    }
+    shifts
+    requests
+    supplies
+  }
+}
+mutation DeleteAccount($version: String!, $confirmation: String!) {
+  deleteAccount(version: $version, confirmation: $confirmation)
+}

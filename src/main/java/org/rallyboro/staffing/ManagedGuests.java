@@ -162,6 +162,7 @@ public class ManagedGuests {
       boolean series = access.organizer(actor, event.getOrganizationId());
       guest = guests.createIdentity(event, name, SecurityConfig.digest(Accounts.secret()), series);
       guest.manage(series);
+      data.users().flush();
       audit(event, actor.id(), AccessAuditAction.MANAGED_GUEST_CREATED, guest.getUserId());
     } else {
       guest = existing(event.getId(), input.guestId());

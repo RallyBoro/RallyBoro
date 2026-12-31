@@ -168,3 +168,35 @@ test("createPersonalToken_NoMembership_IssuesReadOnlyKeyAndRevokesIt", async ({ 
   await expect(page.getByText(/Read only.*Revoked/)).toBeVisible();
   expect((await invoke()).status()).toBe(401);
 });
+
+test("deleteAccount_SoleOwner_RequiresAnotherOwnerBeforeDeletion", async ({ page }) => {
+  await page.goto("/login");
+  await register(page, "sole_" + randomUUID().slice(0, 14), "Sole owner");
+  await expect(page.getByRole("heading", { name: "Invited events", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Create organization", exact: true }).click();
+  await page.getByLabel("Organization name").fill("Board of volunteers");
+  await page.getByRole("button", { name: "Create organization", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
+  await accountLink(page, "Account settings");
+  await page.getByRole("button", { name: "Review account deletion" }).click();
+  await expect(page.getByText(/only owner/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Permanently delete account" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Transfer ownership or add another owner" }).click();
+  await expect(page.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
+});
+
+test("deleteAccount_Confirmed_SignsOutAndReleasesUsername", async ({ page }) => {
+  const username = "leave_" + randomUUID().slice(0, 14);
+  await page.goto("/login");
+  await register(page, username, "Leaving volunteer");
+  await expect(page.getByRole("heading", { name: "Invited events", exact: true })).toBeVisible();
+  await accountLink(page, "Account settings");
+  await page.getByRole("button", { name: "Review account deletion" }).click();
+  const remove = page.getByRole("button", { name: "Permanently delete account" });
+  await expect(remove).toBeDisabled();
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await remove.click();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await register(page, username, "New volunteer");
+  await expect(page.getByRole("heading", { name: "Invited events", exact: true })).toBeVisible();
+});

@@ -219,6 +219,7 @@ public class EventInvitations {
     Access.requireSession(actor);
     access.write(actor);
     var locked = lockInvitation(token);
+    data.users().lockActive(actor.id());
     var event = locked.event();
     var invitation = locked.invitation();
     usable(actor, invitation, event);

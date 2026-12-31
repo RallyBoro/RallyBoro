@@ -55,6 +55,14 @@ Assignment contact access ends seven days after the event, even with organizatio
 
 [Daily cleanup](../docs/running.md#data-retention) replaces guest names with “Former guest” and removes personal contact and access data 365 days after the last associated event ends. This includes organizer-managed guests and guests with verified email. A later booking, supply commitment, request or access grant protects the guest across dates. Historical participation remains visible. Inactivity alone never deletes a registered account.
 
+## Self-service account deletion
+
+In **Account settings → Delete account**, review the organizations you’ll leave and the number of shifts, pending requests and supply commitments you’ll release. Sole owners must [add another owner or transfer ownership](#organization-ownership) first. A configured system administrator must be removed from the deployment configuration first.
+
+[Deletion](../docs/api.md#account-deletion) requires a browser sign-in within the last ten minutes and typing `DELETE`. It takes effect immediately and cannot be undone. It releases ongoing and upcoming commitments, including provisional reservations. Normal waitlist promotion rules apply. Organizers receive no additional notice.
+
+Completed participation and audit records retain a stable ID under “Former volunteer”. The service removes account details, imported guest names and signup answers. A reused username or social sign-in starts a new account without previous access or history.
+
 ## Local public-event discovery
 
 [Discovery](../docs/decisions/006-public-event-discovery.md) is off by default. When enabled, anyone can browse explicitly listed public events on this deployment by date or search nearby using device or manual coordinates. Nearby searches require venue coordinates. Search locations are not saved. Unlisted public links remain accessible even with discovery disabled. Private and hidden events and participant details stay out of public results. Listing never opens signup or grants participation rights.
@@ -63,7 +71,6 @@ City and address lookup remain future work. The current search uses coordinates 
 
 ## Remaining work and acceptance checks
 
-- Add self-service account deletion. Require sole owners to transfer ownership or add another owner first. Release future commitments, remove identifying details including imported guest names, preserve historical participation and allow username reuse.
 - Defer dependent registration and volunteer-managed groups. Revisit authority, partial capacity and privacy only if pilots demonstrate a need. Keep minors’ names out of public results.
 - Verify consent changes and revocation across organizations, events and changing managers. Test denied access alongside authorized reads.
 - Keep significant-change alerts opt-in and preserve access without notifications in [phase 6](06-notifications-calendars-outputs.md). Identity and recovery mail already works independently.

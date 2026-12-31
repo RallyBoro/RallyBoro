@@ -311,6 +311,7 @@ public class ShiftQueue {
       Access.denied();
     }
     var shift = lock(shiftId);
+    data.users().lockActive(actor.id());
     var event = shift.getJob().getEvent();
     if (!access.participate(actor, event.getId(), event.getOrganizationId())) {
       Access.denied();

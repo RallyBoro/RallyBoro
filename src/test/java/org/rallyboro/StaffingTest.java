@@ -2527,4 +2527,79 @@ class StaffingTest extends PostgresIntegrationTest {
     assertThat(repositories.eventInvitations().findById(invitation.invitation().id()).orElseThrow().getTokenHash())
         .isNull();
   }
+
+  @Autowired Accounts deletionAccounts;
+
+  private JsonNode deletionPreview(Browser browser) throws Exception {
+    return gql(browser, "{accountDeletionPreview{administrator version shifts requests supplies}}", Map.of())
+        .at("/data/accountDeletionPreview");
+  }
+
+  private JsonNode deleteAccount(Browser browser, JsonNode preview) throws Exception {
+    return gql(
+        browser,
+        "mutation($version:String!){deleteAccount(version:$version,confirmation:\"DELETE\")}",
+        Map.of("version", preview.get("version").asText()));
+  }
+
+  @Test
+  void deleteAccount_ConfiguredAdministrator_RequiresDeploymentChange() throws Exception {
+    var browser = login("other");
+    var preview = deletionPreview(browser);
+    assertThat(preview.get("administrator").asBoolean()).isTrue();
+    assertThat(deleteAccount(browser, preview).toString()).contains("FORBIDDEN");
+    assertThat(repositories.credentials().existsById(OTHER)).isTrue();
+  }
+
+  @Test
+  void deleteAccount_ImportedAndOngoingCommitments_ReleasesOpenPlacesAndRedactsHistory() throws Exception {
+    var username = "delete_" + UUID.randomUUID().toString().substring(0, 10);
+    var id = deletionAccounts.register(username, "Departing volunteer", PASSWORD, "deletion").id();
+    var browser = login(username);
+    var shift = fixture(2, 9);
+    var event = service.event(actor(OWNER), eventForShift(shift));
+    var key = guestFor(shift);
+    var guest = guests.supplyActor(key);
+    var booking = guests.signup(key, shift, UUID.randomUUID());
+    var item = supplies.save(actor(OWNER), new SupplyInput(event.id(), null, null, "Tables", "", true, 5));
+    supplies.commit(guest, List.of(new SupplySelection(item, 0, 0, event.eventDate())), 2);
+    var version = review(browser, key).at("/data/guestImportPreview/version").asText();
+    assertThat(transfer(browser, key, version, true).at("/data/importGuestCommitments").asBoolean()).isTrue();
+    var previous = deletionPreview(browser);
+    var other = fixture(1, 13);
+    var answers = answerFor(other, true);
+    invitations.accept(actor(id), invitations.create(actor(OWNER), eventForShift(other), false).token());
+    var request = queue.join(actor(id), other, UUID.randomUUID(), answers, false, null);
+    var past = fixture(1, 15);
+    var prior = answerFor(past, false);
+    invitations.accept(actor(id), invitations.create(actor(OWNER), eventForShift(past), false).token());
+    var history = service.signup(actor(id), past, id, UUID.randomUUID(), false, prior);
+    db.update(
+        "UPDATE registration SET booked_start=now()-interval '2 hours',booked_end=now()-interval '1 hour' WHERE id=?",
+        history.id());
+    db.update(
+        "UPDATE registration SET booked_start=now()-interval '1 hour',response_id=gen_random_uuid() WHERE id=?",
+        booking.id());
+    assertThat(deleteAccount(browser, previous).toString()).contains("CONFLICT");
+    var preview = deletionPreview(browser);
+    assertThat(preview.get("shifts").asInt()).isOne();
+    assertThat(preview.get("requests").asInt()).isOne();
+    assertThat(preview.get("supplies").asInt()).isOne();
+    var result = deleteAccount(browser, preview);
+    assertThat(result.at("/data/deleteAccount").asBoolean()).as(result.toString()).isTrue();
+    assertThat(repositories.attendees().findByIdUserId(id)).isEmpty();
+    assertThat(repositories.commitments().findByUserId(id)).isEmpty();
+    assertThat(db.queryForObject("SELECT status FROM registration WHERE id=?", String.class, booking.id()))
+        .isEqualTo("CANCELLED");
+    assertThat(
+            db.queryForObject(
+                "SELECT status FROM registration WHERE id=? AND answers='[]'", String.class, history.id()))
+        .isEqualTo("CONFIRMED");
+    assertThat(db.queryForObject("SELECT status FROM shift_request WHERE id=? AND answers='[]'", String.class, request))
+        .isEqualTo("WITHDRAWN");
+    assertThat(db.queryForObject("SELECT guest_name FROM guest_conversion WHERE account_id=?", String.class, id))
+        .isEqualTo("Former guest");
+    assertThat(repositories.users().findById(guest.id()).orElseThrow().getDisplayName()).isEqualTo("Former guest");
+    assertThat(db.queryForObject("SELECT count(*) FROM cancellation_notice", Integer.class)).isZero();
+  }
 }

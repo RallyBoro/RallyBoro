@@ -155,7 +155,7 @@ At-rest encryption requires an explicit key-management design. Application-level
 
 Migration must preserve historical records and relationships, including template revisions where present. Personal-data export and organization migration require distinct permissions. A regular organizer download must not reveal contacts outside the applicable consent scope. Whether phone-sharing consent permits export remains open. Decide how a transfer moves protected records and re-encrypts them without exporting sessions or deployment secrets or automatically widening remembered permissions.
 
-Define contact retention/deletion, volunteer consent for migration, historical attribution after account removal, archive compatibility, and collision handling. Migration of data must not accidentally reopen signups, send messages, or create duplicate commitments; exact import activation rules remain to be specified.
+Preserve [account deletion](api.md#account-deletion) and [retention rules](running.md#data-retention) across migrations. Define volunteer consent for migration, archive compatibility and collision handling. Migration of data must not accidentally reopen signups, send messages, or create duplicate commitments; exact import activation rules remain to be specified.
 
 ## 9. Decisions for the next design round
 

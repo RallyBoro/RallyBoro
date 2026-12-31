@@ -47,7 +47,10 @@ public class Access {
     }
     if (principal instanceof Authentication auth && auth.getPrincipal() instanceof AccountUser user) {
       var stored = data.users().findById(user.id());
-      if (stored.isEmpty() || stored.get().getAuthVersion() != user.version() || data.guests().existsById(user.id())) {
+      if (stored.isEmpty()
+          || stored.get().isDeleted()
+          || stored.get().getAuthVersion() != user.version()
+          || data.guests().existsById(user.id())) {
         throw new DomainException(DomainErrorCode.UNAUTHENTICATED, "Please sign in again.");
       }
       return new Actor(user.id(), null, false, true, user.version());

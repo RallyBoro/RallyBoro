@@ -85,7 +85,7 @@ public class CancellationInbox {
   @Transactional
   public boolean subscribe(Actor actor, boolean subscribed, String guestEmail) {
     Access.requireSession(actor);
-    var user = data.users().lockById(actor.id()).orElseThrow(StaffingService::unavailable);
+    var user = data.users().lockActive(actor.id());
     if (!subscribed) {
       user.setCancellationRecipient(null);
       return true;

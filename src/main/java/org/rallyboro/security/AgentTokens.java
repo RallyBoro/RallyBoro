@@ -107,7 +107,7 @@ public class AgentTokens {
           .lockById(org)
           .orElseThrow(() -> new DomainException(DomainErrorCode.FORBIDDEN, "Organization unavailable."));
     }
-    var user = data.users().lockById(actor.id()).orElseThrow();
+    var user = data.users().lockActive(actor.id());
     if (actor.localVersion() != null && actor.localVersion() != user.getAuthVersion()) {
       throw new DomainException(DomainErrorCode.UNAUTHENTICATED, "Please sign in again.");
     }

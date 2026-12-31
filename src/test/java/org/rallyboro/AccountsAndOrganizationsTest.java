@@ -1151,4 +1151,83 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     accounts.recover(owner.username(), owner.recoveryKey(), NEW_PASSWORD, "test");
     assertThat(feed(next).statusCode()).isEqualTo(404);
   }
+
+  private String deletionVersion(Person person) throws Exception {
+    return gql(person.browser(), "{accountDeletionPreview{version}}", Map.of())
+        .at("/data/accountDeletionPreview/version")
+        .asText();
+  }
+
+  private JsonNode deleteAccount(Person person, String version, String confirmation) throws Exception {
+    return gql(
+        person.browser(),
+        "mutation($version:String!,$confirmation:String!){deleteAccount(version:$version,confirmation:$confirmation)}",
+        Map.of("version", version, "confirmation", confirmation));
+  }
+
+  @Test
+  void deleteAccount_Confirmed_RetiresCredentialsAndAllowsIndependentRegistration() throws Exception {
+    var person = person();
+    var second = login(person.username(), PASSWORD);
+    var owner = registeredPerson();
+    var org = organization(owner);
+    organizations.accept(person.actor(), organizations.invite(owner.actor(), org, true, false, null).token());
+    var invitation = organizations.invite(person.actor(), org, false, false, null);
+    var link = calendars.subscribe(person.actor(), null);
+    tokens.create(person.actor(), org, "Personal integration", true);
+    db.update(
+        "INSERT INTO external_identity(issuer,subject,user_id,link_id) VALUES ('test',?,?,?)",
+        person.username(),
+        person.id(),
+        UUID.randomUUID());
+    var version = deletionVersion(person);
+    assertThat(deleteAccount(person, version, "delete").toString()).contains("INVALID_INPUT");
+    assertThat(deleteAccount(person, version, "DELETE").at("/data/deleteAccount").asBoolean()).isTrue();
+    assertThat(gql(second, "{viewer{id}}", Map.of()).toString()).contains("UNAUTHENTICATED");
+    assertThat(loginStatus(browser(), person.username(), PASSWORD)).isEqualTo(401);
+    assertThat(calendars.feed(link)).isEmpty();
+    assertThat(data.tokens().findByUserId(person.id())).isEmpty();
+    assertThat(data.identities().findByUserId(person.id())).isEmpty();
+    assertThat(data.memberships().findByIdUserId(person.id())).isEmpty();
+    assertThat(data.invitations().findById(invitation.invitation().id()).orElseThrow().isRevoked()).isTrue();
+    assertThat(data.users().findById(person.id()).orElseThrow().getDisplayName()).isEqualTo("Former volunteer");
+    var replacement = accounts.register(person.username(), "New account", PASSWORD, "direct-tests");
+    assertThat(replacement.id()).isNotEqualTo(person.id());
+    assertThat(data.memberships().findByIdUserId(replacement.id())).isEmpty();
+    assertThat(recover(browser(), person, person.recoveryKey()).toString()).contains("FORBIDDEN");
+  }
+
+  @Test
+  void deleteAccount_StaleReviewSoleOwnershipOrOldSession_RequiresNewReviewOrSignIn() throws Exception {
+    var owner = person();
+    var before = deletionVersion(owner);
+    var org = organization(owner);
+    assertThat(deleteAccount(owner, deletionVersion(owner), "DELETE").toString()).contains("CONFLICT");
+    var backup = person();
+    organizations.accept(backup.actor(), organizations.invite(owner.actor(), org, true, false, null).token());
+    assertThat(ownership(owner, org, backup, "ADD").has("errors")).isFalse();
+    assertThat(deleteAccount(owner, before, "DELETE").toString()).contains("CONFLICT");
+    db.update("UPDATE browser_sign_in SET signed_in_at=now()-interval '11 minutes' WHERE user_id=?", owner.id());
+    assertThat(deleteAccount(owner, deletionVersion(owner), "DELETE").toString()).contains("UNAUTHENTICATED");
+    assertThat(organizations.ownership(owner.actor(), org).ownerCount()).isEqualTo(2);
+  }
+
+  @Test
+  void deleteAccount_ConcurrentCoOwners_LeavesAnActiveOwner() throws Exception {
+    var first = person();
+    var second = person();
+    var org = organization(first);
+    organizations.accept(second.actor(), organizations.invite(first.actor(), org, true, false, null).token());
+    assertThat(ownership(first, org, second, "ADD").has("errors")).isFalse();
+    var a = deletionVersion(first);
+    var b = deletionVersion(second);
+    assertSingleWinner(
+        race(() -> deleteAccount(first, a, "DELETE"), () -> deleteAccount(second, b, "DELETE")),
+        "deleteAccount",
+        "CONFLICT");
+    assertThat(data.memberships().countByIdOrganizationIdAndOwnerTrue(org)).isOne();
+    assertThat(data.users().findAllById(List.of(first.id(), second.id())))
+        .filteredOn(user -> user.isDeleted())
+        .hasSize(1);
+  }
 }

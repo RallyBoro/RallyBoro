@@ -87,7 +87,7 @@ public class Organizations {
         name != null && !name.isBlank() && name.length() <= 120,
         DomainErrorCode.INVALID_INPUT,
         "Organization name must be 1–120 characters.");
-    data.users().lockById(actor.id()).orElseThrow(Organizations::unavailable);
+    data.users().lockActive(actor.id());
     require(
         data.memberships().countByIdUserIdAndCanManageTrue(actor.id()) < 20,
         DomainErrorCode.LIMIT_EXCEEDED,
@@ -183,6 +183,7 @@ public class Organizations {
     Access.requireSession(actor);
     var initial = tokenRow(token);
     var org = organization(initial.getOrganizationId(), true);
+    data.users().lockActive(actor.id());
     var invitation = data.invitations().lockById(initial.getId()).orElseThrow(Organizations::unavailable);
     usable(actor, invitation, org);
     if (invitation.getAcceptedBy() == null) {

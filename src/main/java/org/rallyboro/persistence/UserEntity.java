@@ -9,7 +9,21 @@ import java.util.UUID;
 @Entity
 @Table(name = "app_user")
 public class UserEntity {
+  private boolean deleted;
   private byte[] cancellationRecipient;
+
+  public boolean isDeleted() {
+    return deleted;
+  }
+
+  public void retire() {
+    deleted = true;
+    authVersion++;
+    displayName = "Former volunteer";
+    setContact(null, null);
+    setCalendar(null, null);
+    cancellationRecipient = null;
+  }
 
   public byte[] getCancellationRecipient() {
     return cancellationRecipient;

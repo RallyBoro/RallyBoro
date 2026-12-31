@@ -295,6 +295,7 @@ public class Supplies {
             .sorted()
             .map(id -> data.events().lockById(id).orElseThrow(Supplies::unavailable))
             .collect(Collectors.toMap(EventEntity::getId, Function.identity()));
+    data.users().lockActive(actor.id());
     var first = data.supplies().lockById(ids.getFirst()).orElseThrow(Supplies::unavailable);
     var rows =
         data.commitments().findByRequestIdInAndCancelledFalse(ids).stream()

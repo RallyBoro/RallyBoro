@@ -107,7 +107,7 @@ public class PushController {
         Access.denied();
       }
     }
-    data.users().lockById(user).orElseThrow();
+    data.users().lockActive(user);
     byte[] sealed;
     try {
       sealed = push.get().seal(user, endpoint);
@@ -145,7 +145,7 @@ public class PushController {
   public boolean unsubscribePush(
       Principal principal, @Argument String returnKey, @Argument String endpoint, @Argument boolean all) {
     var user = owner(principal, returnKey);
-    data.users().lockById(user).orElseThrow();
+    data.users().lockActive(user);
     if (all) {
       devices.deleteByUserId(user);
     } else if (endpoint != null) {

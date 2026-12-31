@@ -33,7 +33,7 @@ public class Calendars {
 
   private UserEntity lock(Actor actor, UUID expected) {
     Access.requireSession(actor);
-    var owner = data.users().lockById(actor.id()).orElseThrow();
+    var owner = data.users().lockActive(actor.id());
     if (actor.localVersion() != null && actor.localVersion() != owner.getAuthVersion()) {
       Access.denied();
     }

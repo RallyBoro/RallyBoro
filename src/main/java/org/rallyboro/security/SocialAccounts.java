@@ -87,7 +87,7 @@ public class SocialAccounts {
 
   private UUID lockOwner(Authentication auth) {
     UUID user = owner(auth);
-    data.users().lockById(user).orElseThrow();
+    data.users().lockActive(user);
     // Recheck after waiting for concurrent disconnects or password resets.
     if (!owner(auth).equals(user)) {
       Access.denied();

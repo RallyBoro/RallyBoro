@@ -109,7 +109,7 @@ public class Contacts {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Check your phone number.");
     }
     String address = email == null || email.isBlank() ? null : AccountMail.address(email);
-    var user = data.users().lockById(actor.id()).orElseThrow();
+    var user = data.users().lockActive(actor.id());
     if (user.getContactRevision() != revision) {
       throw new DomainException(DomainErrorCode.CONFLICT, "Your contact details changed. Reload before saving.");
     }

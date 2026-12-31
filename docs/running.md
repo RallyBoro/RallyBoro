@@ -70,6 +70,10 @@ Cleanup runs daily at 03:15 UTC, including on deployments without email or Web P
 
 The guest rule covers private links, verified email and organizer-managed guests. Account imports follow the registered account lifecycle. Cleanup does not delete inactive accounts, conversion records, financial records or system administration audits. Backup retention is managed separately. After restoring an older backup, allow cleanup to run again.
 
+[Self-service account deletion](api.md#account-deletion) runs immediately and independently of daily cleanup. The inactive account UUID remains for historical participation and audit references. Display names become “Former volunteer” and imported guest names become “Former guest”. These records remain linkable by ID. Re-registering creates a separate account. Deletion does not rewrite existing backups, external exports or organizer-authored event content.
+
+Before deleting a [system administrator](#system-administration), remove the account UUID from `RALLYBORO_SYSTEM_ADMINISTRATORS` and restart all instances. Resolve sole ownership through the organization’s Members page.
+
 ## Backup and restore
 
 The scripts use the PostgreSQL client tools already supplied by operator infrastructure. Set `RALLYBORO_DATABASE_CONTAINER`, `RALLYBORO_DATABASE_NAME`, and `RALLYBORO_DATABASE_USERNAME` for the application database. They use a container-local database connection; the operator must provide authentication accepted by that infrastructure. They do not initialize containers or install credentials.

@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 
 public interface InvitationRepository extends LockedRepository<InvitationEntity, UUID> {
+  List<InvitationEntity> findByCreatedByAndAcceptedByIsNull(UUID user);
+
   Optional<InvitationEntity> findByTokenHash(String hash);
 
   long countByOrganizationIdAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(UUID org, Instant now);

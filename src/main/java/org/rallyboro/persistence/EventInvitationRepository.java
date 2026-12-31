@@ -8,6 +8,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 public interface EventInvitationRepository extends LockedRepository<EventInvitationEntity, UUID> {
+  List<EventInvitationEntity> findByCreatedByAndAcceptedByIsNull(UUID user);
+
   Optional<EventInvitationEntity> findByTokenHash(String hash);
 
   Optional<EventInvitationEntity> findByEventIdAndReusableTrueAndRevokedFalse(UUID eventId);

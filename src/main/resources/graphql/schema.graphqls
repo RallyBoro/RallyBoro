@@ -38,6 +38,7 @@ type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
   managedGuestCandidates(eventId: ID!, name: String, managedOnly: Boolean! = false): [AssignmentCandidate!]!
   guestClaim(token: String!): GuestClaim!
+  accountDeletionPreview: AccountDeletionPreview!
   guestImportPreview(returnKey: String!): GuestImportPreview!
   pushSettings(returnKey: String, endpoint: String): PushSettings!
   "One complete event snapshot for authorized managers. Excludes contacts and signup answers."
@@ -130,6 +131,7 @@ type Mutation {
   assignManagedGuest(input: ManagedAssignment!): ID!
   guestClaimLink(eventId: ID!, userId: ID!, revoke: Boolean! = false): String
   claimGuest(token: String!, returnKey: String!, email: String, verificationCode: String): Boolean!
+  deleteAccount(version: String!, confirmation: String!): Boolean!
   importGuestCommitments(returnKey: String!, version: String!, confirmed: Boolean!): Boolean!
   subscribePush(returnKey: String, endpoint: String!): Boolean!
   unsubscribePush(returnKey: String, endpoint: String, all: Boolean!): Boolean!
@@ -399,6 +401,16 @@ type PrintPerson { name: String!, reference: String!, guest: Boolean!, awaiting:
 type PrintSupply { id: ID!, name: String!, durable: Boolean!, quantity: Int!, contributions: [PrintContribution!]! }
 type PrintContribution { contributor: PrintPerson!, quantity: Int! }
 type PushSettings { publicKey: String, subscribed: Boolean!, devices: Int! }
+
+type AccountDeletionPreview {
+  version: String!
+  administrator: Boolean!
+  organizations: [DeletionMembership!]!
+  shifts: Int!
+  requests: Int!
+  supplies: Int!
+}
+type DeletionMembership { id: ID!, name: String!, soleOwner: Boolean! }
 
 type GuestImportPreview {
   version: String!

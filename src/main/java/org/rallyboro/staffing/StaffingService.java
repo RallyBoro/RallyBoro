@@ -991,6 +991,7 @@ public class StaffingService {
         access.participate(new Actor(targetUser, null, false, true), eventId, org),
         DomainErrorCode.FORBIDDEN,
         "Participant does not have access to this event.");
+    data.users().lockActive(targetUser);
     var participant = data.participants().findByUserId(targetUser).orElseThrow(StaffingService::unavailable);
     participant = data.participants().lockById(participant.getId()).orElseThrow(StaffingService::unavailable);
     String fingerprint =

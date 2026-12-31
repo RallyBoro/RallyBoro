@@ -251,6 +251,18 @@ Organization managers can query `organizationOwnership(organizationId)` for `vie
 
 The server serializes changes per organization. Stale roles and last-owner removal return `CONFLICT`. Refresh the member list before retrying. Neither invitations nor ordinary permission changes grant ownership. Access history records `OWNER_ADDED` and `OWNER_REMOVED` with actor and target, including both entries for a transfer.
 
+## Account deletion
+
+Use a signed-in browser. Both operations apply only to the current account. API keys and guest return links cannot authorize deletion.
+
+1. Read `accountDeletionPreview`. Show `organizations { id name soleOwner }`, the `administrator` flag and counts of `shifts`, `requests` and `supplies`. The supply count represents commitments across event dates, regardless of quantity. Keep the opaque `version` for this review.
+2. Resolve sole ownership in each affected organization. System administrators must first be removed from the deployment configuration. Refresh the preview after these changes.
+3. Within ten minutes of signing in, require the person to type `DELETE` and pass the entered text as `confirmation` to `deleteAccount(version, confirmation)`. A stale review returns `CONFLICT`. Discard the confirmation and review again. A successful response returns `true` and invalidates every session.
+
+The transaction withdraws pending requests, cancels shifts whose booked end is still ahead and releases supplies until the event ends. This includes commitments awaiting reconfirmation. Eligible waitlist promotions retain their normal cutoff and notifications. There is no separate organizer alert.
+
+Deletion removes memberships, event grants, login methods, contact data, calendar credentials, API keys, push devices, inbox notices and qualification answers. Outstanding invitations and guest claim links issued by the account are revoked. Organization events, templates, credits, passes and financial history remain intact. See [data retention](running.md#data-retention) for historical references.
+
 ## Personal calendars
 
 Under **My registrations → Calendar export & subscription**, download a one-time iCalendar file or subscribe for automatic refreshes. Each confirmed, unended shift has its own stable UID. Files include the booked job and UTC times, current event title and venue. No participant names, contact data, links or credentials are included.

@@ -8,6 +8,8 @@ import org.rallyboro.domain.Retention;
 import org.springframework.data.jpa.domain.Specification;
 
 public interface GuestAccessRepository extends LockedRepository<GuestAccessEntity, UUID> {
+  List<GuestAccessEntity> findByClaimIssuer(UUID issuer);
+
   List<GuestAccessEntity> findByEmailTagOrderByCreatedAtDesc(String emailTag);
 
   Optional<GuestAccessEntity> findByClaimHash(String hash);

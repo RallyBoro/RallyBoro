@@ -58,11 +58,12 @@ public class BrowserSignIns {
     String secret = Accounts.secret();
     String hash = SecurityConfig.digest(secret);
     if (principal instanceof AccountUser user) {
+      data.users().lockActive(user.id());
       records.persist(new BrowserSignInEntity(hash, user.id(), user.version(), null));
     } else {
       var link = (SocialAccounts.Session) principal;
       var identity = data.identities().findByLinkId(link.linkId()).orElseThrow();
-      var user = data.users().findById(identity.getUserId()).orElseThrow();
+      var user = data.users().lockActive(identity.getUserId());
       records.persist(new BrowserSignInEntity(hash, user.getId(), user.getAuthVersion(), link.linkId()));
     }
     SocialLogin.clearPending(request.getSession());
@@ -88,7 +89,7 @@ public class BrowserSignIns {
       return null;
     }
     var user = data.users().findById(record.getUserId()).orElse(null);
-    if (user == null || user.getAuthVersion() != record.getAuthVersion()) {
+    if (user == null || user.isDeleted() || user.getAuthVersion() != record.getAuthVersion()) {
       return null;
     }
     Object principal;

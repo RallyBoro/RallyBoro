@@ -4,10 +4,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import java.time.Instant;
 import java.util.UUID;
-import org.hibernate.annotations.Immutable;
 
 @Entity
-@Immutable
 public class GuestConversion {
   @Id private UUID guestId;
   private UUID accountId;
@@ -15,6 +13,14 @@ public class GuestConversion {
   private Instant convertedAt;
 
   protected GuestConversion() {}
+
+  public UUID getGuestId() {
+    return guestId;
+  }
+
+  public void redactName() {
+    guestName = "Former guest";
+  }
 
   public GuestConversion(UUID guestId, UUID accountId, String guestName) {
     this.guestId = guestId;

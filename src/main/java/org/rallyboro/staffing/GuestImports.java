@@ -96,7 +96,7 @@ public class GuestImports {
     }
     var users = List.of(current.getUserId(), accountId).stream().sorted().toList();
     for (var id : users) {
-      data.users().lockById(id).orElseThrow();
+      data.users().lockActive(id);
     }
     users.stream()
         .map(id -> data.participants().findByUserId(id).orElseThrow().getId())

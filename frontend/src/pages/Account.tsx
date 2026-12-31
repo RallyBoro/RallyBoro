@@ -132,6 +132,120 @@ export function Account({
           )}
         </>
       )}
+      <DeleteAccount />
     </div>
+  );
+}
+
+function DeleteAccount() {
+  const [preview, setPreview] = useState<G.AccountDeletionPreviewQuery["accountDeletionPreview"]>();
+  const [confirmation, setConfirmation] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function review() {
+    setBusy(true);
+    setError("");
+    setConfirmation("");
+    try {
+      setPreview((await client.request(G.AccountDeletionPreviewDocument)).accountDeletionPreview);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!preview || busy || confirmation !== "DELETE") {
+      return;
+    }
+    setBusy(true);
+    try {
+      await client.request(G.DeleteAccountDocument, { version: preview.version, confirmation });
+      void detachBrowser();
+      window.location.replace("/login");
+    } catch (failure) {
+      setPreview(undefined);
+      setError(message(failure));
+      setBusy(false);
+    }
+  }
+  const blocked = preview?.administrator || preview?.organizations.some((group) => group.soleOwner);
+  return (
+    <section className="panel">
+      <h2>Delete account</h2>
+      <p>
+        Deletion is permanent. You’ll be signed out on every device. Your API keys, calendar link and sign-in methods
+        will stop working.
+      </p>
+      {error && <Alert>{error}</Alert>}
+      {!preview ? (
+        <button disabled={busy} onClick={review}>
+          Review account deletion
+        </button>
+      ) : (
+        <form onSubmit={remove}>
+          <p>
+            We’ll remove your personal details and answers. Completed participation and audit history will remain under
+            “Former volunteer”. Creating another account won’t restore access.
+          </p>
+          <h3>Commitments to release</h3>
+          <p>This includes work already in progress and commitments awaiting reconfirmation.</p>
+          <ul>
+            <li>Shifts: {preview.shifts}</li>
+            <li>Applications and waitlist entries: {preview.requests}</li>
+            <li>Supply commitments: {preview.supplies}</li>
+          </ul>
+          {preview.organizations.length > 0 && (
+            <>
+              <h3>Organizations you’ll leave</h3>
+              <ul>
+                {preview.organizations.map((group) => (
+                  <li key={group.id}>
+                    {group.name}
+                    {group.soleOwner && (
+                      <>
+                        {" "}
+                        — You’re the only owner.{" "}
+                        <Link to="/organizations" state={{ organization: group.id }}>
+                          Transfer ownership or add another owner
+                        </Link>{" "}
+                        before deleting your account.
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p>Organizations keep their events, credits and passes.</p>
+            </>
+          )}
+          {preview.administrator && (
+            <Alert>
+              Ask the deployment operator to remove your account from the system administrator configuration before
+              deletion.
+            </Alert>
+          )}
+          {!blocked && (
+            <>
+              <p>Confirm within ten minutes of signing in. If more time has passed, sign out and sign back in first.</p>
+              <label>
+                Type DELETE to confirm
+                <input autoComplete="off" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+              </label>
+            </>
+          )}
+          <div className="action-row">
+            <button type="button" disabled={busy} onClick={() => setPreview(undefined)}>
+              Keep my account
+            </button>
+            {!blocked && (
+              <button disabled={busy || confirmation !== "DELETE"}>
+                {busy ? "Deleting…" : "Permanently delete account"}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+    </section>
   );
 }

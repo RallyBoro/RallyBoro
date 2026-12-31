@@ -18,7 +18,7 @@ Implement the [event credit and prepaid pass design](../docs/billing.md) so occa
 
 The [staffing safeguards](04-staffing-controls.md#existing-safeguards) and [event lifecycle](05-templates-and-series.md#delivered-event-lifecycle) provide the scheduling and publication prerequisites. Waitlists, approvals, reusable templates, phase 6 notifications and reports, and full data portability do not block implementation.
 
-Before taking payments, verify configuration, backup, restore, upgrades and recovery of payment records on the hosted site. [Independent deployment and portability](08-deployment-and-portability.md) follow billing and public launch. Billing remains optional for every core release.
+Before taking payments, verify configuration, backup, restore, upgrades and recovery of payment records on the hosted site. [Independent deployment and portability](08-deployment-and-portability.md) follow billing. Billing remains optional for every core release.
 
 ## Implementation status
 

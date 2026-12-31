@@ -41,9 +41,11 @@ Keep request decisions and participation history after [qualification answers ex
 - Race competing replacements against one held place. Verify that only one commits and that a conflict leaves the original assignment and waitlist intact.
 - Reduce a shift with provisional reservations and a supply request with multiple contributors. Check stale totals, retained commitments and notices for only the people affected.
 
-## Remaining design work
+## Deployment settings
 
-Decide how to handle existing queue entries when a deployment disables a signup feature.
+Approvals and waitlists are deployment preferences. Follow the [operator instructions](../docs/running.md#shift-approvals-and-waitlists) to resolve outstanding requests and remove affected job and shift rules before disabling either feature. Existing safeguards and this procedure cover the transition. No additional workflow is planned.
+
+Disabling approvals preserves existing approval requirements and closes applications and review. Disabling waitlists stops new waitlist entries and promotions. Existing requests retain their status and order. Volunteers can still withdraw or opt out of automatic promotion. If both features are disabled, organizers cannot browse the queue. Outstanding requests can block shift or job deletion. Re-enable the affected feature to resolve them.
 
 ## Dependency
 

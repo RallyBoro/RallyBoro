@@ -6,48 +6,59 @@ title: "RallyBoro implementation roadmap"
 
 Updated December 31, 2026 · Includes [shift queues](https://github.com/RallyBoro/RallyBoro/pull/64), [evaluation mode](https://github.com/RallyBoro/RallyBoro/pull/65), [organizer cancellations](https://github.com/RallyBoro/RallyBoro/pull/66) and schedule reconfirmation.
 
-**Next up — pilot verification.** Check installation and opt-in [Web Push](06-notifications-calendars-outputs.md#opt-in-web-push-for-significant-changes) on real devices alongside calendar compatibility. Dedicated exports and hours reporting are deferred until organizers need them. The GraphQL API supports custom exports today. Further payment processor work remains deferred pending the sole proprietorship and DBA arrangements. Core staffing works with billing disabled.
+**The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Next, deliver [reusable organization links and opt-in event emails](#organization-links-and-event-emails) before the abuse prevention and security audit. Accessibility work and feedback from real events can proceed alongside these changes.
 
 ## Implementation status
 
-“Delivered” means merged into the application. Deployment flags, pilot verification and public availability are separate. Phase numbers group related work and do not dictate release order.
+“Delivered” means merged into the application. The running version and enabled features can differ from the latest merge. Phase numbers group related work and do not dictate release order.
 
 | Phase | Delivered on main | Remaining work |
 | --- | --- | --- |
-| [1 · Foundation](01-runnable-foundation.md) | Containerized application, PostgreSQL migrations, health checks and pilot recovery exercises | Rehearse upgrades and recovery on the hosted configuration before launch |
+| [1 · Foundation](01-runnable-foundation.md) | Containerized application, PostgreSQL migrations, health checks and pilot recovery exercises | Rehearse upgrades and recovery on an isolated copy of the hosted configuration |
 | [2 · First staffing workflow](02-first-staffing-workflow.md) | Events, jobs, shifts, signup, cancellation, organizer assignments and coverage | Retain the pilot workflow as a regression check |
-| [3 · Participation](03-broader-participation.md) | [Shared ownership and transfer](03-broader-participation.md#organization-ownership), scoped permissions, local and social accounts, invitations, [organizer-managed guests](03-broader-participation.md#organizer-managed-guests), guest access and [account import](03-broader-participation.md#import-guest-commitments), optional email recovery, consent-based contact sharing, optional discovery, [guest retention](03-broader-participation.md#data-retention) and [self-service account deletion](03-broader-participation.md#self-service-account-deletion) | Dependent registration deferred pending pilot feedback |
-| [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices, opt-in schedule email, reassignment, explicit shift and supply reductions and [answer retention](../docs/running.md#data-retention) | Review handling of queues when features are disabled |
+| [3 · Participation](03-broader-participation.md) | [Shared ownership and transfer](03-broader-participation.md#organization-ownership), scoped permissions, local and social accounts, invitations, [organizer-managed guests](03-broader-participation.md#organizer-managed-guests), guest access and [account import](03-broader-participation.md#import-guest-commitments), optional email recovery, consent-based contact sharing, optional discovery, [guest retention](03-broader-participation.md#data-retention) and [self-service account deletion](03-broader-participation.md#self-service-account-deletion) | [Reusable organization links and member event emails](03-broader-participation.md#planned-invitations). Dependent registration deferred pending pilot feedback |
+| [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices, opt-in schedule email, reassignment, explicit shift and supply reductions and [answer retention](../docs/running.md#data-retention) | [Deployment procedure documented](04-staffing-controls.md#deployment-settings). No further work planned |
 | [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions | Keep automatic recurrence and batch signup outside the current scope |
-| [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links, live coverage, printable check-in rosters, supply checklists, PWA installation and opt-in Web Push | Real-device verification and deferred reporting |
+| [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links, live coverage, printable check-in rosters, supply checklists, PWA installation and opt-in Web Push | [Member event email delivery](06-notifications-calendars-outputs.md#planned-invitation-delivery), real-device verification and deferred reporting |
 | [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organizer checkout, evaluation notices, publication enforcement and eligible credit returns | Sandbox verification and commercial launch work deferred |
-| [8 · Deployment and portability](08-deployment-and-portability.md) | Hosted-site operating instructions | Independent operator support and data migration after billing and public launch |
+| [8 · Deployment and portability](08-deployment-and-portability.md) | Hosted-site operating instructions | Independent operator support and data migration deferred until after billing |
 | [9 · Optional extensions](09-optional-extensions.md) | No scheduled release | Revisit committee planning and integrations when user feedback warrants them |
 
-## Initiative sequence
+## Live service priorities
 
-The following order is a proposal for review with pilot users.
+These workstreams can proceed alongside real events. Record findings, existing safeguards, proposed changes and verification results. Use synthetic data for controlled checks. Keep personal data, private links and deployment secrets out of reports.
 
-1. **Delivery and compatibility.** Verify the installable app and private change alerts across browsers and devices. Check calendar behavior separately. Leave reminders to calendar apps.
-2. **Staffing and privacy.** Review how existing applications and waitlists should behave when a deployment disables a signup feature. Defer volunteer registration of other people unless pilot users need it.
-3. **Deferred reporting.** Revisit CSV exports, scheduled hours and actual attendance with pilot feedback. Keep the paper check-in workflow available.
+### Organization links and event emails
 
-Calendar compatibility checks and hosted-site recovery rehearsals can proceed alongside these slices. Review the proposed order against pilot feedback.
+1. [ ] **[Reusable organization invitation links](03-broader-participation.md#reusable-organization-invitation-links).** Let managers share one volunteer membership link through an existing mailing list or QR code. RallyBoro does not need to send email.
+2. [ ] **[Member event emails](03-broader-participation.md#member-event-invitations).** Let any organization invite consenting members to published events using the [delivery safeguards](06-notifications-calendars-outputs.md#planned-invitation-delivery).
 
-## Release boundaries
+### Abuse prevention and security
 
-### Hosted volunteer release
+Start the audit after both invitation features are in place.
 
-- [ ] Review the core organizer, volunteer and guest flows on mobile and desktop, including denied access and revoked invitations.
-- [ ] Decide which remaining staffing controls and participation features are required for the first public release. Record explicit deferrals here.
-- [ ] Check calendar refresh, cancellation and time zone behavior in Apple Calendar, Google Calendar and Outlook.
-- [ ] Review privacy, contact consent, request limits and recovery behavior for each enabled feature.
-- [ ] Rehearse an upgrade, backup restoration and rollback using the intended hosted configuration. Confirm health checks and diagnostics.
-- [ ] Verify the core workflows with billing disabled. A volunteer release can proceed independently of payment processing.
+- [ ] Check that group links grant only volunteer membership, respect expiry and revocation, and cannot restore removed memberships. Review event email authorization, recipient privacy, sending limits, duplicate suppression and consent at delivery.
+- [ ] Inventory request limits and quotas for registration, sign-in, recovery, invitations, guest access, organization and event creation, and GraphQL. Check ordinary peak usage such as many volunteers signing up from the same venue.
+- [ ] Review authorization and privacy coverage across organizations, event managers, volunteers, guests and API keys. Include revoked access, contact consent, private calendar links and account deletion.
+- [ ] Review the [hosted configuration](../docs/running.md#https-and-optional-sign-in-links) with the operator. Confirm HTTPS, cookie settings, proxy handling, private response caching, log exclusions and diagnostics. Distinguish repository defaults from verified deployment settings.
 
-### Commercial and independent-host releases
+### Accessibility
 
-Keep production billing disabled. Resume [processor verification and payment recovery](07-prepaid-billing.md#acceptance-checks) after the business arrangements are in place. Local fixtures establish application behavior only. Independent hosting and migration remain a later release with separate [acceptance criteria](08-deployment-and-portability.md#completion-evidence).
+- [ ] Follow an invitation, sign up for a shift, commit supplies, reconfirm and withdraw using only a keyboard. Check focus order, visible focus, dialogs, errors and status announcements. Include organizer setup and coverage.
+- [ ] Check screen reader labels, contrast, zoom, text reflow and touch targets in light and dark modes. Add browser regression coverage for issues found.
+
+### Real events and ongoing operations
+
+- [ ] Collect feedback from organizers, volunteers and guests during real events. Track signup friction, schedule changes, coverage and printable rosters. Prioritize issues that prevent participation or interrupt an event.
+- [ ] Check [calendar compatibility](06-notifications-calendars-outputs.md#remaining-calendar-work) in Apple Calendar, Google Calendar and Outlook. Distinguish one-time imports from feed refreshes.
+- [ ] Verify installation and enabled [Web Push](06-notifications-calendars-outputs.md#opt-in-web-push-for-significant-changes) on desktop, Android and iOS. Check delivery, notification taps, denied permission, sign-out and device revocation.
+- [ ] Rehearse upgrades, [backup restoration](../docs/running.md#backup-and-restore) and rollback on an isolated copy. Confirm health checks and access to restored records.
+
+## Deferred work
+
+[Organization verification and direct membership emails](03-broader-participation.md#deferred-organization-verification-and-direct-membership-emails) have no scheduled milestone. Neither is a prerequisite for the audit.
+
+Resume [payment processor verification](07-prepaid-billing.md#acceptance-checks) after the business arrangements are in place. Keep independent hosting and migration [separate](08-deployment-and-portability.md#completion-evidence). Revisit dependent registration, dedicated CSV exports, scheduled hours and attendance tracking based on user feedback.
 
 ## How to execute an initiative
 

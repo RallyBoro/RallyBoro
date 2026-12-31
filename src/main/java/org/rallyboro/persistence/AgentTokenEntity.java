@@ -35,6 +35,8 @@ public class AgentTokenEntity {
   @Column(name = "revoked")
   private boolean revoked;
 
+  private Instant revokedAt;
+
   @Column(name = "last_used_at")
   private Instant lastUsedAt;
 
@@ -113,6 +115,9 @@ public class AgentTokenEntity {
   }
 
   public void setRevoked(boolean revoked) {
+    if (this.revoked != revoked) {
+      revokedAt = revoked ? Instant.now() : null;
+    }
     this.revoked = revoked;
   }
 }

@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.rallyboro.domain.RegistrationStatus;
+import org.rallyboro.domain.Retention;
 import org.rallyboro.persistence.CancellationNotice;
 import org.rallyboro.persistence.CancellationNoticeRepository;
 import org.rallyboro.persistence.LockedRepository;
@@ -86,8 +87,8 @@ public class StaffingMailDelivery {
       UUID id, LockedRepository<T, UUID> outbox, Function<T, SimpleMailMessage> compose, Consumer<T> cleanup) {
     var claim =
         transactions.execute(status -> {
-          var row = outbox.lockById(id).orElseThrow();
-          if (!row.due()) {
+          var row = outbox.lockById(id).orElse(null);
+          if (row == null || !row.due()) {
             return null;
           }
           row.claim();
@@ -110,8 +111,8 @@ public class StaffingMailDelivery {
     }
     boolean success = delivered;
     transactions.executeWithoutResult(status -> {
-      var row = outbox.lockById(id).orElseThrow();
-      if (row.getAttempts() == claim.attempt()) {
+      var row = outbox.lockById(id).orElse(null);
+      if (row != null && row.getAttempts() == claim.attempt()) {
         row.finish(success);
         if (success || row.isFailed()) {
           cleanup.accept(row);
@@ -122,7 +123,7 @@ public class StaffingMailDelivery {
 
   private SimpleMailMessage cancellation(CancellationNotice notice) {
     var address = inbox.address(users.findById(notice.getUserId()).orElseThrow());
-    if (address == null) {
+    if (address == null || !notice.getCreatedAt().isAfter(Instant.now().minus(Retention.NOTICES))) {
       notice.fail();
       return null;
     }

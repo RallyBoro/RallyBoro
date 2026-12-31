@@ -10,6 +10,7 @@ import jakarta.persistence.ManyToOne;
 import java.time.Instant;
 import java.util.UUID;
 import org.rallyboro.domain.QueueStatus;
+import org.rallyboro.domain.Retention;
 
 @Entity
 public class ShiftRequest {
@@ -77,6 +78,19 @@ public class ShiftRequest {
     return appliedAt;
   }
 
+  public void clearAnswers() {
+    answers = "[]";
+  }
+
+  public String visibleAnswers(Instant now) {
+    if (status == QueueStatus.DECLINED) {
+      return resolvedAt != null && resolvedAt.isAfter(now.minus(Retention.DECLINED)) ? answers : "[]";
+    }
+    return status.active() && shift.getJob().getEvent().getEndsAt().isAfter(now.minus(Retention.ANSWERS))
+        ? answers
+        : "[]";
+  }
+
   public String getAnswers() {
     return answers;
   }
@@ -100,12 +114,14 @@ public class ShiftRequest {
   }
 
   public void cancel(Instant now) {
+    clearAnswers();
     status = QueueStatus.CANCELLED;
     resolvedAt = now;
     recipient = null;
   }
 
   public void withdraw() {
+    clearAnswers();
     status = QueueStatus.WITHDRAWN;
     resolvedAt = Instant.now();
     recipient = null;
@@ -114,6 +130,7 @@ public class ShiftRequest {
   public void confirm(UUID registration, UUID manager) {
     registrationId = registration;
     promotedBy = manager;
+    clearAnswers();
     status = QueueStatus.CONFIRMED;
     resolvedAt = Instant.now();
     if (manager != null) {

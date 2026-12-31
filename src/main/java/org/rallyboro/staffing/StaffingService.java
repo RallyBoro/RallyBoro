@@ -959,7 +959,7 @@ public class StaffingService {
         data.registrations()
             .findByParticipantUserIdAndStatusAndShiftJobEventSeriesIdOrderByCreatedAtDesc(
                 actor.id(), RegistrationStatus.CONFIRMED, event.getSeriesId())) {
-      for (var answer : Questions.answers(row.getAnswers())) {
+      for (var answer : Questions.answers(row.visibleAnswers(row.getShift().getJob().getEvent().getEndsAt()))) {
         if (wanted.containsKey(answer.questionId())) {
           matches.putIfAbsent(answer.questionId(), answer);
         }
@@ -1025,7 +1025,7 @@ public class StaffingService {
         push.notifyUser(eventId, targetUser);
       }
     }
-    var savedReceipt = new MutationReceiptEntity(receiptId);
+    var savedReceipt = new MutationReceiptEntity(receiptId, eventId);
     savedReceipt.setFingerprint(fingerprint);
     savedReceipt.setResultId(registration.getId());
     data.receipts().persist(savedReceipt);

@@ -191,7 +191,7 @@ Support yes/no, short text, long text, single selection, multiple selection, num
 
 When the same question appears on another shift in the event or series, let the volunteer review, edit and confirm their previous answer. Ask again if the question or available choices changed. Reusing an answer never carries over approval. Keep responses private from other volunteers and out of public discovery. Copying dates or templates must never copy answers or commitments.
 
-Decide who can view answers, how long to retain them and whether organizers need a required-response option.
+Participants and authorized managers can read answers during the [retention period](running.md#data-retention). Cancellation and withdrawal clear answers immediately. Promotion transfers answers to the registration. Keep decision history after answers expire.
 
 ## Publication and optional billing
 
@@ -241,7 +241,6 @@ Open migration questions include archive format/version compatibility, identity 
 - How does event-required phone disclosure interact with optional or remembered consent, guest signup and dependent participants?
 - How are anonymous people matched for duplicate and overlap detection?
 - Are dependents reusable participant profiles? How are groups handled when capacity is insufficient?
-- How long should application decisions and optional answers be retained?
 - Can volunteers see names or only capacity counts? Minor names must never be public.
 - May owners override conflicts? Are back-to-back shifts non-overlapping?
 - Which lifecycle states control signup, and who opens or closes it?
@@ -250,7 +249,6 @@ Open migration questions include archive format/version compatibility, identity 
 - Are check-in/out, no-shows, and actual hours required?
 - Which reports are mandatory first? Reports and exports must not disclose unauthorized contacts; whether proposed phone-sharing permission includes export remains to be decided.
 - How reliably do supported calendar clients reflect changed or cancelled bookings after a feed refresh?
-- How long are contact details and historical rosters retained?
 - May next year's instance be planned while only one instance of a type is publicly active?
 
 ## Earlier recommended assumptions (subject to the new direction)

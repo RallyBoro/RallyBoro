@@ -92,7 +92,7 @@ Use `saveEvent` and `saveShift` with the current revision. A schedule edit, affe
 
 1. Call `cancellationDates(eventId)` for manageable, unfinished published dates in a series. Select distinct `eventIds` in one series. For one shift supply its `shiftId` and just its owning event ID.
 2. Show `cancellationPreview(selection)` and confirm its impact. Pass the same selection, returned `version` and optional shared `reason` to `cancelSchedule`. A stale impact requires review. Cancellation commits all selected dates together and cannot be undone.
-3. Read `cancelled` on events and shifts and `cancelledBySchedule` on registrations. `cancellationInbox(page)` returns private cancellation and schedule change notices in pages of 20. Use `setCancellationEmail` to change the independent opt-in. Guests supply their private `returnKey` and, when subscribing, `guestEmail`. Agent tokens cannot manage personal preferences or read the inbox.
+3. Read `cancelled` on events and shifts and `cancelledBySchedule` on registrations. `cancellationInbox(page)` returns private cancellation and schedule change notices from the last 90 days in pages of 20. Use `setCancellationEmail` to change the independent opt-in. Guests supply their private `returnKey` and, when subscribing, `guestEmail`. Agent tokens cannot manage personal preferences or read the inbox.
 
 ## Supplies
 
@@ -105,6 +105,8 @@ Read `mySupplies` for your own unended commitments. If event access ends, person
 For `commitSupply`, pass each selected request’s `id`, `revision`, `eventDate` and `mine` as `previous`. The quantity is your new total on each date. Zero withdraws. Consumables require one date per operation. Matching durable requests copied within a series support multiple dates. Choose specific returned dates even for the entire series. If one date cannot accommodate the change, the whole operation fails. Refresh before trying again.
 
 ## Errors and limits
+
+Staffing retry receipts expire during cleanup 90 days after event end. Clients should read the current schedule to reconcile older requests. Billing retries are independent.
 
 Transport/authentication/CSRF failures can return HTTP 4xx. GraphQL validation, execution, and domain errors can accompany HTTP 200 and partial/null `data`. Check both HTTP status and `errors`; success requires the intended operation result. Safe domain codes currently include `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT`, `CLOSED`, `FULL`, `OVERLAP`, and `LIMIT_EXCEEDED`. Internal exceptions do not expose SQL, stack traces, contacts, or credentials. GraphQL's transport and validation errors may have their own classifications; not every failure is a domain error.
 
@@ -225,7 +227,7 @@ The server rechecks the roster under the event lock. A failure rolls back all ch
 - Organization member and viewer membership references match within an organization. Event, guest portal, assignment candidate and registration references match within an event for the same participant. These short labels help distinguish people with identical names. They are neither credentials nor proof of identity. Keep using IDs for mutations.
 - `Member.canOrganize` includes organization management. `directOrganizer` reports the independent grant. Use it when editing permissions. `eventGrantCount` reports the number of independent event grants to organization managers.
 - `appInfo.minimumPasswordLength` is the deployment minimum for new passwords, measured in Unicode code points. The 72-byte UTF-8 maximum still applies. Password login does not enforce new-password rules.
-- `agentTokens(historyOffset: 0, historySize: 25)` returns all active tokens followed by the requested page of expired or revoked tokens, newest expiry first in each group. History size accepts 0–100 and offset accepts 0–10000. Each token includes its organization name, expiry and server-calculated expired and revoked flags. Issuance locks the organization and then the user, rechecks the local session version and membership, and enforces the ten-token quota across organizations.
+- `agentTokens(historyOffset: 0, historySize: 25)` returns all active tokens followed by the requested page of expired or revoked tokens, newest expiry first in each group. History is cleaned up 90 days after expiry or revocation. History size accepts 0–100 and offset accepts 0–10000. Each token includes its organization name, expiry and server-calculated expired and revoked flags. Issuance locks the organization and then the user, rechecks the local session version and membership, and enforces the ten-token quota across organizations.
 
 ## Deployment discovery
 
@@ -233,9 +235,9 @@ On the application origin, start with `/.well-known/api-catalog` (RFC 9727) or f
 
 ## Contact preferences and event management
 
-Browser sessions use `contactProfile` to read their own profile, revision and sharing settings. The `events` list includes each event with a confirmed assignment once, including events outside the user’s memberships. Its flags represent explicit event choices. A null profile means encrypted contact storage is disabled. `saveContact` replaces the phone, email and all four required ID lists at the current revision. `sharePhone` and `shareEmail` select member organizations. `eventPhone` and `eventEmail` select events with confirmed assignments. Canceling the last confirmed shift removes the event selection. An empty list clears that field for the corresponding scope. Removing a membership deletes its selections. These optional details are independent of the verified recovery address.
+Browser sessions use `contactProfile` to read their own profile, revision and sharing settings. The `events` list includes each event with a confirmed assignment once until seven days after it ends, including events outside the user’s memberships. Its flags represent explicit event choices. A null profile means encrypted contact storage is disabled. `saveContact` replaces the phone, email and all four required ID lists at the current revision. `sharePhone` and `shareEmail` select member organizations. `eventPhone` and `eventEmail` select events with confirmed assignments. Canceling the last confirmed shift removes the event selection. An empty list clears that field for the corresponding scope. Removing a membership deletes its selections. These optional details are independent of the verified recovery address.
 
-Organization managers can query `memberContact` for their members. Event managers can query `assignmentContact` by confirmed registration ID. A field is visible on an assignment if the participant selected the organization or that specific event for that field. Only organization selections apply to `memberContact`. These operations reject API keys. The `Registration.guest` flag distinguishes guests without exposing contact information.
+Organization managers can query `memberContact` for their members. Event managers can query `assignmentContact` by confirmed registration ID. A field is visible on an assignment if the participant selected the organization or that specific event for that field. Seven days after event end, `assignmentContact` returns no contact fields, including those shared through the organization. Only organization selections apply to `memberContact`. These operations reject API keys. The `Registration.guest` flag distinguishes guests without exposing contact information.
 
 `eventAccessOverview` lists organization-wide managers and individual event grants by date. Use `eventManagers` for identities and paged grant editing. The creator’s active management membership has `Member.owner` set. Individual grants cannot be added or revoked for that owner.
 
@@ -255,7 +257,7 @@ Preview by adding each returned offset in calendar days to the selected start da
 
 Job and shift inputs accept up to ten optional questions each. Omission preserves existing definitions and an empty list clears them. Send existing question IDs on edits. Changing the prompt, answer kind or options produces a new ID. Choice questions need 2–20 unique options. Combine job and shift questions at signup. Send only answered questions as `{questionId, values}` in `signup` or `guestSignup`. Use one string per answer except for multiple choice, which accepts several distinct choices. Yes/no values are `Yes` and `No`. Dates use YYYY-MM-DD. Short and long text limits are 250 and 2,000 characters. Retry a signup with the same request ID and answer payload.
 
-Use `previousAnswers` or `guestPreviousAnswers` to suggest the participant's latest answers for unchanged questions in this series. Require confirmation before submitting. Registration answers include the original prompt. Only the participant and authorized event managers can read registration answers. No answer is required, including for organizer assignments.
+Use `previousAnswers` or `guestPreviousAnswers` to suggest the participant's latest answers for unchanged questions in this series. Suggestions exclude [expired answers](running.md#data-retention). Require confirmation before submitting. Registration answers include the original prompt. Only the participant and authorized event managers can read registration answers. No answer is required, including for organizer assignments.
 
 ## System administration
 

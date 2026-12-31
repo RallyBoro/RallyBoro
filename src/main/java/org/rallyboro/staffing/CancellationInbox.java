@@ -2,10 +2,12 @@ package org.rallyboro.staffing;
 
 import static org.rallyboro.staffing.DomainException.require;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.Retention;
 import org.rallyboro.persistence.CancellationNoticeRepository;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.UserEntity;
@@ -72,7 +74,10 @@ public class CancellationInbox {
     return new Inbox(
         available(actor.id()),
         address(user) != null,
-        notices.findByUserIdOrderByCreatedAtDescIdDesc(actor.id(), PageRequest.of(page, 20)).stream()
+        notices
+            .findByUserIdAndCreatedAtAfterOrderByCreatedAtDescIdDesc(
+                actor.id(), Instant.now().minus(Retention.NOTICES), PageRequest.of(page, 20))
+            .stream()
             .map(n -> new Notice(n.getId(), n.getCreatedAt().toString(), n.getDetails(), n.getReason()))
             .toList());
   }

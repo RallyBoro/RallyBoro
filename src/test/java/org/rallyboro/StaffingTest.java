@@ -37,6 +37,7 @@ import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.PushDeliveryRepository;
 import org.rallyboro.persistence.PushDeviceRepository;
 import org.rallyboro.persistence.QueueRules;
+import org.rallyboro.persistence.RetentionService;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.push.PushDeliveryWorker;
 import org.rallyboro.push.WebPush;
@@ -2343,5 +2344,187 @@ class StaffingTest extends PostgresIntegrationTest {
     } finally {
       db.update("DELETE FROM event_manager WHERE event_id=?", event);
     }
+  }
+
+  @Autowired RetentionService retention;
+
+  private void endDaysAgo(UUID event, int days) {
+    db.update(
+        "UPDATE event SET starts_at=now()-(?+1)*interval '1 day',ends_at=now()-?*interval '1 day' WHERE id=?",
+        days,
+        days,
+        event);
+  }
+
+  private List<AnswerInput> answerFor(UUID shift, boolean review) {
+    var event = service.event(actor(OWNER), eventForShift(shift));
+    var job = event.jobs().getFirst();
+    var saved =
+        service.saveJob(
+            actor(OWNER),
+            new JobInput(
+                job.id(),
+                event.id(),
+                job.name(),
+                "",
+                "",
+                job.revision(),
+                List.of(new Question(null, "Training?", QuestionKind.YES_NO, List.of())),
+                new QueueRules(review, true)));
+    return List.of(new AnswerInput(saved.questions().getFirst().id(), List.of("Yes")));
+  }
+
+  @Test
+  void cleanup_RequestLifecycle_ErasesAnswersAndPreservesDecisions() {
+    var shift = fixture(1, 9);
+    var answers = answerFor(shift, true);
+    var volunteer = actor(VOL);
+    var owner = actor(OWNER);
+    var withdrawn = queue.join(volunteer, shift, UUID.randomUUID(), answers, false, null);
+    queue.update(volunteer, withdrawn, Action.WITHDRAW, false, null);
+    assertThat(queue.list(owner, shift, 0).getFirst().answers()).isEmpty();
+    var declined = queue.join(volunteer, shift, UUID.randomUUID(), answers, false, null);
+    queue.update(owner, declined, Action.DECLINE, false, null);
+    assertThat(queue.list(volunteer, null, 0).getFirst().answers()).hasSize(1);
+    db.update("UPDATE shift_request SET resolved_at=now()-interval '30 days' WHERE id=?", declined);
+    assertThat(queue.list(volunteer, null, 0).getFirst().answers()).isEmpty();
+    var approved = queue.join(volunteer, shift, UUID.randomUUID(), answers, false, null);
+    queue.update(owner, approved, Action.APPROVE, false, null);
+    var booking = service.coverage(owner, eventForShift(shift), 10, 0).getFirst();
+    assertThat(booking.answers()).hasSize(1);
+    assertThat(db.queryForObject("SELECT count(*) FROM shift_request WHERE answers='[]'", Integer.class)).isEqualTo(2);
+    assertThat(service.cancel(volunteer, booking.id(), false).answers()).isEmpty();
+    assertThat(db.queryForObject("SELECT answers FROM registration WHERE id=?", String.class, booking.id()))
+        .isEqualTo("[]");
+    retention.cleanup();
+    assertThat(db.queryForObject("SELECT count(*) FROM shift_request WHERE answers='[]'", Integer.class)).isEqualTo(3);
+    assertThat(queue.list(owner, shift, 0))
+        .extracting(ShiftQueue.Entry::status)
+        .containsExactlyInAnyOrder(QueueStatus.WITHDRAWN, QueueStatus.DECLINED, QueueStatus.CONFIRMED);
+  }
+
+  @Test
+  void cleanup_EndedEvent_HidesExpiredAnswersAndKeepsUnrelatedReceipts() {
+    var shift = fixture(1, 9);
+    var answers = answerFor(shift, false);
+    var registration = service.signup(actor(VOL), shift, VOL, UUID.randomUUID(), false, answers);
+    queue.join(actor(OTHER), shift, UUID.randomUUID(), answers, false, null);
+    var event = eventForShift(shift);
+    var request = UUID.randomUUID();
+    db.update(
+        "INSERT INTO mutation_receipt(user_id,request_id,fingerprint,result_id) VALUES (?,?,?,?)",
+        OWNER,
+        request,
+        "unclassified",
+        UUID.randomUUID());
+    endDaysAgo(event, 89);
+    retention.cleanup();
+    assertThat(repositories.receipts().count()).isEqualTo(3);
+    assertThat(service.coverage(actor(OWNER), event, 10, 0).getFirst().answers()).hasSize(1);
+    endDaysAgo(event, 90);
+    assertThat(service.coverage(actor(OWNER), event, 10, 0).getFirst().answers()).isEmpty();
+    assertThat(queue.list(actor(OWNER), shift, 0).getFirst().answers()).isEmpty();
+    retention.cleanup();
+    assertThat(db.queryForObject("SELECT answers FROM registration WHERE id=?", String.class, registration.id()))
+        .isEqualTo("[]");
+    assertThat(db.queryForObject("SELECT answers FROM shift_request WHERE shift_id=?", String.class, shift))
+        .isEqualTo("[]");
+    assertThat(repositories.receipts().findAll()).extracting(r -> r.getId().getRequestId()).containsExactly(request);
+  }
+
+  @Test
+  void cleanup_ExpiredGuests_RetiresCredentialsAndKeepsHistoricalCounts() {
+    var shift = fixture(3, 9);
+    var event = eventForShift(shift);
+    var key = guestFor(shift);
+    var id = guests.supplyActor(key).id();
+    guests.signup(key, shift, UUID.randomUUID());
+    var offline = managed.assign(actor(OWNER), byName(shift, "Offline"));
+    var token = managed.issue(actor(OWNER), event, offline, false);
+    var supply = supplies.save(actor(OWNER), new SupplyInput(event, null, null, "Chairs", "", true, 3));
+    supplies.commit(
+        guests.supplyActor(key),
+        List.of(new SupplySelection(supply, 0, 0, service.event(actor(OWNER), event).eventDate())),
+        2);
+    db.update("UPDATE guest_access SET email_tag='synthetic',expires_at=now()+interval '1 hour' WHERE user_id=?", id);
+    endDaysAgo(event, 364);
+    retention.cleanup();
+    assertThat(guests.supplyActor(key).id()).isEqualTo(id);
+    endDaysAgo(event, 365);
+    assertThatThrownBy(() -> guests.supplyActor(key)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> managed.preview(token)).isInstanceOf(DomainException.class);
+    retention.cleanup();
+    retention.cleanup();
+    assertThat(repositories.guests().findByEmailTagOrderByCreatedAtDesc("synthetic")).isEmpty();
+    assertThat(repositories.attendees().findByIdUserId(id)).isEmpty();
+    assertThat(repositories.guests().findAll()).allMatch(g -> g.isAnonymized() && g.isExpired() && !g.isManaged());
+    assertThat(service.coverage(actor(OWNER), event, 10, 0))
+        .extracting(row -> row.participantName())
+        .containsExactly("Former guest", "Former guest");
+    assertThat(repositories.commitments().findByUserId(id).getFirst().getQuantity()).isEqualTo(2);
+  }
+
+  @Test
+  void cleanup_LaterSeriesDate_KeepsGuestUntilLastAssociatedDateExpires() {
+    var shift = fixture(2, 9);
+    var key = guestFor(shift);
+    var guest = guests.supplyActor(key);
+    var event = service.event(actor(OWNER), eventForShift(shift));
+    var next =
+        service
+            .addEventDates(
+                actor(OWNER),
+                event.id(),
+                event.revision(),
+                List.of(LocalDate.parse(event.eventDate()).plusDays(1).toString()))
+            .getFirst();
+    endDaysAgo(event.id(), 366);
+    retention.cleanup();
+    assertThat(guests.supplyActor(key).id()).isEqualTo(guest.id());
+    endDaysAgo(next.id(), 365);
+    retention.cleanup();
+    assertThat(repositories.guests().findById(guest.id()).orElseThrow().isAnonymized()).isTrue();
+  }
+
+  @Test
+  void cleanup_OperationalHistory_DrainsBatchesAndPreservesActiveCredentials() {
+    var shift = fixture(1, 9);
+    var invitation = invitations.create(actor(OWNER), eventForShift(shift), true);
+    db.update("UPDATE event_invitation SET expires_at=now()-interval '1 day' WHERE id=?", invitation.invitation().id());
+    db.update(
+        """
+        INSERT INTO cancellation_notice(id,operation_id,user_id,organization_id,created_at,details)
+        SELECT gen_random_uuid(),gen_random_uuid(),?,?,now()-interval '90 days','expired' FROM generate_series(1,105)
+        """,
+        VOL,
+        ORG);
+    db.update(
+        "INSERT INTO cancellation_notice(id,operation_id,user_id,organization_id,created_at,details) "
+            + "VALUES (gen_random_uuid(),gen_random_uuid(),?,?,now(),'current')",
+        VOL,
+        ORG);
+    db.update(
+        "INSERT INTO browser_sign_in(token_hash,user_id,auth_version,signed_in_at,renewed_at) "
+            + "VALUES ('stale',?,0,now()-interval '401 days',now()-interval '401 days')",
+        VOL);
+    db.update(
+        """
+        INSERT INTO agent_token(id,user_id,name,token_hash,write_enabled,revoked,revoked_at)
+        VALUES (gen_random_uuid(),?,'old','old',false,true,now()-interval '91 days'),
+        (gen_random_uuid(),?,'recent','recent',false,true,now()),
+        (gen_random_uuid(),?,'active','active',false,false,null)
+        """,
+        VOL,
+        VOL,
+        VOL);
+    assertThat(notices.read(actor(VOL), 0).notices()).hasSize(1);
+    retention.cleanup();
+    assertThat(db.queryForObject("SELECT count(*) FROM cancellation_notice", Integer.class)).isOne();
+    assertThat(repositories.browserSignIns().existsById("stale")).isFalse();
+    assertThat(repositories.tokens().findByUserId(VOL))
+        .extracting(t -> t.getName())
+        .containsExactlyInAnyOrder("active", "recent");
+    assertThat(repositories.eventInvitations().findById(invitation.invitation().id()).orElseThrow().getTokenHash())
+        .isNull();
   }
 }

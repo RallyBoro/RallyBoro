@@ -1,5 +1,6 @@
 package org.rallyboro.staffing;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -141,7 +142,7 @@ class ScheduleReader {
           event,
           registrationShift(shifts, registration),
           booked(registration),
-          Questions.answers(registration.getAnswers()));
+          Questions.answers(registration.visibleAnswers(Instant.parse(event.endsAt()))));
     }
 
     RegistrationData row(RegistrationEntity registration) {

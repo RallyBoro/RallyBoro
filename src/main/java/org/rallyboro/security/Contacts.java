@@ -2,6 +2,7 @@ package org.rallyboro.security;
 
 import static org.rallyboro.persistence.StaffingSpecifications.confirmedEvents;
 
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.domain.RegistrationStatus;
+import org.rallyboro.domain.Retention;
 import org.rallyboro.persistence.EventEntity_;
 import org.rallyboro.persistence.MembershipEntity;
 import org.rallyboro.persistence.MembershipId;
@@ -159,6 +161,9 @@ public class Contacts {
             .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "Assignment unavailable."));
     var event = row.getShift().getJob().getEvent();
     access.requireEvent(actor, event.getId(), event.getOrganizationId());
+    if (!event.getEndsAt().isAfter(Instant.now().minus(Retention.CONTACTS))) {
+      return new Contact(null, null);
+    }
     var participant = row.getParticipant();
     return shared(
         event.getOrganizationId(),

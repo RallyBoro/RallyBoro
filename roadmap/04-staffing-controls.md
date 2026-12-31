@@ -24,6 +24,8 @@ Signup and assignment already enforce access, capacity and overlap rules. Author
 
 [Reassignment and capacity reductions](../docs/volunteer-signup.md#reassignment-and-capacity-reductions) let managers replace a volunteer or move them within one event after confirming agreement. Managers review each release, move or reduced contribution before lowering a limit below reserved totals. The change, history and private notices commit together.
 
+Keep request decisions and participation history after [qualification answers expire](../docs/running.md#data-retention). Promotion transfers answers to the registration and clears the request copy.
+
 ## Completion evidence
 
 - Exercise all four combinations with available and full shifts. With both features off, existing immediate signup still works and unavailable controls are absent. Direct API calls cannot bypass disabled features.
@@ -41,7 +43,7 @@ Signup and assignment already enforce access, capacity and overlap rules. Author
 
 ## Remaining design work
 
-Define retention for decisions and answers and handling of existing entries when a deployment disables a feature. Keep these separate from the agreed review and promotion rules.
+Decide how to handle existing queue entries when a deployment disables a signup feature.
 
 ## Dependency
 

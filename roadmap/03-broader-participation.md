@@ -43,6 +43,12 @@ With [encrypted contact storage](../docs/running.md#optional-contact-sharing) en
 
 Removing membership clears its selections. Canceling the last confirmed shift clears the event selections. Recovery email stays private. Sharing is optional and does not authorize export. See the [contact API](../docs/api.md#contact-preferences-and-event-management) and [PR #46](https://github.com/RallyBoro/RallyBoro/pull/46).
 
+## Data retention
+
+Assignment contact access ends seven days after the event, even with organization consent. The member list still honors independent organization selections.
+
+[Daily cleanup](../docs/running.md#data-retention) replaces guest names with “Former guest” and removes personal contact and access data 365 days after the last associated event ends. This includes organizer-managed guests and guests with verified email. A later booking, supply commitment, request or access grant protects the guest across dates. Historical participation remains visible. Inactivity alone never deletes a registered account.
+
 ## Local public-event discovery
 
 [Discovery](../docs/decisions/006-public-event-discovery.md) is off by default. When enabled, anyone can browse explicitly listed public events on this deployment by date or search nearby using device or manual coordinates. Nearby searches require venue coordinates. Search locations are not saved. Unlisted public links remain accessible even with discovery disabled. Private and hidden events and participant details stay out of public results. Listing never opens signup or grants participation rights.
@@ -51,6 +57,8 @@ City and address lookup remain future work. The current search uses coordinates 
 
 ## Remaining work and acceptance checks
 
+- Require fresh sign-in for ownership transfer and prevent deletion from leaving an organization without an owner.
+- Add self-service account deletion after transfer. Release future commitments, remove identifying details including imported guest names, preserve historical participation and allow username reuse.
 - Defer dependent registration and volunteer-managed groups. Revisit authority, partial capacity and privacy only if pilots demonstrate a need. Keep minors’ names out of public results.
 - Verify consent changes and revocation across organizations, events and changing managers. Test denied access alongside authorized reads.
 - Keep significant-change alerts opt-in and preserve access without notifications in [phase 6](06-notifications-calendars-outputs.md). Identity and recovery mail already works independently.

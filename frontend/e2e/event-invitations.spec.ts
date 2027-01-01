@@ -1,20 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import fs from "node:fs";
-const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file) {
-  throw new Error("A protected synthetic credential file is required.");
-}
-const credentials = Object.fromEntries(
-  fs
-    .readFileSync(file, "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const i = line.indexOf("=");
-      return [line.slice(0, i), line.slice(i + 1)];
-    }),
-);
+import { credentials, pilotUsername } from "./guest-event";
 const password = "synthetic-event-attendee-password";
 async function register(page: Page, username: string, name: string) {
   await page.getByRole("button", { name: "Create account", exact: true }).click();
@@ -37,7 +23,7 @@ test("private event invitees accept without membership, return, book, and retain
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   const name = `Event attendee ${info.project.name}`;
   await page.goto("/login");
-  await page.getByLabel("Username").fill("organizer");
+  await page.getByLabel("Username").fill(pilotUsername("organizer"));
   await page.getByLabel("Password", { exact: true }).fill(credentials.organizer);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("link", { name: "Create event" }).click();

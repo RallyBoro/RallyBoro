@@ -67,7 +67,7 @@ public class StaffingMailDelivery {
     this.origin = origin;
   }
 
-  @Scheduled(fixedDelay = 15000)
+  @Scheduled(fixedDelayString = "${rallyboro.staffing-mail-delay-ms:15000}")
   public void deliver() {
     for (var pending : emails.findTop20ByDueAtLessThanEqualOrderByDueAt(Instant.now())) {
       send(

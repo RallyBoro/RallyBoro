@@ -9,9 +9,13 @@ final class TestAccounts {
   private final UUID organization;
 
   TestAccounts(JdbcTemplate db, UUID organization) {
+    this(db, organization, "RallyBoro Pilot");
+  }
+
+  TestAccounts(JdbcTemplate db, UUID organization, String name) {
     this.db = db;
     this.organization = organization;
-    db.update("INSERT INTO organization(id,name) VALUES (?, 'RallyBoro Pilot')", organization);
+    db.update("INSERT INTO organization(id,name) VALUES (?, ?)", organization, name);
   }
 
   void add(UUID id, String username, String name, String password, boolean organizer) {

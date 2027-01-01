@@ -16,7 +16,8 @@ if (engine === "blood" && !executablePath) {
 export default defineConfig({
   testDir: "./e2e",
   timeout: 90000,
-  workers: 1,
+  // One worker per isolated organization. Keep tests sharing an account sequential.
+  workers: 3,
   retries: 0,
   // One line per test plus a final summary; failures reduce to locations.
   reporter: [["./ci-reporter.ts"]],
@@ -36,9 +37,10 @@ export default defineConfig({
     screenshot: "off",
   },
   projects: [
-    { name: "desktop", use: { viewport: { width: 1440, height: 1000 } } },
+    { name: "desktop", workers: 1, use: { viewport: { width: 1440, height: 1000 } } },
     {
       name: "tablet",
+      workers: 1,
       use: {
         viewport: { width: 768, height: 1024 },
         hasTouch: true,
@@ -47,6 +49,7 @@ export default defineConfig({
     },
     {
       name: "mobile",
+      workers: 1,
       use: {
         viewport: { width: 375, height: 800 },
         isMobile: true,

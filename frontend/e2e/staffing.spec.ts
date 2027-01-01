@@ -6,24 +6,10 @@ import type {
   EventsQueryVariables,
   OrganizationEventsQueryVariables,
 } from "../src/generated";
-import fs from "node:fs";
-const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file) {
-  throw new Error("Set RALLYBORO_TEST_CREDENTIALS_FILE to a protected synthetic-test credential file.");
-}
-const credentials = Object.fromEntries(
-  fs
-    .readFileSync(file, "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const i = line.indexOf("=");
-      return [line.slice(0, i), line.slice(i + 1)];
-    }),
-);
+import { credentials, pilotUsername } from "./guest-event";
 async function login(page: Page, user: string) {
   await page.goto("/login");
-  await page.getByLabel("Username").fill(user);
+  await page.getByLabel("Username").fill(pilotUsername(user));
   await page.getByLabel("Password", { exact: true }).fill(credentials[user]);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
@@ -604,7 +590,7 @@ test("system administration limits organization reviews to configured accounts",
   await page.locator(".account-menu summary").click();
   await page.getByRole("link", { name: "System administration" }).click();
   await page.reload();
-  await page.getByLabel("Organization name or ID").fill("RallyBoro Pilot");
+  await page.getByLabel("Organization name or ID").fill("RallyBoro Pilot " + test.info().project.name);
   await page.getByRole("button", { name: "Search organizations" }).click();
   await page.getByRole("button", { name: /^Review RallyBoro Pilot/ }).click();
   await expect(page.getByRole("heading", { name: "Recent administrator activity" })).toBeVisible();
@@ -612,7 +598,6 @@ test("system administration limits organization reviews to configured accounts",
   await expect(page.getByText(/^You · /).first()).toBeVisible();
   const credits = page.getByText(/^Event credits · \d+$/);
   const initial = Number((await credits.innerText()).split("·")[1]);
-  // Earlier viewports may have pending checkouts in the shared organization.
   const history = page
     .locator("section.panel")
     .filter({ has: page.getByRole("heading", { name: "Organization billing" }) })

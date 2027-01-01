@@ -330,6 +330,11 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
         .hasMessageContaining("Username");
     assertThatThrownBy(() -> limited.register("valid_name", "Name", PASSWORD, "same-address"))
         .hasMessageContaining("Too many");
+    assertThatThrownBy(() -> limited.requestVerification(null, "first@example.test", "same-address"))
+        .hasMessageContaining("Email recovery is disabled");
+    assertThatThrownBy(() -> limited.recover("valid_name", null, PASSWORD, "same-address"))
+        .hasMessageContaining("Invalid username or recovery key");
+    assertThatThrownBy(() -> limited.requestReset("valid_name", "same-address")).hasMessageContaining("Too many");
     var disabled = new Accounts(data, TestPasswords.ENCODER, false, 10, 10, false, Optional.empty());
     assertThatThrownBy(() -> disabled.register("valid_name", "Name", PASSWORD, "address"))
         .hasMessageContaining("disabled");

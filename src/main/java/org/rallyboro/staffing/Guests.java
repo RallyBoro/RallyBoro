@@ -108,8 +108,14 @@ public class Guests {
     return SecurityConfig.digest(key);
   }
 
-  void throttle(String address) {
-    if (!attempts.allow(address, limit)) {
+  enum Operation {
+    START,
+    CODE,
+    RECOVERY
+  }
+
+  void throttle(Operation operation, String address) {
+    if (!attempts.allow(operation + ":" + address, limit)) {
       throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Too many guest requests. Please try again later.");
     }
   }
@@ -138,7 +144,7 @@ public class Guests {
 
   @Transactional
   public boolean begin(String token, String displayName, String returnKey, String email, String code, String address) {
-    throttle(address);
+    throttle(Operation.START, address);
     String hash = digest(returnKey);
     if (displayName == null || displayName.isBlank() || displayName.length() > 80) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Display name must be 1–80 characters.");
@@ -215,7 +221,7 @@ public class Guests {
   }
 
   public boolean requestCode(String email, String invitation, String address) {
-    throttle(address);
+    throttle(Operation.CODE, address);
     if (invitation != null) {
       invitations.guestPreview(invitation);
     }
@@ -245,7 +251,7 @@ public class Guests {
 
   // Proof of mailbox control permits choosing one guest, never merging participants or accounts.
   public List<GuestChoice> choices(String email, String code, String address) {
-    throttle(address);
+    throttle(Operation.RECOVERY, address);
     String tag = provider().verifyGuest(email, code, null);
     return data.guests().findByEmailTagOrderByCreatedAtDesc(tag).stream()
         .<GuestChoice>mapMulti((guest, choices) -> {
@@ -272,7 +278,7 @@ public class Guests {
 
   @Transactional
   public boolean resume(String ticket, String returnKey, String address) {
-    throttle(address);
+    throttle(Operation.RECOVERY, address);
     provider();
     String hash = digest(returnKey);
     var proof = tickets.asMap().remove(digest(ticket));

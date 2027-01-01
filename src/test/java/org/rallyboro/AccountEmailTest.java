@@ -55,6 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(
     properties = {
       "rallyboro.member-invitations-enabled=true",
+      "rallyboro.staffing-mail-delay-ms=3600000",
       "rallyboro.managed-guests-enabled=true",
       "rallyboro.guest-email-enabled=true",
       "rallyboro.approvals-enabled=true",
@@ -70,8 +71,13 @@ class AccountEmailTest extends PostgresIntegrationTest {
   static class Inbox extends JavaMailSenderImpl {
     final LinkedBlockingQueue<SimpleMailMessage> messages = new LinkedBlockingQueue<>();
 
+    private volatile String unavailableRecipient;
+
     @Override
     public void send(SimpleMailMessage message) {
+      if (unavailableRecipient != null && unavailableRecipient.equals(message.getTo()[0])) {
+        throw new IllegalStateException("Temporary delivery failure");
+      }
       messages.add(message);
     }
 
@@ -706,6 +712,82 @@ class AccountEmailTest extends PostgresIntegrationTest {
     memberMail.subscribe(user, org, true);
     memberMail.unsubscribe(consent, link[1]);
     assertThat(memberMail.preferences(user).subscribed()).contains(org, other);
+  }
+
+  @Test
+  void deliver_ConsentWithdrawnBetweenAttempts_StopsRetryAndReleasesReservation() {
+    var owner = verifiedMember("retryhost");
+    UUID org = organizations.create(owner, "Garden group").id();
+    memberMail.subscribe(owner, org, true);
+    var event = upcoming(owner, org, 14);
+    var preview = memberMail.preview(owner, event.id(), InvitationScope.THIS);
+    memberMail.queue(owner, event.id(), InvitationScope.THIS, true, List.of(), preview.revision());
+    inbox.unavailableRecipient = "retryhost@example.test";
+    try {
+      delivery.deliver();
+    } finally {
+      inbox.unavailableRecipient = null;
+    }
+    assertThat(memberMail.preview(owner, event.id(), InvitationScope.THIS).recipients()).isEmpty();
+    memberMail.subscribe(owner, org, false);
+    assertThat(
+            db.update(
+                "UPDATE member_invitation_mail SET due_at = now() "
+                    + "WHERE user_id = ? AND attempts = 1 AND due_at IS NOT NULL",
+                owner.id()))
+        .isOne();
+    delivery.deliver();
+    delivery.deliver();
+    assertThat(inbox.messages).isEmpty();
+    memberMail.subscribe(owner, org, true);
+    assertThat(memberMail.preview(owner, event.id(), InvitationScope.THIS).recipients()).hasSize(1);
+  }
+
+  @Test
+  void deliver_AddressChangedAndConsentRenewed_DoesNotForwardOldInvitation() throws Exception {
+    var owner = verifiedMember("addresshost");
+    var user = verifiedMember("originalmember");
+    UUID org = organizations.create(owner, "Garden group").id();
+    organizations.accept(user, organizations.invite(owner, org, false, false, null).token());
+    memberMail.subscribe(user, org, true);
+    var event = upcoming(owner, org, 14);
+    String next = "replacementmember@example.test";
+    String proof = code(user, next);
+    transactions.executeWithoutResult(status -> {
+      var preview = memberMail.preview(owner, event.id(), InvitationScope.THIS);
+      memberMail.queue(owner, event.id(), InvitationScope.THIS, true, List.of(), preview.revision());
+      accounts.changeEmail(user, PASSWORD, next, proof, "local");
+      assertThat(memberMail.preferences(user).subscribed()).isEmpty();
+      memberMail.subscribe(user, org, true);
+    });
+    assertThat(inbox.read("originalmember@example.test")).contains("recovery address was changed");
+    delivery.deliver();
+    assertThat(inbox.messages).isEmpty();
+    assertThat(memberMail.preview(owner, event.id(), InvitationScope.THIS).recipients()).hasSize(1);
+  }
+
+  @Test
+  void deliver_RemovedMemberOrCancelledDate_SuppressesPendingInvitations() {
+    var owner = verifiedMember("removalhost");
+    var user = verifiedMember("removedmember");
+    UUID org = organizations.create(owner, "Garden group").id();
+    organizations.accept(user, organizations.invite(owner, org, false, false, null).token());
+    memberMail.subscribe(user, org, true);
+    var event = upcoming(owner, org, 14);
+    var other = upcoming(owner, org, 15);
+    memberMail.subscribe(owner, org, true);
+    transactions.executeWithoutResult(status -> {
+      var preview = memberMail.preview(owner, event.id(), InvitationScope.THIS);
+      memberMail.queue(owner, event.id(), InvitationScope.THIS, false, List.of(user.id()), preview.revision());
+      var second = memberMail.preview(owner, other.id(), InvitationScope.THIS);
+      memberMail.queue(owner, other.id(), InvitationScope.THIS, false, List.of(owner.id()), second.revision());
+      organizations.membership(owner, org, user.id(), false, false, true);
+      var selection = new Cancellations.Selection(List.of(other.id()), null);
+      var impact = cancellations.preview(owner, selection);
+      cancellations.cancel(owner, selection, impact.version(), "Storm");
+    });
+    delivery.deliver();
+    assertThat(inbox.messages).isEmpty();
   }
 
   @Test

@@ -189,7 +189,27 @@ Either selection allows access on an assignment. To revoke access there, clear t
 
 Local accounts are enabled by default (`RALLYBORO_LOCAL_ACCOUNTS=true`). Use Create account, save the one-time recovery key privately if offered, sign in, and create an organization or accept a shared invitation. The account initially has no organization memberships. Configure `RALLYBORO_LOCAL_ACCOUNTS=false` to disable local login, registration, and recovery if an operator deliberately uses only configured external identities.
 
-Passwords are BCrypt hashes stored separately from stable user IDs; names/usernames do not determine new users' domain IDs. New passwords default to a minimum of 10 Unicode code points. Set `RALLYBORO_PASSWORD_MIN_LENGTH` to an integer from 8 through 72 and restart to change it. The setting applies to registration, password changes and recovery. Existing sign-ins continue to work. BCrypt limits the encoded password to 72 UTF-8 bytes, so some characters take more than one byte. High minimums can rule out passwords made entirely of multibyte characters. Account creation, password changes, and recovery/key replacement share a per-address limit of ten requests per minute (`rallyboro.account-attempts-per-minute`). The reverse proxy may group several users under one address; this is a single-instance limit, not a distributed quota. Browser login retains its separate request limit.
+Passwords are BCrypt hashes stored separately from stable user IDs; names/usernames do not determine new users' domain IDs. New passwords default to a minimum of 10 Unicode code points. Set `RALLYBORO_PASSWORD_MIN_LENGTH` to an integer from 8 through 72 and restart to change it. The setting applies to registration, password changes and recovery. Existing sign-ins continue to work. BCrypt limits the encoded password to 72 UTF-8 bytes, so some characters take more than one byte. High minimums can rule out passwords made entirely of multibyte characters. See [application request limits](#application-request-limits) for sign-in, registration and recovery.
+
+### Application request limits
+
+Each application instance counts attempts in fixed one-minute windows. Counters reset at the next minute boundary or restart. Browser sessions and API keys for the same signed-in user share the account allowance across networks and organizations. Anonymous visitors behind the same proxy or on the same venue network can still share an address.
+
+| Operation | Default per minute | Counted by |
+| --- | ---: | --- |
+| GraphQL (`rallyboro.graphql-requests-per-minute`) | 600 | Account when authenticated, otherwise remote address, including invalid bearer credentials |
+| Password sign-in | 60 | Address |
+| Calendar requests | 120 | Address |
+| Registration, verification code requests and recovery (`rallyboro.account-attempts-per-minute`) | 10 each | Address, except signed-in verification uses the account |
+| Password, recovery key and email changes | 10 combined | Account, using the same account attempts setting |
+| Guest starts and claims, code requests, and recovery (`rallyboro.guest-starts-per-minute`) | 30 per group | Address |
+| New event occurrences, including drafts, added dates and templates (`rallyboro.event-creations-per-minute`) | 60 | Organizer account |
+
+A batch reserves all selected occurrences together before creation. If it cannot fit, retry the whole batch in the next minute. A single template with more selected dates than the configured limit may use an entire unused window. Edits consume no creation allowance. A later transaction failure does not undo an attempt.
+
+Separate safeguards still apply. Organization creation requires fewer than 20 managed organizations, and each organization can have up to 100 outstanding single-use membership invitations. Member event emails have a rolling recipient limit per organization and require consent at delivery. Verification and reset emails retain their separate recipient and instance limits.
+
+### Sign-in, recovery and invitations
 
 Password and social sign-ins persist across idle tabs, browser restarts and server deployments. Sign out on shared devices. Sign-out revokes the current browser’s credential. The app stores a hash in PostgreSQL and renews the 400-day cookie on the first authenticated request after a day. Clearing cookies or losing them to browser expiry requires a new sign-in. The 30-minute servlet session holds temporary security and sign-in flow state. Its expiry does not sign you out. Set `SERVER_SERVLET_SESSION_COOKIE_SECURE=true` behind an HTTPS proxy for both cookies.
 
@@ -266,7 +286,7 @@ The test host is compiled only under test sources, binds host loopback 18080, an
 
 The runner reuses one compilation across the layout sweeps and workflow tests. Each configuration starts its own application and disposable database. Playwright runs up to three viewport projects concurrently. Each project has its own organization, accounts and billing state. Tests within a project run sequentially, as do the layout audits. Use `scripts/test-ui.sh --workers=1` for serial workflows. The disposable host uses the existing test password encoder and checks the staffing email queue every 500 ms. The application default stays at 15 seconds.
 
-Automated suites use isolated applications, disposable databases and synthetic accounts. All Playwright sessions share one loopback address. The disposable browser host sets `rallyboro.graphql-requests-per-minute` to 2,400 so the suite can run at CI speed. The application default remains 600 per IP per minute. This setting does not change login or calendar limits.
+Automated suites use isolated applications, disposable databases and synthetic accounts. All Playwright sessions share one loopback address. The disposable browser host sets `rallyboro.graphql-requests-per-minute` to 2,400 so the suite can run at CI speed. The application default is 600 per account or anonymous address per minute. This setting does not change login or calendar limits.
 
 Backup/restore covers users, memberships, staffing, retry receipts, token hashes, and migration history. Do not copy sessions or deployment credentials into a backup archive. Restore with external authentication configuration appropriate to the destination; validate membership and permissions before sharing access.
 
@@ -317,7 +337,7 @@ The guest's private `/guest#key=...` link is distinct from the individual or gro
 
 With guest email enabled, new guests verify their address before joining and receive their private link by email. A guest session lasts up to 24 hours. To return, open `/guest`, verify the same mailbox and choose the existing guest and event. This replaces the previous session for that guest. Anyone with access to a shared mailbox can recover the guests associated with it. Guests who joined without email can still use their private return links. Email recovery requires a verified address. Keep SMTP and guest email enabled for email-based guests to regain access once their sessions expire.
 
-Guest starts have a default 30-per-address-per-minute limit through Spring property `rallyboro.guest-starts-per-minute`; account and request limits still apply. A shared proxy address shares that limit.
+Guest starts and claims share one [address allowance](#application-request-limits). Code requests have a separate allowance, as do guest recovery choices and session resumption together.
 
 V7 adds the default-false guest invitation flag and hash-only guest access table. It preserves existing users, event access, and registrations. Take a protected external backup before upgrading. Automated tests use disposable applications/databases; no guest fixtures are created on the shared pilot. CI also runs `RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh event-invitations.spec.ts guests.spec.ts discovery.spec.ts` to verify private hosting with discovery off.
 

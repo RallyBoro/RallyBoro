@@ -85,11 +85,18 @@ public class Accounts {
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 
-  private void throttle(String address) {
+  private enum Operation {
+    REGISTRATION,
+    VERIFICATION,
+    RECOVERY,
+    ACCOUNT_CHANGE
+  }
+
+  private void throttle(Operation operation, String key) {
     if (!enabled) {
       throw new DomainException(DomainErrorCode.FORBIDDEN, "Local account creation and recovery are disabled.");
     }
-    if (!attempts.allow(address, limit)) {
+    if (!attempts.allow(operation + ":" + key, limit)) {
       throw new DomainException(DomainErrorCode.LIMIT_EXCEEDED, "Too many account requests. Please try again later.");
     }
   }
@@ -121,7 +128,7 @@ public class Accounts {
   @Transactional
   public AccountCreated register(
       String name, String displayName, String password, String email, String code, String address) {
-    throttle(address);
+    throttle(Operation.REGISTRATION, address);
     String normalized = username(name);
     if (displayName == null || displayName.isBlank() || displayName.length() > 80) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Display name must be 1–80 characters.");
@@ -150,7 +157,7 @@ public class Accounts {
 
   @Transactional
   public String recover(String name, String key, String password, String address) {
-    throttle(address);
+    throttle(Operation.RECOVERY, address);
     requireKeyRecoveryEnabled();
     if (key == null || key.length() > 100) {
       throw new DomainException(DomainErrorCode.FORBIDDEN, "Invalid username or recovery key.");
@@ -176,7 +183,7 @@ public class Accounts {
   @Transactional
   public boolean changePassword(Actor actor, String current, String password, String address) {
     Access.requireSession(actor);
-    throttle(address);
+    throttle(Operation.ACCOUNT_CHANGE, actor.id().toString());
     var credential = verifiedCredential(actor, current);
     credential.setPasswordHash(hash(password));
     credential.setUpdatedAt(Instant.now());
@@ -188,7 +195,7 @@ public class Accounts {
   @Transactional
   public String rotateRecoveryKey(Actor actor, String current, String address) {
     Access.requireSession(actor);
-    throttle(address);
+    throttle(Operation.ACCOUNT_CHANGE, actor.id().toString());
     requireKeyRecoveryEnabled();
     var credential = verifiedCredential(actor, current);
     String key = secret();
@@ -214,7 +221,7 @@ public class Accounts {
 
   @Transactional
   public boolean requestVerification(Actor actor, String email, String address) {
-    throttle(address);
+    throttle(Operation.VERIFICATION, actor == null ? address : actor.id().toString());
     if (actor != null) {
       Access.requireSession(actor);
     }
@@ -242,7 +249,7 @@ public class Accounts {
   @Transactional
   public boolean changeEmail(Actor actor, String current, String email, String code, String address) {
     Access.requireSession(actor);
-    throttle(address);
+    throttle(Operation.ACCOUNT_CHANGE, actor.id().toString());
     var credential = verifiedCredential(actor, current);
     String old = mail().email(credential);
     mail().verify(credential, verificationPurpose(credential), email, code);
@@ -254,7 +261,7 @@ public class Accounts {
 
   @Transactional
   public boolean requestReset(String name, String address) {
-    throttle(address);
+    throttle(Operation.RECOVERY, address);
     var provider = mail();
     if (name != null && USERNAME.matcher(name).matches()) {
       data.credentials().findByUsername(username(name)).ifPresent(provider::requestReset);
@@ -264,7 +271,7 @@ public class Accounts {
 
   @Transactional
   public String reset(String token, String password, String address) {
-    throttle(address);
+    throttle(Operation.RECOVERY, address);
     var provider = mail();
     String encoded = hash(password);
     var reset = provider.consume(token);

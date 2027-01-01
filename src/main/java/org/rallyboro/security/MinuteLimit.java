@@ -20,17 +20,24 @@ public final class MinuteLimit {
     this.capacity = capacity;
   }
 
-  public synchronized boolean allow(String key, int limit) {
+  public boolean allow(String key, int limit) {
+    return allow(key, limit, 1);
+  }
+
+  public synchronized boolean allow(String key, int limit, int amount) {
+    if (amount < 1) {
+      throw new IllegalArgumentException("The request cost must be positive.");
+    }
     long current = clock.millis() / 60_000;
     if (current != minute) {
       counts.clear();
       minute = current;
     }
     int count = counts.getOrDefault(key, 0);
-    if (count >= limit || (count == 0 && counts.size() >= capacity)) {
+    if (limit <= count || amount > limit - count || (count == 0 && counts.size() >= capacity)) {
       return false;
     }
-    counts.put(key, count + 1);
+    counts.put(key, count + amount);
     return true;
   }
 }

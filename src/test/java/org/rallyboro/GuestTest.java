@@ -561,6 +561,10 @@ class GuestTest extends PostgresIntegrationTest {
     assertThatThrownBy(() -> limited.begin(invitation.token(), "Guest", "bad", "limited-address"))
         .isInstanceOf(DomainException.class)
         .hasMessageContaining("Too many guest");
+    assertThatThrownBy(() -> limited.requestCode("guest@example.test", null, "limited-address"))
+        .hasMessageContaining("Guest email access is disabled");
+    assertThatThrownBy(() -> limited.requestCode("guest@example.test", null, "limited-address"))
+        .hasMessageContaining("Too many guest");
     var browser = browser();
     var login =
         browser

@@ -112,6 +112,7 @@ public class BrowserSignIns {
     }
     var auth = new UsernamePasswordAuthenticationToken(principal, "", List.of());
     // OAuth replaces the current authentication during the callback.
+    request.setAttribute(RequestGuard.ACCOUNT_ID, user.getId());
     request.setAttribute(ORIGINAL, auth);
     request.setAttribute(SIGNED_IN, record.getSignedInAt());
     return auth;

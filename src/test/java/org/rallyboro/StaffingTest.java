@@ -94,6 +94,8 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+      // All methods share one organizer while rebuilding event fixtures for each test.
+      "rallyboro.event-creations-per-minute=1000",
       "rallyboro.managed-guests-enabled=true",
       "rallyboro.public-discovery=true",
       "rallyboro.templates-enabled=true",

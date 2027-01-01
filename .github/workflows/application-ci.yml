@@ -8,6 +8,8 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      RALLYBORO_TEST_BROWSER: chromium
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6

@@ -61,3 +61,11 @@ summary {
   cursor: pointer;
   padding: 0.3rem 0;
 }
+
+/* Keep GraphQL operation names and their disclosure markers together on narrow screens. */
+@media (max-width: 380px) {
+  summary {
+    font-family: ui-monospace, monospace;
+    font-size: 0.9rem;
+  }
+}

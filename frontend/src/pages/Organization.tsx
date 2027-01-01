@@ -698,6 +698,7 @@ export function Organization() {
             audit.data?.organizationAudit.map((entry) => (
               <div className="member-row" key={entry.id}>
                 <strong>{entry.action.toLowerCase().replaceAll("_", " ")}</strong>
+                {entry.recipientCount != null && <span> · {entry.recipientCount} recipients</span>}
                 <p className="small muted">
                   {entry.actorName} · {new Date(entry.createdAt).toLocaleString()}
                 </p>

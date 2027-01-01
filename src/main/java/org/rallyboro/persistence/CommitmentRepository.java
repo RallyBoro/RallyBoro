@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface CommitmentRepository extends LockedRepository<CommitmentEntity, UUID> {
+  List<CommitmentEntity> findByUserIdAndRequestIdInAndCancelledFalse(UUID user, List<UUID> ids);
+
   List<CommitmentEntity> findByRequestIdInAndCancelledFalse(List<UUID> ids);
 
   List<CommitmentEntity> findByUserId(UUID user);

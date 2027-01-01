@@ -20,6 +20,7 @@ import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.AccountMail;
 import org.rallyboro.security.Accounts;
 import org.rallyboro.security.AgentTokens;
+import org.rallyboro.security.ContactCipher;
 import org.rallyboro.security.Contacts;
 import org.rallyboro.staffing.CancellationInbox;
 import org.rallyboro.staffing.Cancellations;
@@ -28,6 +29,9 @@ import org.rallyboro.staffing.EventInvitations;
 import org.rallyboro.staffing.Guests;
 import org.rallyboro.staffing.ManagedGuests;
 import org.rallyboro.staffing.ManagedGuests.Assignment;
+import org.rallyboro.staffing.MemberInvitations;
+import org.rallyboro.staffing.MemberInvitations.InvitationScope;
+import org.rallyboro.staffing.Models.EventData;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
@@ -50,6 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
     properties = {
+      "rallyboro.member-invitations-enabled=true",
       "rallyboro.managed-guests-enabled=true",
       "rallyboro.guest-email-enabled=true",
       "rallyboro.approvals-enabled=true",
@@ -617,5 +622,168 @@ class AccountEmailTest extends PostgresIntegrationTest {
             db.queryForObject("SELECT count(*) FROM event_contact_consent WHERE event_id=?", Integer.class, event.id()))
         .isZero();
     assertThat(contacts.member(organizer, org, volunteer.id()).phone()).isEqualTo("555-0100");
+  }
+
+  @Autowired MemberInvitations memberMail;
+
+  private Actor verifiedMember(String username) {
+    // Seed an already verified address with this class's synthetic key. Invitation tests
+    // must not consume the shared verification-code quota used by the account tests.
+    var account = accounts.register(username, username, PASSWORD, "local");
+    var cipher = new ContactCipher(new byte[32], "RallyBoro account email v1");
+    transactions.executeWithoutResult(status ->
+        data.credentials()
+            .findById(account.id())
+            .orElseThrow()
+            .setVerifiedEmail(cipher.encrypt(account.id(), username + "@example.test")));
+    return new Actor(account.id(), null, false, true);
+  }
+
+  private EventData upcoming(Actor manager, UUID org, int days) {
+    return staffing.saveEvent(
+        manager,
+        new EventInput(
+            null, org, "Garden", "", "", LocalDate.now().plusDays(days).toString(), "UTC", "PRIVATE", false, null));
+  }
+
+  @Test
+  void queue_OverlappingSeriesScopes_SendsOnceAndUnsubscribesOnlyOriginalConsent() throws Exception {
+    var owner = verifiedMember("mailowner");
+    var user = verifiedMember("mailmember");
+    var org = organizations.create(owner, "Garden volunteers").id();
+    var other = organizations.create(user, "Other group").id();
+    organizations.accept(user, organizations.invite(owner, org, false, false, null).token());
+    var source = upcoming(owner, org, 10);
+    organizations.eventManager(owner, source.id(), user.id(), true);
+    assertThatThrownBy(() -> memberMail.preview(user, source.id(), InvitationScope.THIS))
+        .isInstanceOf(DomainException.class);
+    var agent = new Actor(owner.id(), org, true, true);
+    assertThatThrownBy(() -> memberMail.preview(agent, source.id(), InvitationScope.ALL))
+        .isInstanceOf(DomainException.class);
+    assertThat(memberMail.preview(owner, source.id(), InvitationScope.ALL).recipients()).isEmpty();
+    memberMail.subscribe(user, org, true);
+    memberMail.subscribe(user, other, true);
+    var copies =
+        staffing.addEventDates(
+            owner,
+            source.id(),
+            source.revision(),
+            List.of(LocalDate.now().plusDays(11).toString(), LocalDate.now().plusDays(12).toString()));
+    var second = copies.getFirst();
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            second.id(), org, "Second", "", "", second.eventDate(), "UTC", "PRIVATE", false, second.revision()));
+    var following = memberMail.preview(owner, second.id(), InvitationScope.FOLLOWING);
+    assertThat(following.body()).contains(second.id().toString()).doesNotContain(source.id().toString());
+    var preview = memberMail.preview(owner, source.id(), InvitationScope.ALL);
+    assertThat(preview.recipients()).extracting(MemberInvitations.Recipient::id).containsExactly(user.id());
+    assertThat(preview.body()).doesNotContain(copies.getLast().id().toString(), "@example.test");
+    assertThatThrownBy(() ->
+            memberMail.queue(owner, source.id(), InvitationScope.ALL, false, List.of(owner.id()), preview.revision()))
+        .isInstanceOf(DomainException.class);
+    assertThat(
+            memberMail.queue(
+                owner, source.id(), InvitationScope.ALL, false, List.of(user.id(), user.id()), preview.revision()))
+        .isOne();
+    assertThatThrownBy(() ->
+            memberMail.queue(owner, source.id(), InvitationScope.ALL, false, List.of(user.id()), preview.revision()))
+        .isInstanceOf(DomainException.class);
+    assertThat(memberMail.preview(owner, second.id(), InvitationScope.THIS).recipients()).isEmpty();
+    delivery.deliver();
+    delivery.deliver();
+    var body = inbox.read("mailmember@example.test");
+    assertThat(body)
+        .contains("/events/" + source.id(), "/events/" + second.id())
+        .doesNotContain(copies.getLast().id().toString());
+    assertThat(inbox.messages).isEmpty();
+    assertThat(organizations.audit(owner, org, 10, 0).getFirst().recipientCount()).isOne();
+    String[] link = body.split("#unsubscribe=")[1].split("[.]");
+    UUID consent = UUID.fromString(link[0]);
+    assertThatThrownBy(() -> memberMail.unsubscribe(consent, "invalid")).isInstanceOf(DomainException.class);
+    memberMail.unsubscribe(consent, link[1]);
+    assertThat(memberMail.preferences(user).subscribed()).containsExactly(other);
+    memberMail.subscribe(user, org, true);
+    memberMail.unsubscribe(consent, link[1]);
+    assertThat(memberMail.preferences(user).subscribed()).contains(org, other);
+  }
+
+  @Test
+  void deliver_ConsentWithdrawnOrSenderDemoted_SkipsQueuedInvitation() throws Exception {
+    var owner = verifiedMember("permissionhost");
+    var sender = verifiedMember("permissionsender");
+    UUID org = organizations.create(owner, "Garden group").id();
+    organizations.accept(sender, organizations.invite(owner, org, false, true, null).token());
+    memberMail.subscribe(owner, org, true);
+    var event = upcoming(owner, org, 14);
+    for (boolean withdraw : List.of(true, false)) {
+      transactions.executeWithoutResult(status -> {
+        var preview = memberMail.preview(sender, event.id(), InvitationScope.THIS);
+        memberMail.queue(sender, event.id(), InvitationScope.THIS, true, List.of(), preview.revision());
+        if (withdraw) {
+          memberMail.subscribe(owner, org, false);
+        } else {
+          organizations.membership(owner, org, sender.id(), false, false, false);
+        }
+      });
+      delivery.deliver();
+      memberMail.subscribe(owner, org, true);
+      assertThat(inbox.messages).isEmpty();
+    }
+  }
+
+  @Test
+  void preview_FiveInvitationsInRollingDay_LeavesOtherOrganizationsAndMembersEligible() throws Exception {
+    var owner = verifiedMember("limithost");
+    var user = verifiedMember("limitmember");
+    UUID org = organizations.create(owner, "Large group").id();
+    organizations.accept(user, organizations.invite(owner, org, false, false, null).token());
+    memberMail.subscribe(owner, org, true);
+    memberMail.subscribe(user, org, true);
+    for (int day = 1; day <= 5; day++) {
+      var event = upcoming(owner, org, day);
+      var preview = memberMail.preview(owner, event.id(), InvitationScope.THIS);
+      memberMail.queue(owner, event.id(), InvitationScope.THIS, false, List.of(user.id()), preview.revision());
+    }
+    delivery.deliver();
+    for (int i = 0; i < 5; i++) {
+      inbox.read("limitmember@example.test");
+    }
+    var next = upcoming(owner, org, 7);
+    assertThat(memberMail.preview(owner, next.id(), InvitationScope.THIS).recipients())
+        .extracting(MemberInvitations.Recipient::id)
+        .containsExactly(owner.id());
+    UUID other = organizations.create(user, "Another group").id();
+    memberMail.subscribe(user, other, true);
+    assertThat(memberMail.preview(user, upcoming(user, other, 7).id(), InvitationScope.THIS).recipients()).hasSize(1);
+    db.update(
+        "UPDATE member_invitation_mail SET reserved_at = now() - interval '25 hours' WHERE user_id = ?", user.id());
+    assertThat(memberMail.preview(owner, next.id(), InvitationScope.THIS).recipients()).hasSize(2);
+  }
+
+  @Test
+  void preview_ShiftAndSupplyCommitments_ExcludesBothMembers(@Autowired Supplies supplies) throws Exception {
+    var manager = verifiedMember("supplieshost");
+    var user = verifiedMember("suppliesmember");
+    UUID org = organizations.create(manager, "Fair").id();
+    organizations.accept(user, organizations.invite(manager, org, false, false, null).token());
+    memberMail.subscribe(manager, org, true);
+    memberMail.subscribe(user, org, true);
+    var event = upcoming(manager, org, 10);
+    var date = event.eventDate();
+    var job = staffing.saveJob(manager, new JobInput(null, event.id(), "Welcome team", "", ""));
+    var shift =
+        staffing.saveShift(manager, new ShiftInput(null, job.id(), date + "T08:00:00Z", date + "T10:00:00Z", 2));
+    staffing.saveEvent(
+        manager, new EventInput(event.id(), org, "Garden", "", "", date, "UTC", "PRIVATE", true, event.revision()));
+    var item = supplies.save(manager, new SupplyInput(event.id(), null, null, "Table", "", true, 3));
+    var before = memberMail.preview(manager, event.id(), InvitationScope.THIS);
+    assertThat(before.recipients()).hasSize(2);
+    supplies.commit(user, List.of(new SupplySelection(item, 0, 0, date)), 2);
+    staffing.signup(manager, shift.id(), manager.id(), UUID.randomUUID(), false);
+    assertThat(memberMail.preview(manager, event.id(), InvitationScope.THIS).recipients()).isEmpty();
+    assertThatThrownBy(() ->
+            memberMail.queue(manager, event.id(), InvitationScope.THIS, false, List.of(user.id()), before.revision()))
+        .isInstanceOf(DomainException.class);
   }
 }

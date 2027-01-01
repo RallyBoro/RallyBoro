@@ -40,6 +40,16 @@ public class AccessAuditEntity {
   @JoinColumn(name = "actor_id", insertable = false, updatable = false)
   private UserEntity actor;
 
+  private Integer recipientCount;
+
+  public Integer getRecipientCount() {
+    return recipientCount;
+  }
+
+  public void setRecipientCount(int count) {
+    recipientCount = count;
+  }
+
   protected AccessAuditEntity() {}
 
   public AccessAuditEntity(UUID organizationId, UUID actorId, AccessAuditAction action, UUID targetId) {

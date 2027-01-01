@@ -26,7 +26,7 @@ Verify Apple Calendar, Google Calendar and Outlook behavior for time zones, over
 
 ## Opt-in Web Push for significant changes
 
-Calendar apps handle routine reminders. [Phase 4](04-staffing-controls.md) delivers automatic promotion confirmations and independently opted-in cancellation and schedule change mail. Private notice history is available without SMTP. [Web Push](../docs/running.md#web-push-and-installation) uses a separate transactional queue and device preferences. The app manifest and notification worker support installation without offline storage of private data. Push permission never substitutes for a verified mailbox. Defer SMS and other staffing email beyond the planned member event emails. Identity and guest access messages remain independent.
+Calendar apps handle routine reminders. [Phase 4](04-staffing-controls.md) delivers automatic promotion confirmations and independently opted-in cancellation and schedule change mail. Private notice history is available without SMTP. [Web Push](../docs/running.md#web-push-and-installation) uses a separate transactional queue and device preferences. The app manifest and notification worker support installation without offline storage of private data. Push permission never substitutes for a verified mailbox. Member event invitations have separate consent. Other staffing emails and SMS remain deferred. Identity and guest access messages remain independent.
 
 | Change | Web Push behavior |
 | --- | --- |
@@ -44,12 +44,14 @@ Ask for permission on mobile and desktop only when a volunteer opts in. Allow op
 - Verify actual delivery and notification clicks on desktop, Android and an iOS Home Screen installation. Confirm that logout and device revocation stop delivery. Keep private guest links out of notifications.
 - Declined permission, unsupported devices and delivery failures leave signup and current status accessible. A guest or account holder can check changes without relying on an alert.
 
-## Planned invitation delivery
+## Invitation delivery
 
 For [member event invitations](03-broader-participation.md#member-event-invitations), check sender authority, membership, consent and event eligibility when scheduling and again before sending. Reusable organization links work independently of email delivery.
 
-- Send standardized messages individually. Keep recipient lists private and respect each member’s contact sharing preferences.
-- Limit sends per organization and suppress duplicates across repeated requests and retries. Allow one event invitation per member per occurrence, with no manual resend initially.
+- Send one standardized message per member per operation. Include only upcoming published occurrences without an existing shift, supply commitment or invitation for that member. Changes can remove dates before delivery.
+- Record the sender, event or series, timestamp and recipient count in organization access history. Keep recipient lists private and respect each member’s contact sharing preferences.
+- Allow one invitation per member per event occurrence. Suppress duplicates across repeated requests and retries, with no manual resend.
+- By default, each member can receive up to five event invitation emails from the same organization in any rolling 24 hours. A series email counts once regardless of how many dates it includes. Transactional emails do not count. There is no organization-wide sending cap.
 - Skip queued event invitations after withdrawal of consent, departure from the organization or event cancellation. Unsubscribing affects only that organization’s event invitations.
 
 ## Operational outputs

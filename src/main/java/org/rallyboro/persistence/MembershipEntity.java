@@ -7,6 +7,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.UUID;
 import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
@@ -14,6 +15,15 @@ import org.hibernate.annotations.DynamicUpdate;
 @Table(name = "membership")
 public class MembershipEntity {
   @EmbeddedId private MembershipId id;
+  private UUID invitationConsent;
+
+  public UUID getInvitationConsent() {
+    return invitationConsent;
+  }
+
+  public void setInvitationConsent(UUID consent) {
+    invitationConsent = consent;
+  }
 
   @Column(name = "can_manage")
   private boolean canManage;

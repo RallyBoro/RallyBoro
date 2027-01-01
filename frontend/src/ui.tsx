@@ -9,6 +9,7 @@ export const Session = createContext<{
   viewer: Viewer;
   billingMode: G.BillingMode;
   templatesEnabled: boolean;
+  memberInvitationsEnabled: boolean;
   managedGuestsEnabled: boolean;
   approvalsEnabled: boolean;
   waitlistsEnabled: boolean;

@@ -19,6 +19,10 @@ export const credentials = Object.fromEntries(
       return [line.slice(0, i), line.slice(i + 1)];
     }),
 );
+export async function verifyOrganizerEmail(page: Page) {
+  await page.getByLabel("Current password to verify email").fill(credentials.organizer);
+  await page.getByRole("button", { name: "Verify and save email" }).click();
+}
 export async function prepareEvent(page: Page, title: string) {
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   await page.goto("/login");

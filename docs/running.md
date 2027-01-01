@@ -160,6 +160,14 @@ The application sends verification codes, reset links and account security notic
 
 Run `scripts/test-email-ui.sh` with the browser-test prerequisites below to exercise account recovery and private guest links against a disposable Mailpit inbox and PostgreSQL database. Repeat with `RALLYBORO_GUEST_EMAIL_ENABLED=true scripts/test-email-ui.sh` to check verified guest access. Repeat with `RALLYBORO_REQUIRE_EXTERNAL_MESSAGING=true scripts/test-email-ui.sh` to exercise required email. No external mail credentials are needed.
 
+## Member event invitation emails
+
+After configuring [verified email](#optional-verified-email), set `RALLYBORO_MEMBER_INVITATIONS_ENABLED=true` and recreate the app container. The default is off. Without SMTP the feature stays unavailable. Set `RALLYBORO_MEMBER_INVITATIONS_PER_DAY` to a positive integer to change the default of five emails per member per organization in any rolling 24 hours. Queued messages reserve a slot. There is no organization-wide cap. Recovery, cancellation and other transactional messages are independent.
+
+Members choose organizations under **Account → Event invitation emails**. They need a verified recovery address. Changing it resets these choices. Contact sharing stays independent. An unsubscribe link works without signing in and asks for confirmation before ending that subscription. Never share these links.
+
+On an upcoming published event, choose **Email members**. Review all eligible members or search and select individuals. For a series choose one date, this and following dates, or all upcoming dates. A single message links to the applicable signup pages. Dates already invited or committed to are excluded. The queue checks eligibility again before each delivery attempt. The confirmation count records queued recipients. SMTP acceptance and inbox delivery happen later.
+
 ## Cancellation email
 
 Set `RALLYBORO_CANCELLATION_EMAIL_ENABLED=true` with working SMTP and verified email configured to offer **Cancellation and schedule change notifications**. This single deployment flag and account preference cover both. Existing opt-ins also receive schedule updates. The default is off. Account holders opt in under Account. Guests also need guest email verification enabled and must reenter their verified address through their private link. Keep the encryption key backed up. The address is encrypted and checked against current verification at delivery. Participants can opt out independently of waitlist promotion.

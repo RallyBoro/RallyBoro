@@ -246,6 +246,7 @@ public class Accounts {
     var credential = verifiedCredential(actor, current);
     String old = mail().email(credential);
     mail().verify(credential, verificationPurpose(credential), email, code);
+    data.memberships().findByIdUserId(actor.id()).forEach(member -> member.setInvitationConsent(null));
     credential.setUpdatedAt(Instant.now());
     mail().notifyChange(old, "Your RallyBoro recovery address was changed.");
     return true;

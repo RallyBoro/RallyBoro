@@ -75,7 +75,7 @@ export function EmailCode({ email }: { email: string }) {
   );
 }
 
-export function RecoveryEmail({ required }: { required: boolean }) {
+export function RecoveryEmail({ required, changed }: { required: boolean; changed: () => void }) {
   const current = useLoad(() => client.request(G.RecoveryEmailDocument), []);
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState("");
@@ -97,6 +97,7 @@ export function RecoveryEmail({ required }: { required: boolean }) {
       setEditing(false);
       setEmail("");
       current.refresh();
+      changed();
     } catch (e) {
       setError(message(e));
     } finally {

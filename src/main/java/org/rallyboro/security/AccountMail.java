@@ -129,6 +129,10 @@ public class AccountMail {
     return verified || (guest != null && guest.matchesEmail(tag(recipient))) ? recipient : null;
   }
 
+  public String unsubscribeToken(UUID consent) {
+    return tag("member-invitations:" + consent);
+  }
+
   private String tag(String email) {
     try {
       Mac mac = Mac.getInstance("HmacSHA256");
@@ -197,7 +201,7 @@ public class AccountMail {
     credential.setVerifiedEmail(key.encrypt(credential.getId(), email));
   }
 
-  String email(CredentialEntity credential) {
+  public String email(CredentialEntity credential) {
     return key.decrypt(credential.getId(), credential.getVerifiedEmail());
   }
 

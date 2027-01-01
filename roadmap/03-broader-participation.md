@@ -62,11 +62,11 @@ Organization managers can [create a reusable link or download a QR code](../docs
 
 ### Member event invitations
 
-Planned next. Let any organization invite existing members to a published event. Organizers can select individual eligible members or all eligible members. Members already have event access, so the email links to signup without creating a new access grant or booking.
+Delivered behind the [member invitation email flag](../docs/running.md#member-event-invitation-emails). In a browser session, owners, managers and organization-wide organizers can choose all eligible members or search and select individuals. Single-event managers cannot send. The organizer reviews a standard message and recipient count before confirming. Publishing and adding dates never send invitations automatically.
 
-Add an opt-in for event invitations per organization, off by default for existing and new members. Members can receive invitations at a verified address without sharing it with organizers. Sharing a contact address alone never opts someone in. Members can withdraw consent in settings or unsubscribe from the email. Leaving the organization clears consent.
+Members opt in per organization under **Account → Event invitation emails**. Consent starts off, independent of contact sharing. Invitations use a verified recovery address without disclosing it to the sender. Leaving, changing the verified address, disabling the preference or using the unsubscribe link ends consent. Invitations link to existing signup pages without granting access or booking a place.
 
-Apply the [event email delivery safeguards](06-notifications-calendars-outputs.md#planned-invitation-delivery). Organization verification is unnecessary for this flow.
+Organizers can include one occurrence, that occurrence and following dates, or all upcoming dates in a series. The [delivery safeguards](06-notifications-calendars-outputs.md#invitation-delivery) apply to each member. Organization verification is unnecessary.
 
 ## Data retention
 

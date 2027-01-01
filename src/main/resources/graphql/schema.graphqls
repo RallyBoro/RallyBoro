@@ -36,6 +36,8 @@ input BillingGrantInput {
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
 type Query {
+  memberInvitationPreferences: MemberInvitationPreferences!
+  memberInvitationPreview(eventId: ID!, scope: InvitationScope!): MemberInvitationPreview!
   managedGuestCandidates(eventId: ID!, name: String, managedOnly: Boolean! = false): [AssignmentCandidate!]!
   guestClaim(token: String!): GuestClaim!
   accountDeletionPreview: AccountDeletionPreview!
@@ -129,6 +131,9 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  setMemberInvitations(organizationId: ID!, subscribed: Boolean!): Boolean!
+  unsubscribeMemberInvitations(consent: ID!, token: String!): Boolean!
+  sendMemberInvitations(eventId: ID!, scope: InvitationScope!, allEligible: Boolean!, members: [ID!]!, revision: String!): Int!
   assignManagedGuest(input: ManagedAssignment!): ID!
   guestClaimLink(eventId: ID!, userId: ID!, revoke: Boolean! = false): String
   claimGuest(token: String!, returnKey: String!, email: String, verificationCode: String): Boolean!
@@ -243,7 +248,7 @@ type Mutation {
   "Browser session only. Immediately revoke one of your keys."
   revokeAgentToken(id: ID!): Boolean!
 }
-type AppInfo { managedGuestsEnabled: Boolean!, approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingMode: BillingMode!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
+type AppInfo { memberInvitationsEnabled: Boolean!, managedGuestsEnabled: Boolean!, approvalsEnabled: Boolean!, waitlistsEnabled: Boolean!, billingMode: BillingMode!, templatesEnabled: Boolean!, apiKeyLifetimes: [Int!]!, apiKeyNeverAllowed: Boolean!, apiKeyDefaultDays: Int, name: String!, stage: String!, publicDiscoveryEnabled: Boolean!, emailEnabled: Boolean!, externalMessagingRequired: Boolean!, guestEmailEnabled: Boolean!, minimumPasswordLength: Int! }
 type Viewer { evaluationPricing: [BillingOffer!]!, systemAdministrator: Boolean!, id: ID!, displayName: String!, memberships: [Membership!]! }
 enum OwnershipAction { ADD TRANSFER REMOVE }
 type Ownership { viewerIsOwner: Boolean!, ownerCount: Int! }
@@ -284,7 +289,7 @@ type AccountCreated { id: ID!, recoveryKey: String! }
 type Organization { id: ID!, name: String! }
 type Invitation { id: ID!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean!, eventId: ID, reusable: Boolean!, expiresAt: String, status: String! }
 type InvitationGrant { token: String!, invitation: Invitation! }
-type AccessAudit { id: ID!, actorName: String!, action: String!, targetId: ID, createdAt: String! }
+type AccessAudit { recipientCount: Int, id: ID!, actorName: String!, action: String!, targetId: ID, createdAt: String! }
 
 "Coordinates are optional as a pair. A proximity search requires radiusKm (0.1–500). No location is stored."
 input PublicSearchInput { fromDate: String!, throughDate: String!, latitude: Float, longitude: Float, radiusKm: Float }
@@ -429,3 +434,13 @@ input ManagedAssignment {
   shiftId: ID, answers: [AnswerInput!]! = [], supply: SupplySelection, quantity: Int
 }
 type GuestClaim { name: String!, eventTitle: String!, reference: String!, series: Boolean! }
+
+enum InvitationScope { THIS FOLLOWING ALL }
+type MemberInvitationPreferences { verified: Boolean!, subscribed: [ID!]! }
+type MemberInvitationRecipient { id: ID!, name: String!, reference: String! }
+type MemberInvitationPreview {
+  recipients: [MemberInvitationRecipient!]!
+  subject: String!
+  body: String!
+  revision: String!
+}

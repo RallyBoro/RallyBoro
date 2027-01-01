@@ -1,10 +1,11 @@
+import { InvitationPreferences } from "./MemberInvitations";
 import { Link } from "react-router-dom";
 import { detachBrowser, PushSettings } from "./PushSettings";
 import { CancellationInbox } from "./Cancellations";
 import { ContactSettings } from "./Contacts";
-import { useState, type FormEvent } from "react";
+import { useContext, useState, type FormEvent } from "react";
 import { client, csrf, message } from "../api";
-import { CopyButton, Alert, passwordError } from "../ui";
+import { Session, CopyButton, Alert, passwordError } from "../ui";
 import * as G from "../generated";
 import { RecoveryEmail } from "./RecoveryEmail";
 import { SignInMethods } from "./SocialLogin";
@@ -21,6 +22,8 @@ export function Account({
   minimum: number;
   onChanged: () => void;
 }) {
+  const session = useContext(Session);
+  const [emailVersion, setEmailVersion] = useState(0);
   const [password, setPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,6 +79,7 @@ export function Account({
       </div>
       <SignInMethods onPassword={setPassword} />
       <ContactSettings />
+      {session?.memberInvitationsEnabled && <InvitationPreferences key={emailVersion} />}
       <CancellationInbox preferences />
       <PushSettings />
       <details className="panel">
@@ -85,7 +89,9 @@ export function Account({
       </details>
       {password && (
         <>
-          {emailEnabled && <RecoveryEmail required={externalMessagingRequired} />}
+          {emailEnabled && (
+            <RecoveryEmail changed={() => setEmailVersion((v) => v + 1)} required={externalMessagingRequired} />
+          )}
           {error && <Alert>{error}</Alert>}
           <form className="panel" onSubmit={change}>
             <h2>Change password</h2>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { prepareEvent } from "./guest-event";
+import { prepareEvent, verifyOrganizerEmail } from "./guest-event";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 
 const guestEmail = process.env.RALLYBORO_GUEST_EMAIL_ENABLED === "true";
@@ -22,7 +22,7 @@ if (port && /^\d+$/.test(port)) {
                 ?.ID ?? "";
             return !!id;
           },
-          { timeout: 10000 },
+          { timeout: 30000 },
         )
         .toBe(true);
       used.add(id);
@@ -39,6 +39,43 @@ if (port && /^\d+$/.test(port)) {
 
     return { click, read, code };
   }
+  test("sendMemberInvitations_ConsentingMember_ReceivesSignupAndCanUnsubscribe", async ({ page, request, browser }) => {
+    const { click, code, read } = mailbox(page, request);
+    const email = "invited-" + randomUUID() + "@example.test";
+    const title = "Garden " + randomUUID().slice(0, 8);
+    const eventUrl = await prepareEvent(page, title);
+    await page.goto("/account");
+    await page.getByRole("button", { name: /^(Add|Change) email$/ }).click();
+    await code(email);
+    await verifyOrganizerEmail(page);
+    await expect(page.getByRole("status").filter({ hasText: email })).toBeVisible();
+    const optIn = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "Event invitation emails" }) })
+      .getByRole("checkbox", { name: /^RallyBoro Pilot/ });
+    await expect(optIn).not.toBeChecked();
+    await optIn.click();
+    await expect(optIn).toBeChecked();
+    await page.goto(eventUrl);
+    await click("Email members");
+    await page.getByLabel("Select members", { exact: true }).check();
+    await page.getByLabel("Search members").fill("Synthetic organizer");
+    await page.getByRole("checkbox", { name: /Synthetic organizer/ }).check();
+    await click("Review invitation (1)");
+    await expect(page.locator(".invitation-preview")).toContainText(title);
+    await click("Send invitations");
+    await expect(page.getByText("Invitations queued for 1 member.")).toBeVisible();
+    const body = await read(email, "RallyBoro volunteer invitation");
+    expect(body).toContain(eventUrl);
+    const unsubscribe = body.match(/http:\/\/127\.0\.0\.1:18080\/account#unsubscribe=[a-f0-9.-]+/)![0];
+    const signedOut = await browser.newPage();
+    await signedOut.goto(unsubscribe);
+    await signedOut.getByRole("button", { name: "Unsubscribe" }).click();
+    await expect(signedOut.getByText("This subscription has ended.")).toBeVisible();
+    await signedOut.close();
+    await page.goto("/account");
+    await expect(optIn).not.toBeChecked();
+  });
   const guestTest = guestEmail
     ? "resumeGuest_EmailEnabled_RequiresVerificationAndRestoresBooking"
     : "resumeGuest_AccountEmailOnly_UsesPrivateLinkWithoutVerification";

@@ -12,6 +12,7 @@ import org.rallyboro.persistence.CancellationNotice;
 import org.rallyboro.persistence.CancellationNoticeRepository;
 import org.rallyboro.persistence.LockedRepository;
 import org.rallyboro.persistence.MailAttempt;
+import org.rallyboro.persistence.MemberInvitationMailRepository;
 import org.rallyboro.persistence.PromotionEmail;
 import org.rallyboro.persistence.PromotionEmailRepository;
 import org.rallyboro.persistence.RegistrationRepository;
@@ -30,6 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @EnableScheduling
 @ConditionalOnProperty("spring.mail.host")
 public class StaffingMailDelivery {
+  private final MemberInvitations invitations;
+  private final MemberInvitationMailRepository memberMail;
   private final CancellationInbox inbox;
   private final CancellationNoticeRepository notices;
   private final UserRepository users;
@@ -43,6 +46,8 @@ public class StaffingMailDelivery {
   private final String origin;
 
   StaffingMailDelivery(
+      MemberInvitations invitations,
+      MemberInvitationMailRepository memberMail,
       CancellationInbox inbox,
       CancellationNoticeRepository notices,
       UserRepository users,
@@ -54,6 +59,8 @@ public class StaffingMailDelivery {
       JavaMailSender sender,
       @Value("${rallyboro.email.from}") String from,
       @Value("${rallyboro.email.origin}") String origin) {
+    this.invitations = invitations;
+    this.memberMail = memberMail;
     this.inbox = inbox;
     this.notices = notices;
     this.users = users;
@@ -79,6 +86,9 @@ public class StaffingMailDelivery {
     for (var notice : notices.findTop20ByDueAtLessThanEqualOrderByDueAt(Instant.now())) {
       send(notice.getId(), notices, this::cancellation, row -> {});
     }
+    for (var invitation : memberMail.findTop20ByDueAtLessThanEqualOrderByDueAt(Instant.now())) {
+      send(invitation.getId(), memberMail, invitations::compose, row -> {});
+    }
   }
 
   private record Claim(int attempt, SimpleMailMessage message) {}
@@ -97,6 +107,7 @@ public class StaffingMailDelivery {
             cleanup.accept(row);
             return null;
           }
+          message.setFrom(from);
           return new Claim(row.getAttempts(), message);
         });
     if (claim == null) {
@@ -128,7 +139,6 @@ public class StaffingMailDelivery {
       return null;
     }
     var message = new SimpleMailMessage();
-    message.setFrom(from);
     message.setTo(address);
     message.setSubject(notice.isScheduleChange() ? "RallyBoro schedule update" : "RallyBoro cancellation");
     message.setText(
@@ -162,7 +172,6 @@ public class StaffingMailDelivery {
     var event = shift.getJob().getEvent();
     var start = DateTimeFormatter.RFC_1123_DATE_TIME.format(shift.getStartsAt().atZone(ZoneId.of(event.getTimezone())));
     var message = new SimpleMailMessage();
-    message.setFrom(from);
     message.setTo(address);
     message.setSubject("Your RallyBoro shift is confirmed");
     message.setText(

@@ -1,3 +1,4 @@
+import { Unsubscribe } from "./pages/MemberInvitations";
 import { detachBrowser } from "./pages/PushSettings";
 import {
   CalendarDays,
@@ -150,6 +151,10 @@ export function App() {
   }, [location.pathname, session.loading]);
   if (session.loading) {
     return <Loader />;
+  }
+  const unsubscribe = new URLSearchParams(location.hash.slice(1)).get("unsubscribe");
+  if (location.pathname === "/account" && unsubscribe) {
+    return <Unsubscribe key={unsubscribe} value={unsubscribe} />;
   }
   const guest = location.pathname === "/guest" || location.pathname.startsWith("/guest-invite/");
   const viewer = session.data?.viewer;
@@ -494,6 +499,7 @@ export function App() {
         organization,
         billingMode,
         templatesEnabled: session.data?.appInfo.templatesEnabled ?? false,
+        memberInvitationsEnabled: session.data?.appInfo.memberInvitationsEnabled ?? false,
         managedGuestsEnabled: session.data?.appInfo.managedGuestsEnabled ?? false,
         approvalsEnabled: session.data?.appInfo.approvalsEnabled ?? false,
         waitlistsEnabled: session.data?.appInfo.waitlistsEnabled ?? false,

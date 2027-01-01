@@ -389,6 +389,7 @@ mutation SetEventManager($eventId: ID!, $userId: ID!, $enabled: Boolean!) {
 }
 query OrganizationAudit($organizationId: ID!, $offset: Int!) {
   organizationAudit(organizationId: $organizationId, first: 25, offset: $offset) {
+    recipientCount
     id
     actorName
     action
@@ -451,6 +452,7 @@ query AppInfo {
   appInfo {
     billingMode
     templatesEnabled
+    memberInvitationsEnabled
     managedGuestsEnabled
     approvalsEnabled
     waitlistsEnabled
@@ -1154,4 +1156,43 @@ query AccountDeletionPreview {
 }
 mutation DeleteAccount($version: String!, $confirmation: String!) {
   deleteAccount(version: $version, confirmation: $confirmation)
+}
+query MemberInvitationPreferences {
+  memberInvitationPreferences {
+    verified
+    subscribed
+  }
+}
+mutation SetMemberInvitations($organizationId: ID!, $subscribed: Boolean!) {
+  setMemberInvitations(organizationId: $organizationId, subscribed: $subscribed)
+}
+mutation UnsubscribeMemberInvitations($consent: ID!, $token: String!) {
+  unsubscribeMemberInvitations(consent: $consent, token: $token)
+}
+query MemberInvitationPreview($eventId: ID!, $scope: InvitationScope!) {
+  memberInvitationPreview(eventId: $eventId, scope: $scope) {
+    recipients {
+      id
+      name
+      reference
+    }
+    subject
+    body
+    revision
+  }
+}
+mutation SendMemberInvitations(
+  $eventId: ID!
+  $scope: InvitationScope!
+  $allEligible: Boolean!
+  $members: [ID!]!
+  $revision: String!
+) {
+  sendMemberInvitations(
+    eventId: $eventId
+    scope: $scope
+    allEligible: $allEligible
+    members: $members
+    revision: $revision
+  )
 }

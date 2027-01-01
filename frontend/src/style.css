@@ -1498,3 +1498,14 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.invitation-preview,
+.invitation-recipients {
+  margin-block: 1rem;
+  max-height: 35vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.invitation-preview p {
+  white-space: pre-wrap;
+}

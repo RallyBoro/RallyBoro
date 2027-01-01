@@ -76,7 +76,8 @@ public class Organizations {
 
   public record InvitationGrant(String token, Invitation invitation) {}
 
-  public record AuditEntry(UUID id, String actorName, String action, UUID targetId, String createdAt) {}
+  public record AuditEntry(
+      UUID id, String actorName, String action, UUID targetId, String createdAt, Integer recipientCount) {}
 
   private static DomainException unavailable() {
     return new DomainException(DomainErrorCode.NOT_FOUND, "This organization is unavailable.");
@@ -502,7 +503,8 @@ public class Organizations {
                 e.getActor().getDisplayName(),
                 e.getAction().name(),
                 e.getTargetId(),
-                e.getCreatedAt().toString()))
+                e.getCreatedAt().toString(),
+                e.getRecipientCount()))
         .toList();
   }
 }

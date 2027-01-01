@@ -1,3 +1,4 @@
+import { InviteMembers } from "./MemberInvitations";
 import { PushSettings } from "./PushSettings";
 import { Reconfirmations } from "./Reconfirmations";
 import { CancelSchedule } from "./Cancellations";
@@ -175,6 +176,14 @@ function Schedule({ id }: { id: string }) {
               </Link>
               {event.canAddDates && <AddDates event={event} onChanged={refresh} />}
               <EventAccess event={event} onChanged={refresh} />
+              {session?.memberInvitationsEnabled &&
+                session.viewer.memberships.some(
+                  (m) => m.organizationId === event.organizationId && (m.canManage || m.canOrganize),
+                ) &&
+                event.published &&
+                Date.parse(event.startsAt) > now && (
+                  <InviteMembers eventId={event.id} series={load.data.seriesDates.length > 1} />
+                )}
               {event.published && Date.parse(event.endsAt) > now && <CancelSchedule event={event} changed={refresh} />}
             </>
           )}

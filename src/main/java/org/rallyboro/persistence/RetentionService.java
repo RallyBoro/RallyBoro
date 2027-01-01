@@ -3,6 +3,7 @@ package org.rallyboro.persistence;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Consumer;
 import org.rallyboro.domain.AccessAuditAction;
@@ -184,6 +185,21 @@ public class RetentionService {
   }
 
   private void cleanupDelivery(Instant now) {
+    // Keep deduplication while a series is active, and the rolling recipient window after it ends.
+    delete(
+        MemberInvitationMail.class,
+        (mail, query, builder) -> {
+          var upcoming = query.subquery(Integer.class);
+          var event = upcoming.from(EventEntity.class);
+          upcoming
+              .select(builder.literal(1))
+              .where(
+                  builder.equal(event.get(EventEntity_.seriesId), mail.get(MemberInvitationMail_.seriesId)),
+                  builder.greaterThan(event.get(EventEntity_.startsAt), now));
+          return builder.and(
+              builder.lessThanOrEqualTo(mail.get(MemberInvitationMail_.reservedAt), now.minus(Duration.ofDays(1))),
+              builder.or(builder.isTrue(mail.get(MailAttempt_.failed)), builder.not(builder.exists(upcoming))));
+        });
     delete(
         CancellationNotice.class,
         (notice, query, builder) ->

@@ -250,6 +250,15 @@ Organization managers use browser sessions for link management. `organizationSha
 - Signed-in recipients preview with `invitation(token)` and explicitly join with `acceptInvitation(token)`. Check `Invitation.reusable` and handle a null `expiresAt`. Group links grant volunteer membership only. Existing members keep their permissions and repeat acceptance creates no duplicate membership.
 - Revocation, replacement, expiry and issuer loss of management rights stop further joins. Existing memberships remain. Removing a member blocks that account from rejoining with the distributed link, including members who originally joined by another route.
 
+## Member event invitation email
+
+Check `appInfo.memberInvitationsEnabled` before offering [member invitations](running.md#member-event-invitation-emails). Membership links and event access grants are independent. These operations use browser sessions except for the signed unsubscribe link.
+
+- Read `memberInvitationPreferences { verified subscribed }` for the current account. Call `setMemberInvitations(organizationId, subscribed)` to update one membership. New memberships start unsubscribed.
+- Organization-wide organizers call `memberInvitationPreview(eventId, scope)` with `THIS`, `FOLLOWING` or `ALL`. The result includes a sample subject and body, eligible names, references, member IDs and an opaque revision. Addresses remain private. Individual messages omit ineligible dates.
+- Confirm with `sendMemberInvitations(eventId, scope, allEligible, members, revision)`. Pass selected IDs with `allEligible: false`, or pass an empty list with `allEligible: true` for the entire reviewed audience. A stale preview requires a fresh review. The returned count and `organizationAudit.recipientCount` record queued messages. No grants or bookings are created.
+- After explicit confirmation, the email link calls `unsubscribeMemberInvitations(consent, token)` using the private URL fragment. It only withdraws the original subscription. A later opt-in gets a new consent identifier.
+
 ## Organization ownership
 
 Organization managers can query `organizationOwnership(organizationId)` for `viewerIsOwner` and `ownerCount` independently of member pagination. Only a current owner using a browser session signed in within the last ten minutes can call `changeOwnership(organizationId, userId, action)`. Confirm the target’s name and member reference before submitting. The change takes effect immediately.

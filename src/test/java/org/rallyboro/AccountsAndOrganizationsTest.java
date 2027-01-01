@@ -29,6 +29,7 @@ import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.Calendars;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
+import org.rallyboro.staffing.MemberInvitations;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
@@ -1327,5 +1328,13 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(data.users().findAllById(List.of(first.id(), second.id())))
         .filteredOn(user -> user.isDeleted())
         .hasSize(1);
+  }
+
+  @Test
+  void subscribe_MemberEmailDisabled_RejectsConsent(@Autowired MemberInvitations invitations) {
+    var actor = registeredPerson().actor();
+    var org = organizations.create(actor, "Community").id();
+    assertThat(invitations.enabled()).isFalse();
+    assertThatThrownBy(() -> invitations.subscribe(actor, org, true)).isInstanceOf(DomainException.class);
   }
 }

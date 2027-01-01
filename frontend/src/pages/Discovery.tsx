@@ -1,23 +1,52 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams, useLocation, type Location } from "react-router-dom";
 import { client } from "../api";
 import * as G from "../generated";
-import { availability, useNow, count, Alert, Empty, Loader, LoadError, useLoad, dateLabel, shiftRange } from "../ui";
+import {
+  BackLink,
+  availability,
+  useNow,
+  count,
+  Alert,
+  Empty,
+  Loader,
+  LoadError,
+  useLoad,
+  dateLabel,
+  shiftRange,
+} from "../ui";
 
 function dateValue(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 export function Discovery() {
+  const location = useLocation();
+  const source = location.pathname + location.search;
   const [params, setParams] = useSearchParams();
-  const [input, setInput] = useState<G.PublicSearchInput>(() => ({
-    latitude: null,
-    longitude: null,
-    radiusKm: null,
-    fromDate: params.get("from") || dateValue(new Date()),
-    throughDate: params.get("through") || dateValue(new Date(Date.now() + 90 * 86400000)),
-  }));
-  const [offset, setOffset] = useState(0);
+  const page = Number(params.get("page"));
+  const offset = Number.isSafeInteger(page) && page > 1 && (page - 1) * 12 <= 10000 ? (page - 1) * 12 : 0;
+  // Nearby coordinates stay in the current page, never in URLs or persisted history.
+  const [area, setArea] = useState<{ latitude: number; longitude: number; radiusKm: number } | null>(null);
+  const input = useMemo<G.PublicSearchInput>(
+    () => ({
+      fromDate: params.get("from") || dateValue(new Date()),
+      throughDate: params.get("through") || dateValue(new Date(Date.now() + 90 * 86400000)),
+      latitude: area?.latitude ?? null,
+      longitude: area?.longitude ?? null,
+      radiusKm: area?.radiusKm ?? null,
+    }),
+    [params, area],
+  );
+  function setOffset(start: number) {
+    const next = new URLSearchParams(params);
+    if (start) {
+      next.set("page", String(1 + start / 12));
+    } else {
+      next.delete("page");
+    }
+    setParams(next);
+  }
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [nearby, setNearby] = useState(false);
@@ -28,15 +57,17 @@ export function Discovery() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setError("");
-    setOffset(0);
-    setParams({ from: String(f.get("from")), through: String(f.get("through")) }, { replace: true });
-    setInput({
-      fromDate: String(f.get("from")),
-      throughDate: String(f.get("through")),
-      latitude: nearby ? Number(latitude) : null,
-      longitude: nearby ? Number(longitude) : null,
-      radiusKm: nearby ? Number(f.get("radius")) * 1.609344 : null,
-    });
+    const next = new URLSearchParams({ from: String(f.get("from")), through: String(f.get("through")) });
+    if (params.toString() !== next.toString()) {
+      setParams(next);
+    } else if (!nearby && !area) {
+      load.refresh();
+    }
+    setArea(
+      nearby
+        ? { latitude: Number(latitude), longitude: Number(longitude), radiusKm: Number(f.get("radius")) * 1.609344 }
+        : null,
+    );
   }
   function locate() {
     setError("");
@@ -67,11 +98,11 @@ export function Discovery() {
         <div className="form-grid">
           <label>
             From date
-            <input type="date" name="from" defaultValue={input.fromDate} required />
+            <input key={input.fromDate} type="date" name="from" defaultValue={input.fromDate} required />
           </label>
           <label>
             Through date
-            <input type="date" name="through" defaultValue={input.throughDate} required />
+            <input key={input.throughDate} type="date" name="through" defaultValue={input.throughDate} required />
           </label>
         </div>
         <label className="check">
@@ -84,13 +115,10 @@ export function Discovery() {
                 setError("");
                 setLatitude("");
                 setLongitude("");
-                setOffset(0);
-                setInput((prev) => ({
-                  ...prev,
-                  latitude: null,
-                  longitude: null,
-                  radiusKm: null,
-                }));
+                if (offset) {
+                  setOffset(0);
+                }
+                setArea(null);
               }
             }}
           />
@@ -166,7 +194,7 @@ export function Discovery() {
                       <h2>
                         <Link
                           to={"/public/events/" + event.id}
-                          state={{ from: "/discover?" + params.toString() }}
+                          state={{ from: source, previous: source }}
                           aria-label={"View event · " + event.title}
                         >
                           {event.title}
@@ -212,9 +240,9 @@ export function PublicEventView({
   const state = event && availability(event, now);
   return (
     <>
-      <Link className="back" to={discoveryEnabled ? (location.state?.from ?? "/discover") : "/"}>
+      <BackLink to={discoveryEnabled ? (location.state?.from ?? "/discover") : "/"}>
         {discoveryEnabled ? "← Browse public events" : "← Home"}
-      </Link>
+      </BackLink>
       {load.loading ? (
         <Loader />
       ) : load.error ? (
@@ -247,13 +275,21 @@ export function PublicEventView({
               </p>
               {state?.open &&
                 (viewer ? (
-                  <Link className="button primary" to={"/events/" + event.id} state={{ from: location.pathname }}>
+                  <Link
+                    className="button primary"
+                    to={"/events/" + event.id}
+                    state={{ from: location.pathname, previous: location.pathname }}
+                  >
                     View signup options
                   </Link>
                 ) : (
                   <>
                     <p>Ask the organizer for an invitation if you aren’t a member.</p>
-                    <Link className="button" to={"/events/" + event.id} state={{ from: location.pathname }}>
+                    <Link
+                      className="button"
+                      to={"/events/" + event.id}
+                      state={{ from: location.pathname, previous: location.pathname }}
+                    >
                       Sign in to open signup
                     </Link>
                   </>

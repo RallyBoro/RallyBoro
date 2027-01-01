@@ -78,6 +78,16 @@ test("public discovery filters by distance, opens anonymous details, and withdra
   const visitor = await context.newPage();
   await visitor.goto("/discover");
   await expect(visitor.getByRole("heading", { name: "Browse public events", exact: true })).toBeVisible();
+  const through = visitor.getByLabel("Through date");
+  const originalDate = await through.inputValue();
+  const endDate = new Date(Date.now() + 70 * 86400000).toISOString().slice(0, 10);
+  await through.fill(endDate);
+  await visitor.getByRole("button", { name: "Search events", exact: true }).click();
+  await expect(visitor).toHaveURL(new RegExp("through=" + endDate));
+  await visitor.goBack();
+  await expect(through).toHaveValue(originalDate);
+  await visitor.goForward();
+  await expect(through).toHaveValue(endDate);
   await visitor.getByLabel("Search near a location").check();
   await visitor.getByLabel("Search latitude").fill("33");
   await visitor.getByLabel("Search longitude").fill("-96");

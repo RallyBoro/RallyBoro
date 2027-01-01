@@ -4,9 +4,9 @@ title: "RallyBoro implementation roadmap"
 
 # RallyBoro implementation roadmap
 
-Updated January 1, 2027 · Includes application abuse controls and invitation delivery checks.
+Updated January 1, 2027 · Includes keyboard focus, accessible control names and browser navigation improvements.
 
-**The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Next, prioritize [accessibility](#accessibility) and feedback from real events. Revisit deployment safeguards as traffic grows.
+**The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Next, prioritize [manual accessibility checks](#accessibility) and feedback from real events. Revisit deployment safeguards as traffic grows.
 
 ## Implementation status
 
@@ -43,8 +43,12 @@ These workstreams can proceed alongside real events. Record findings, existing s
 
 ### Accessibility
 
-- [ ] Follow an invitation, sign up for a shift, commit supplies, reconfirm and withdraw using only a keyboard. Check focus order, visible focus, dialogs, errors and status announcements. Include organizer setup and coverage.
-- [ ] Check screen reader labels, contrast, zoom, text reflow and touch targets in light and dark modes. Add browser regression coverage for issues found.
+- [x] Match the organization picker and management link to their visible names. Require an explicit **Switch** action so exploring available organizations leaves the current workspace in place.
+- [x] Move focus into supply forms, return it to the trigger after cancellation and focus action results after commitment changes. Include item, shift, event or participant details in the accessible names of repeated actions.
+- [x] Restore organization context, management sections, list pages and public search dates with browser Back and Forward. Return through the originating history entry when available and keep direct links usable. Keep nearby coordinates out of browser history.
+- [x] Add [browser regression checks](../docs/running.md#browser-workflows) for keyboard focus, dialog dismissal, accessible names, WCAG rules and navigation.
+- [ ] Complete a keyboard-only walkthrough from invitation through signup, supply changes, reconfirmation and withdrawal. Check organizer setup and coverage. Verify focus visibility, reading order, errors and announcements with screen readers.
+- [ ] Check actual browser zoom, text reflow, forced colors and touch targets on devices in light and dark modes. Verify account menu contrast and date announcements on event cards.
 
 ### Real events and ongoing operations
 

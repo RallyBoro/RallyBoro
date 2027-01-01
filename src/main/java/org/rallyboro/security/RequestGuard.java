@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -13,12 +15,27 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class RequestGuard extends OncePerRequestFilter {
   static final String ACCOUNT_ID = RequestGuard.class.getName() + ".accountId";
-  private final MinuteLimit accounts = new MinuteLimit();
-  private final MinuteLimit anonymous = new MinuteLimit();
-  private final MinuteLimit attempts = new MinuteLimit();
+  private final MinuteLimit accounts;
+  private final MinuteLimit anonymous;
+  private final MinuteLimit attempts;
   private final int graphqlRequestsPerMinute;
+  private final int loginRequestsPerMinute;
 
-  public RequestGuard(@Value("${rallyboro.graphql-requests-per-minute:600}") int graphqlRequestsPerMinute) {
+  @Autowired
+  public RequestGuard(
+      @Value("${rallyboro.graphql-requests-per-minute:600}") int graphqlRequestsPerMinute,
+      @Value("${rallyboro.login-requests-per-minute:60}") int loginRequestsPerMinute) {
+    this(graphqlRequestsPerMinute, loginRequestsPerMinute, Clock.systemUTC());
+  }
+
+  RequestGuard(int graphqlRequestsPerMinute, int loginRequestsPerMinute, Clock clock) {
+    accounts = new MinuteLimit(clock);
+    anonymous = new MinuteLimit(clock);
+    attempts = new MinuteLimit(clock);
+    if (loginRequestsPerMinute < 1) {
+      throw new IllegalArgumentException("Login requests per minute must be positive.");
+    }
+    this.loginRequestsPerMinute = loginRequestsPerMinute;
     if (graphqlRequestsPerMinute < 1) {
       throw new IllegalArgumentException("GraphQL requests per minute must be positive.");
     }
@@ -64,7 +81,7 @@ public class RequestGuard extends OncePerRequestFilter {
         response.sendError(413);
         return;
       }
-      if (path.equals("/auth/login") && !attempts.allow("login:" + request.getRemoteAddr(), 60)) {
+      if (path.equals("/auth/login") && !attempts.allow("login:" + request.getRemoteAddr(), loginRequestsPerMinute)) {
         response.setHeader("Retry-After", "60");
         response.sendError(429);
         return;

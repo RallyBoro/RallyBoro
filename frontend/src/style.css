@@ -1509,3 +1509,42 @@ progress::-moz-progress-bar {
 .invitation-preview p {
   white-space: pre-wrap;
 }
+
+.organization-switcher {
+  flex-wrap: wrap;
+}
+.org-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.org-switch .org-label {
+  margin: 0;
+}
+@media (max-width: 650px) {
+  .organization-switcher:has(.org-switch) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .org-switch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .org-switch .org-label {
+    grid-column: 1/-1;
+  }
+  .org-switch .org-picker {
+    grid-column: 1;
+  }
+  .organization-switcher:has(.org-switch) a {
+    grid-area: auto;
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .organization-switcher:has(.org-switch) > svg {
+    display: none;
+  }
+}

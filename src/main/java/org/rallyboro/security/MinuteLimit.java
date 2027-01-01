@@ -12,7 +12,11 @@ public final class MinuteLimit {
   private long minute;
 
   public MinuteLimit() {
-    this(Clock.systemUTC(), 10_000);
+    this(Clock.systemUTC());
+  }
+
+  MinuteLimit(Clock clock) {
+    this(clock, 10_000);
   }
 
   public MinuteLimit(Clock clock, int capacity) {

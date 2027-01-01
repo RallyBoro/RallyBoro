@@ -6,7 +6,7 @@ import { CalendarTools, ShiftCalendar } from "./Calendar";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { client, message } from "../api";
-import { Alert, Empty, useLoad, Loader, LoadError, BookingTime, shiftRange, useNow, shiftOpen } from "../ui";
+import { ActionResult, Empty, useLoad, Loader, LoadError, BookingTime, shiftRange, useNow, shiftOpen } from "../ui";
 import * as G from "../generated";
 import { useListing } from "./EventList";
 
@@ -59,12 +59,7 @@ export function Registrations() {
       <CancellationInbox />
       <MySupplies version={load.data} changed={load.refresh} />
       <Requests changed={load.refresh} />
-      {error && <Alert>{error}</Alert>}
-      {notice && (
-        <p role="status" className="success">
-          {notice}
-        </p>
-      )}
+      <ActionResult notice={notice} error={error} />
       {load.loading ? (
         <Loader />
       ) : load.error ? (
@@ -94,7 +89,13 @@ export function Registrations() {
                               : "Ended"}
                     </span>
                     <h2>
-                      <Link to={"/events/" + r.event.id} state={{ from: location.pathname + location.search }}>
+                      <Link
+                        to={"/events/" + r.event.id}
+                        state={{
+                          from: location.pathname + location.search,
+                          previous: location.pathname + location.search,
+                        }}
+                      >
                         {r.event.title}
                       </Link>
                     </h2>
@@ -112,7 +113,20 @@ export function Registrations() {
                         location={r.event.location}
                         shift={r.booked}
                       />
-                      <button disabled={!!busy} onClick={() => cancel(r)}>
+                      <button
+                        aria-label={
+                          busy === r.id
+                            ? "Cancelling…"
+                            : [
+                                "Cancel registration",
+                                r.booked.jobName,
+                                r.event.title,
+                                shiftRange(r.booked, r.booked.timezone),
+                              ].join(" · ")
+                        }
+                        disabled={!!busy}
+                        onClick={() => cancel(r)}
+                      >
                         {busy === r.id ? "Cancelling…" : "Cancel registration"}
                       </button>
                     </div>

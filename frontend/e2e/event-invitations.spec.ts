@@ -133,7 +133,7 @@ test("private event invitees accept without membership, return, book, and retain
   const card = guest.locator(".registration-card").filter({ hasText: title });
   await expect(card).toContainText("Confirmed");
   guest.once("dialog", (dialog) => dialog.accept());
-  await card.getByRole("button", { name: "Cancel registration", exact: true }).click();
+  await card.getByRole("button", { name: /^Cancel registration · / }).click();
   await expect(guest.getByRole("status").filter({ hasText: "Cancelled" })).toBeVisible();
   await expect(card).toHaveCount(0);
   await expect(guest.getByRole("button", { name: "History" })).toHaveCount(0);

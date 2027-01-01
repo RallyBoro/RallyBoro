@@ -1,10 +1,10 @@
 import { ManagedSupply } from "./ManagedGuests";
 import { AdjustStaffing } from "./StaffingAdjustments";
-import { useContext, useState, type FormEvent } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Package, Plus } from "lucide-react";
 import { client, message } from "../api";
-import { Session, Alert, dateLabel, useLoad } from "../ui";
+import { Session, ActionResult, Alert, dateLabel, useLoad } from "../ui";
 import * as G from "../generated";
 import "./supplies.css";
 
@@ -247,7 +247,23 @@ export function Supplies({
     !edit && !busy,
   );
   const items = load.data?.supplies ?? [];
+  const section = useRef<HTMLElement>(null);
+  const focusAfterChange = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const target = focusAfterChange.current;
+    if (target === null || load.refreshing || !section.current) {
+      return;
+    }
+    const control = edit
+      ? section.current.querySelector<HTMLElement>("form :is(input:not([type=hidden]),select,textarea,button):enabled")
+      : Array.from(section.current.querySelectorAll<HTMLButtonElement>("button[data-editor]")).find(
+          (button) => button.dataset.editor === target,
+        );
+    (control ?? section.current.querySelector("h2"))?.focus();
+    focusAfterChange.current = null;
+  }, [edit, load.refreshing]);
   function show(id: string) {
+    focusAfterChange.current = id || edit;
     setEdit(id);
     setError("");
     setNotice("");
@@ -258,7 +274,7 @@ export function Supplies({
     setError("");
     try {
       await action();
-      cancel();
+      setEdit("");
       setNotice(text);
       changed?.();
       load.refresh();
@@ -276,28 +292,23 @@ export function Supplies({
       </Alert>
     );
   }
-  if (!manager && !items.length) {
+  if (!manager && !items.length && !notice && !error) {
     return null;
   }
   return (
-    <section className="supplies" aria-label="Supplies">
+    <section ref={section} className="supplies" aria-label="Supplies">
       <div className="schedule-toolbar">
-        <h2>
+        <h2 tabIndex={-1}>
           <Package size={19} aria-hidden /> Supplies
         </h2>
         {manager && !ended && !edit && (
-          <button onClick={() => show("new")}>
+          <button data-editor="new" onClick={() => show("new")}>
             <Plus size={16} aria-hidden />
             Request supplies
           </button>
         )}
       </div>
-      {notice && (
-        <p className="success" role="status">
-          {notice}
-        </p>
-      )}
-      {error && <Alert>{error}</Alert>}
+      <ActionResult notice={notice} error={error} />
       <fieldset disabled={busy || load.refreshing}>
         {edit === "new" && <RequestForm eventId={eventId} save={save} cancel={cancel} />}
         {items.map((item) => (
@@ -335,12 +346,22 @@ export function Supplies({
             {!edit && !ended && (
               <div className="action-row">
                 {item.dates.some((d) => d.mine > 0 || d.remaining > 0) && (
-                  <button onClick={() => show("commit" + item.id)}>
+                  <button
+                    data-editor={"commit" + item.id}
+                    aria-label={(item.mine ? "Manage commitment" : "Provide supplies") + " · " + item.name}
+                    onClick={() => show("commit" + item.id)}
+                  >
                     {item.mine ? "Manage commitment" : "Provide supplies"}
                   </button>
                 )}
                 {managed && item.dates.some((d) => d.id === item.id && d.open) && (
-                  <button onClick={() => show("managed" + item.id)}>Assign guest supplies</button>
+                  <button
+                    data-editor={"managed" + item.id}
+                    aria-label={"Assign guest supplies · " + item.name}
+                    onClick={() => show("managed" + item.id)}
+                  >
+                    Assign guest supplies
+                  </button>
                 )}
                 {manager && item.quantity - item.remaining > 1 && (
                   <AdjustStaffing
@@ -352,7 +373,15 @@ export function Supplies({
                     }}
                   />
                 )}
-                {manager && <button onClick={() => show("edit" + item.id)}>Edit request</button>}
+                {manager && (
+                  <button
+                    data-editor={"edit" + item.id}
+                    aria-label={"Edit request · " + item.name}
+                    onClick={() => show("edit" + item.id)}
+                  >
+                    Edit request
+                  </button>
+                )}
               </div>
             )}
             {edit === "edit" + item.id && <RequestForm eventId={eventId} item={item} save={save} cancel={cancel} />}
@@ -388,8 +417,9 @@ export function MySupplies({
     true,
     !busy,
   );
+  const [notice, setNotice] = useState("");
   const rows = load.data?.mySupplies.filter((item) => item.eventId !== excludeEvent);
-  if (!rows?.length) {
+  if (!rows?.length && !notice && !error) {
     return null;
   }
   async function withdraw(item: G.MySuppliesQuery["mySupplies"][number]) {
@@ -398,6 +428,7 @@ export function MySupplies({
     }
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await client.request(G.CommitSupplyDocument, {
         returnKey,
@@ -411,6 +442,7 @@ export function MySupplies({
           },
         ],
       });
+      setNotice("Withdrawn · " + item.name + " · " + dateLabel(item.eventDate));
       changed?.();
     } catch (e) {
       setError(message(e));
@@ -422,15 +454,19 @@ export function MySupplies({
   return (
     <section className="supplies" aria-label="My supplies">
       <h2>{excludeEvent ? "Supplies on other dates" : "My supplies"}</h2>
-      {error && <Alert>{error}</Alert>}
-      {rows.map((item) => (
+      <ActionResult notice={notice} error={error} />
+      {rows?.map((item) => (
         <div key={item.id} className="supply-item">
           <div className="schedule-toolbar">
             <strong>
               {item.quantity} × {item.name} · {dateLabel(item.eventDate)}
               {item.awaiting && " · Awaiting reconfirmation"}
             </strong>
-            <button disabled={busy} onClick={() => withdraw(item)}>
+            <button
+              aria-label={["Withdraw", item.name, item.title, dateLabel(item.eventDate)].filter(Boolean).join(" · ")}
+              disabled={busy}
+              onClick={() => withdraw(item)}
+            >
               Withdraw
             </button>
           </div>

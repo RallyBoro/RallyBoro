@@ -1,5 +1,5 @@
 import { CalendarDays, Copy, Flag } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate, type Location } from "react-router-dom";
 import { message, errorCode } from "./api";
 import { useCallback, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type * as G from "./generated";
@@ -25,11 +25,49 @@ export function useSession() {
   return session;
 }
 
+// Only pop a known in-app visit. Bookmarks and new tabs have no return marker.
+export function BackLink({ to, children, state }: { to: string; children: ReactNode; state?: unknown }) {
+  const navigate = useNavigate();
+  const location = useLocation() as Location<{ previous?: string } | null>;
+  return (
+    <Link
+      className="back"
+      to={to}
+      replace
+      state={state}
+      onClick={(e) => {
+        if (location.state?.previous === to && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          void navigate(-1);
+        }
+      }}
+    >
+      {children}
+    </Link>
+  );
+}
+
 export function Alert({ children }: { children: ReactNode }) {
   return (
     <div className="alert" role="alert">
       {children}
     </div>
+  );
+}
+
+// Only mount for an explicit user action. Background refreshes must leave focus alone.
+export function ActionResult({ notice, error }: { notice: string; error: string }) {
+  const result = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    result.current?.focus();
+  }, [notice, error]);
+  if (!notice && !error) {
+    return null;
+  }
+  return (
+    <p ref={result} tabIndex={-1} className={error ? "alert" : "success"} role={error ? "alert" : "status"}>
+      {error || notice}
+    </p>
   );
 }
 

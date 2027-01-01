@@ -198,7 +198,7 @@ Each application instance counts attempts in fixed one-minute windows. Counters 
 | Operation | Default per minute | Counted by |
 | --- | ---: | --- |
 | GraphQL (`rallyboro.graphql-requests-per-minute`) | 600 | Account when authenticated, otherwise remote address, including invalid bearer credentials |
-| Password sign-in | 60 | Address |
+| Password sign-in (`rallyboro.login-requests-per-minute`) | 60 | Address |
 | Calendar requests | 120 | Address |
 | Registration, verification code requests and recovery (`rallyboro.account-attempts-per-minute`) | 10 each | Address, except signed-in verification uses the account |
 | Password, recovery key and email changes | 10 combined | Account, using the same account attempts setting |
@@ -217,7 +217,7 @@ When key recovery is enabled, save the recovery key in private storage. A userna
 
 Organization managers can create [group links](#organization-group-links) or single-use seven-day invitations, shared manually through their chosen channel. Individual invitation links can grant ordinary membership, all-event management, organization management, or management of one selected event. Anyone holding an unused link may accept it after signing in; share it with the intended person. The signed-out screen reveals no invitation details. Links are returned once, only hashes are stored, and managers can revoke unused invitations. Removing the issuing manager also invalidates their outstanding invitations. Do not copy these links into logs/issues/screenshots. Organization permission changes cannot remove the last manager. Member removal preserves registration history and the person's ability to cancel their own existing registrations, while revoking scoped agent tokens.
 
-The organization page lists members, invitations, event grants, and access history in pages of 25. Event and member selection uses the current corresponding page. Use the switcher beside **Manage organization** to change organizations. The event access tab lists managers for all events and extra grants per date. The creator retains automatic access while managing the organization. See [decision 004](decisions/004-local-accounts-and-scoped-access.md) for scope and limits.
+The organization page lists members, invitations, event grants, and access history in pages of 25. Event and member selection uses the current corresponding page. Choose an organization under **Switch organization**, then activate **Switch**. Changing the selection alone leaves the current workspace active. Browser Back and Forward revisit previous workspaces in the same session. The event access tab lists managers for all events and extra grants per date. The creator retains automatic access while managing the organization. See [decision 004](decisions/004-local-accounts-and-scoped-access.md) for scope and limits.
 
 ### Optional Google, Microsoft and Facebook sign-in
 
@@ -269,6 +269,10 @@ The [lint configuration](../frontend/.oxlintrc.json) checks hook dependencies, p
 
 ### Browser workflows
 
+The staffing workflows run [axe-core checks](../frontend/e2e/accessibility.ts) on the supply commitment form and pending reconfirmations. They wait for fonts and CSS transitions, then report only WCAG rule IDs and counts. Keyboard checks exercise focus, cancellation and dialog dismissal separately. These checks complement manual screen reader, zoom and device testing.
+
+When checking navigation, start on a paginated list, open an event and use its return link. Browser Back should then go to the preceding list page. Also verify a direct event URL without prior in-app history. Public discovery stores dates and pagination in the URL. Nearby coordinates stay on the current search page and must be entered again after leaving it.
+
 For frontend-only work under Node 24, run `npm ci` and `npm run dev` in `frontend/`. Vite proxies API and authentication routes to a local Spring server on 8080. Use the same-origin packaged application for OIDC callback verification.
 
 To test the complete UI in isolation:
@@ -286,7 +290,7 @@ The test host is compiled only under test sources, binds host loopback 18080, an
 
 The runner reuses one compilation across the layout sweeps and workflow tests. Each configuration starts its own application and disposable database. Playwright runs up to three viewport projects concurrently. Each project has its own organization, accounts and billing state. Tests within a project run sequentially, as do the layout audits. Use `scripts/test-ui.sh --workers=1` for serial workflows. The disposable host uses the existing test password encoder and checks the staffing email queue every 500 ms. The application default stays at 15 seconds.
 
-Automated suites use isolated applications, disposable databases and synthetic accounts. All Playwright sessions share one loopback address. The disposable browser host sets `rallyboro.graphql-requests-per-minute` to 2,400 so the suite can run at CI speed. The application default is 600 per account or anonymous address per minute. This setting does not change login or calendar limits.
+Automated suites use isolated applications, disposable databases and synthetic accounts. All Playwright sessions share one loopback address. The disposable browser host sets `rallyboro.graphql-requests-per-minute` to 2,400 so the suite can run at CI speed. The application default is 600 per account or anonymous address per minute. The disposable host also raises password sign-ins from 60 to 240 per minute because all three viewport projects use the same address. Calendar limits stay unchanged.
 
 Backup/restore covers users, memberships, staffing, retry receipts, token hashes, and migration history. Do not copy sessions or deployment credentials into a backup archive. Restore with external authentication configuration appropriate to the destination; validate membership and permissions before sharing access.
 

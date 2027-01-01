@@ -12,7 +12,7 @@ import {
 import { ArrowLeft, CalendarDays, Check, Clock3, LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
 import { EvaluationNotice, FundingHelp, OpenSignups, saveWithFunding } from "./EventActions";
 import { client, errorCode, message } from "../api";
-import { useSession, supportedZone, today, dateLabel, Alert, useLoad, Loader, LoadError } from "../ui";
+import { BackLink, useSession, supportedZone, today, dateLabel, Alert, useLoad, Loader, LoadError } from "../ui";
 import * as G from "../generated";
 import { QuestionEditor, readQuestions } from "./Questions";
 import "./editor.css";
@@ -652,7 +652,7 @@ export function EventEditor() {
         setEditing("");
         setSaved({ key, text: notice });
         if (!id) {
-          void navigate("/events/" + key + "/edit", { replace: true });
+          void navigate("/events/" + key + "/edit", { replace: true, state: location.state });
         } else {
           load.refresh();
         }
@@ -836,9 +836,12 @@ export function EventEditor() {
 
   return (
     <div className="event-editor" ref={editor}>
-      <Link className="back" state={location.state} to={event ? "/events/" + event.id : (location.state?.from ?? "/")}>
+      <BackLink
+        state={event ? location.state : undefined}
+        to={event ? "/events/" + event.id : (location.state?.from ?? "/")}
+      >
         <ArrowLeft size={16} aria-hidden /> {event ? "View event" : "All events"}
-      </Link>
+      </BackLink>
       <div className="page-heading">
         <h1>{event ? "Edit event" : "Create an event"}</h1>
       </div>

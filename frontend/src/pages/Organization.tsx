@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { LinkExpiry, ShareCode } from "./GroupLink";
 import { SharedContact } from "./Contacts";
 import { client, message } from "../api";
@@ -60,7 +60,9 @@ export function Organization() {
   const { organization, viewer, reload } = useSession();
   const org = organization.organizationId;
   const tabs = ["Members & invitations", "Event access", "Access history"];
-  const [tab, setTab] = useState(tabs[0]);
+  const [params, setParams] = useSearchParams();
+  const sections = ["members", "access", "history"];
+  const tab = tabs[sections.indexOf(params.get("section") ?? "")] ?? tabs[0];
   const [scope, setScope] = useState("volunteer");
   const showEvents = tab === tabs[1] || (tab === tabs[0] && scope === "event");
   const [memberOffset, setMemberOffset] = useState(0),
@@ -244,7 +246,7 @@ export function Organization() {
               if (name === tab) {
                 return;
               }
-              setTab(name);
+              setParams(name === tabs[0] ? {} : { section: sections[tabs.indexOf(name)] });
               setNotice("");
               setError("");
               setEventId("");

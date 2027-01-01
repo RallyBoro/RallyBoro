@@ -1,3 +1,4 @@
+import { checkAccessibility } from "./accessibility";
 import { operation } from "./graphql";
 import { test, expect, type Page } from "@playwright/test";
 import type {
@@ -351,9 +352,13 @@ test("grantEventAccess_ChangedEventPage_ClearsGrantAndInvitationTargets", async 
     }
     return route.continue();
   });
-  await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
+  await page.getByRole("link", { name: "Manage organization", exact: true }).click();
   await page.getByRole("button", { name: "Event access", exact: true }).click();
   await expect(page.getByText("Individual grants · Test organizer")).toHaveCount(25);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Members & invitations" })).toHaveAttribute("aria-pressed", "true");
+  await page.goForward();
+  await expect(page.getByRole("button", { name: "Event access", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Manage access" }).first().click();
   await expect(page.getByRole("button", { name: "Grant event access" })).toBeVisible();
   await page.getByRole("button", { name: "Next events" }).click();
@@ -456,6 +461,10 @@ test("browseEvents_EndedShiftAndLongVenue_PreservesPageAndFitsScreen", async ({ 
   await page.getByRole("link", { name: "Back to Events" }).click();
   await expect(link).toBeVisible();
   await expect(page.getByText("Page 2")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(link).toBeVisible();
   if (info.project.name === "mobile") {
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await fits()).toBe(true);
@@ -495,9 +504,20 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
   try {
     await login(volunteer, "volunteer");
     await volunteer.goto(page.url());
-    await volunteer.getByRole("button", { name: "Provide supplies" }).click();
+    const provide = volunteer.getByRole("button", { name: "Provide supplies · Chairs" });
+    const quantity = volunteer.getByLabel("My total per selected date");
+    await provide.press("Enter");
+    await expect(quantity).toBeFocused();
+    await volunteer.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+    await expect(provide).toBeFocused();
+    await provide.press("Enter");
+    await expect(quantity).toBeFocused();
+    await checkAccessibility(volunteer);
     await volunteer.getByLabel("My total per selected date").fill("3");
-    await volunteer.getByRole("button", { name: "Confirm quantity" }).click();
+    await volunteer.keyboard.press("Tab");
+    await expect(volunteer.getByRole("button", { name: "Confirm quantity" })).toBeFocused();
+    await volunteer.keyboard.press("Enter");
+    await expect(volunteer.getByRole("status").filter({ hasText: "Commitment saved." })).toBeFocused();
     await expect(volunteer.getByText("3 of 5 committed · 2 needed")).toBeVisible();
     await expect(volunteer.getByText(/Contributors \(/)).toHaveCount(0);
     await page.reload();
@@ -506,7 +526,8 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
     await expect(printOptions.getByLabel("Supply checklist")).toBeChecked();
     await expect(page.locator(".event-print")).toContainText("5 requested · 3 committed · 2 outstanding");
     await expect(page.locator(".event-print")).toContainText("Returned");
-    await printOptions.getByRole("button", { name: "Close" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Print event" })).toBeFocused();
     await page.getByRole("button", { name: "Reduce quantity" }).click();
     const reduction = page.getByRole("dialog", { name: "Reduce quantity" });
     await reduction.getByRole("spinbutton").last().fill("2");
@@ -517,7 +538,8 @@ test("commitSupply_OvernightEventWithoutShifts_AllowsCommitAndWithdrawal", async
     await volunteer.reload();
     await volunteer.getByRole("button", { name: "Manage commitment" }).click();
     await volunteer.getByRole("combobox", { name: "Action", exact: true }).selectOption("withdraw");
-    await volunteer.getByRole("button", { name: "Confirm withdrawal" }).click();
+    await volunteer.getByRole("button", { name: "Confirm withdrawal" }).press("Enter");
+    await expect(volunteer.getByRole("status").filter({ hasText: "Commitment withdrawn." })).toBeFocused();
     await expect(volunteer.getByText("0 of 2 committed · 2 needed")).toBeVisible();
   } finally {
     await volunteer.close();
@@ -754,7 +776,9 @@ test("approval keeps the place open until a manager confirms the application", a
   await second.goto("/my-registrations");
   const responses = second.getByRole("region", { name: "Schedule responses" });
   await expect(responses).toContainText("09:15");
-  await responses.getByRole("button", { name: "Reconfirm", exact: true }).click();
+  await checkAccessibility(second);
+  await responses.getByRole("button", { name: /^Reconfirm · .*Gate/ }).press("Enter");
+  await expect(responses.getByRole("status")).toBeFocused();
   await expect(responses).toContainText("Reconfirmed");
   await page.reload();
   await expect(slot).toContainText("1/1 filled");

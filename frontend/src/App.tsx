@@ -13,7 +13,7 @@ import {
   KeyRound,
   Plus,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useLocation, type Location } from "react-router-dom";
 import { client, csrf, errorCode } from "./api";
 import * as G from "./generated";
@@ -95,11 +95,10 @@ export function App() {
   }, []);
   const [version, bump] = useState(0);
   const [selected, setSelected] = useState("");
-  useEffect(() => {
-    if (location.state?.organization) {
-      setSelected(location.state.organization);
-    }
-  }, [location.key, location.state]);
+  // Links inherit the current workspace. Remember it per history entry for Back and Forward.
+  const [workspaces] = useState(() => new Map<string, string>());
+  const workspace = location.state?.organization ?? workspaces.get(location.key) ?? selected;
+  const [pending, setPending] = useState("");
   const session = useLoad(async () => {
     const config = await client.request(G.AppInfoDocument);
     try {
@@ -115,6 +114,14 @@ export function App() {
       return { ...config, viewer: undefined };
     }
   }, [version]);
+  const viewer = session.data?.viewer;
+  const billingOrg =
+    location.pathname === "/organizations/billing" || location.pathname === "/organizations/pricing"
+      ? new URLSearchParams(location.search).get("organization")
+      : null;
+  const organization =
+    viewer?.memberships.find((m) => m.organizationId === (billingOrg ?? workspace)) ?? viewer?.memberships[0];
+  const currentId = organization?.organizationId;
   const discoveryEnabled = session.data?.appInfo.publicDiscoveryEnabled ?? false;
   useEffect(() => {
     if (menu.current) {
@@ -148,7 +155,14 @@ export function App() {
     });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [location.pathname, session.loading]);
+  }, [location.pathname, session.loading, currentId]);
+  useLayoutEffect(() => {
+    setPending("");
+    if (currentId) {
+      workspaces.set(location.key, currentId);
+      setSelected(currentId);
+    }
+  }, [location.key, currentId, workspaces]);
   if (session.loading) {
     return <Loader />;
   }
@@ -157,7 +171,6 @@ export function App() {
     return <Unsubscribe key={unsubscribe} value={unsubscribe} />;
   }
   const guest = location.pathname === "/guest" || location.pathname.startsWith("/guest-invite/");
-  const viewer = session.data?.viewer;
   const guestEmail = session.data?.appInfo.guestEmailEnabled ?? false;
   if (
     guest ||
@@ -258,12 +271,6 @@ export function App() {
     );
   }
 
-  const billingOrg =
-    location.pathname === "/organizations/billing" || location.pathname === "/organizations/pricing"
-      ? new URLSearchParams(location.search).get("organization")
-      : null;
-  const organization =
-    viewer.memberships.find((m) => m.organizationId === (billingOrg ?? selected)) ?? viewer.memberships[0];
   const billingMode = session.data.appInfo.billingMode;
   const canBuy = billingMode === "ENABLED" && organization?.canOrganize;
   const canPreview = billingMode === "EVALUATION" && organization?.canOrganize;
@@ -282,6 +289,7 @@ export function App() {
         throw new Error();
       }
       void detachBrowser();
+      workspaces.clear();
       setSelected("");
       bump((v) => v + 1);
     } catch {
@@ -293,8 +301,7 @@ export function App() {
     bump((v) => v + 1);
   }
   function joined(id: string) {
-    setSelected(id);
-    void navigate("/", { replace: true });
+    void navigate("/", { replace: true, state: { organization: id } });
     bump((v) => v + 1);
   }
   const content = (
@@ -374,32 +381,43 @@ export function App() {
           <div className="organization-bar">
             <div className="organization-switcher">
               <UsersRound size={18} aria-hidden />
-              <span className="org-label">
-                {viewer.memberships.length > 1 ? "Switch organization" : "Current organization"}
-              </span>
               {viewer.memberships.length > 1 ? (
-                <select
-                  className="org-picker"
-                  aria-label="Organization"
-                  value={organization.organizationId}
-                  onChange={(e) =>
-                    navigate(
-                      location.pathname === "/organizations" &&
-                        viewer.memberships.find((m) => m.organizationId === e.target.value)?.canManage
-                        ? "/organizations"
-                        : "/",
-                      { state: { organization: e.target.value } },
-                    )
-                  }
+                <form
+                  className="org-switch"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const target = viewer.memberships.find((m) => m.organizationId === pending);
+                    if (!target || target.organizationId === currentId) {
+                      return;
+                    }
+                    setPending("");
+                    void navigate(location.pathname === "/organizations" && target.canManage ? "/organizations" : "/", {
+                      state: { organization: target.organizationId },
+                    });
+                  }}
                 >
-                  {viewer.memberships.map((m) => (
-                    <option key={m.organizationId} value={m.organizationId}>
-                      {m.organizationName}
-                    </option>
-                  ))}
-                </select>
+                  <label className="org-label" htmlFor="organization-picker">
+                    Switch organization
+                  </label>
+                  <select
+                    id="organization-picker"
+                    className="org-picker"
+                    value={pending || currentId}
+                    onChange={(e) => setPending(e.target.value)}
+                  >
+                    {viewer.memberships.map((m) => (
+                      <option key={m.organizationId} value={m.organizationId}>
+                        {m.organizationName}
+                      </option>
+                    ))}
+                  </select>
+                  <button disabled={!pending || pending === currentId}>Switch</button>
+                </form>
               ) : (
-                <span className="organization-name">{organization.organizationName}</span>
+                <>
+                  <span className="org-label">Current organization</span>
+                  <span className="organization-name">{organization.organizationName}</span>
+                </>
               )}
 
               {(canBuy || canPreview) && (
@@ -414,11 +432,7 @@ export function App() {
                   {canBuy ? "Billing" : "Pricing"}
                 </NavLink>
               )}
-              {organization.canManage && (
-                <NavLink aria-label="Organization" to="/organizations">
-                  Manage organization
-                </NavLink>
-              )}
+              {organization.canManage && <NavLink to="/organizations">Manage organization</NavLink>}
             </div>
           </div>
         )}

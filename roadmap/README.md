@@ -6,7 +6,7 @@ title: "RallyBoro implementation roadmap"
 
 Updated December 31, 2026 · Includes [shift queues](https://github.com/RallyBoro/RallyBoro/pull/64), [evaluation mode](https://github.com/RallyBoro/RallyBoro/pull/65), [organizer cancellations](https://github.com/RallyBoro/RallyBoro/pull/66) and schedule reconfirmation.
 
-**The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Next, deliver [reusable organization links and opt-in event emails](#organization-links-and-event-emails) before the abuse prevention and security audit. Accessibility work and feedback from real events can proceed alongside these changes.
+**The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Next, deliver [opt-in event emails](#organization-links-and-event-emails) before the abuse prevention and security audit. Accessibility work and feedback from real events can proceed alongside these changes.
 
 ## Implementation status
 
@@ -16,7 +16,7 @@ Updated December 31, 2026 · Includes [shift queues](https://github.com/RallyBor
 | --- | --- | --- |
 | [1 · Foundation](01-runnable-foundation.md) | Containerized application, PostgreSQL migrations, health checks and pilot recovery exercises | Rehearse upgrades and recovery on an isolated copy of the hosted configuration |
 | [2 · First staffing workflow](02-first-staffing-workflow.md) | Events, jobs, shifts, signup, cancellation, organizer assignments and coverage | Retain the pilot workflow as a regression check |
-| [3 · Participation](03-broader-participation.md) | [Shared ownership and transfer](03-broader-participation.md#organization-ownership), scoped permissions, local and social accounts, invitations, [organizer-managed guests](03-broader-participation.md#organizer-managed-guests), guest access and [account import](03-broader-participation.md#import-guest-commitments), optional email recovery, consent-based contact sharing, optional discovery, [guest retention](03-broader-participation.md#data-retention) and [self-service account deletion](03-broader-participation.md#self-service-account-deletion) | [Reusable organization links and member event emails](03-broader-participation.md#planned-invitations). Dependent registration deferred pending pilot feedback |
+| [3 · Participation](03-broader-participation.md) | [Shared ownership and transfer](03-broader-participation.md#organization-ownership), scoped permissions, local and social accounts, individual invitations and [reusable organization links](03-broader-participation.md#reusable-organization-invitation-links), [organizer-managed guests](03-broader-participation.md#organizer-managed-guests), guest access and [account import](03-broader-participation.md#import-guest-commitments), optional email recovery, consent-based contact sharing, optional discovery, [guest retention](03-broader-participation.md#data-retention) and [self-service account deletion](03-broader-participation.md#self-service-account-deletion) | [Member event emails](03-broader-participation.md#member-event-invitations). Dependent registration deferred pending pilot feedback |
 | [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices, opt-in schedule email, reassignment, explicit shift and supply reductions and [answer retention](../docs/running.md#data-retention) | [Deployment procedure documented](04-staffing-controls.md#deployment-settings). No further work planned |
 | [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions | Keep automatic recurrence and batch signup outside the current scope |
 | [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links, live coverage, printable check-in rosters, supply checklists, PWA installation and opt-in Web Push | [Member event email delivery](06-notifications-calendars-outputs.md#planned-invitation-delivery), real-device verification and deferred reporting |
@@ -30,12 +30,12 @@ These workstreams can proceed alongside real events. Record findings, existing s
 
 ### Organization links and event emails
 
-1. [ ] **[Reusable organization invitation links](03-broader-participation.md#reusable-organization-invitation-links).** Let managers share one volunteer membership link through an existing mailing list or QR code. RallyBoro does not need to send email.
+1. [x] **[Reusable organization invitation links](03-broader-participation.md#reusable-organization-invitation-links).** Managers can share one volunteer membership link through an existing mailing list or QR code. RallyBoro does not need to send email.
 2. [ ] **[Member event emails](03-broader-participation.md#member-event-invitations).** Let any organization invite consenting members to published events using the [delivery safeguards](06-notifications-calendars-outputs.md#planned-invitation-delivery).
 
 ### Abuse prevention and security
 
-Start the audit after both invitation features are in place.
+Start the audit after member event emails are in place.
 
 - [ ] Check that group links grant only volunteer membership, respect expiry and revocation, and cannot restore removed memberships. Review event email authorization, recipient privacy, sending limits, duplicate suppression and consent at delivery.
 - [ ] Inventory request limits and quotas for registration, sign-in, recovery, invitations, guest access, organization and event creation, and GraphQL. Check ordinary peak usage such as many volunteers signing up from the same venue.

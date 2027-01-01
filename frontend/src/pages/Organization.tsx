@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { LinkExpiry, ShareCode } from "./GroupLink";
 import { SharedContact } from "./Contacts";
 import { client, message } from "../api";
 import { Alert, CopyButton, dateLabel, Loader, LoadError, useLoad, useSession } from "../ui";
@@ -120,6 +121,41 @@ export function Organization() {
     [notice, setNotice] = useState(""),
     [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
+  const current = invitations.data?.organizationShareLink;
+  const [group, setGroup] = useState<G.CreateOrganizationShareLinkMutation["createOrganizationShareLink"]>();
+  const [days, setDays] = useState("7");
+  function changeLink(revoke: boolean) {
+    if (
+      current &&
+      !confirm(
+        (revoke ? "Revoke" : "Replace") +
+          " this group link? The old link and QR code will stop working. Existing members keep their access.",
+      )
+    ) {
+      return;
+    }
+    void run(
+      async () => {
+        try {
+          if (revoke && current) {
+            await client.request(G.RevokeInvitationDocument, { organizationId: org, id: current.id });
+            setGroup(undefined);
+          } else {
+            const result = await client.request(G.CreateOrganizationShareLinkDocument, {
+              organizationId: org,
+              expiresInDays: days ? Number(days) : null,
+              replaceId: current?.id,
+            });
+            setGroup(result.createOrganizationShareLink);
+          }
+        } catch (error) {
+          invitations.refresh();
+          throw error;
+        }
+      },
+      revoke ? "Group link revoked." : "Group link ready. Save the link or QR code now.",
+    );
+  }
   function refresh() {
     members.refresh();
     invitations.refresh();
@@ -345,7 +381,56 @@ export function Organization() {
             />
           </section>
           <section className="panel">
-            <h2>Invitations</h2>
+            <h2>Invite a group</h2>
+            <p>
+              Share one link or QR code with your mailing list. Anyone with the link, even if forwarded, can sign in and
+              join this organization as a volunteer.
+            </p>
+            {invitations.data && (
+              <>
+                {current && (
+                  <>
+                    <p>
+                      <strong>{current.status === "AVAILABLE" ? "Current group link" : "Inactive group link"}</strong> ·{" "}
+                      {current.expiresAt ? "Expires " + new Date(current.expiresAt).toLocaleString() : "No expiry"}
+                    </p>
+                    {current.status === "AVAILABLE" && group?.invitation.id === current.id ? (
+                      <>
+                        <ShareCode
+                          key={current.id}
+                          organization
+                          url={new URL("/invite/" + group.token, window.location.origin).href}
+                        />
+                        <button onClick={() => setGroup(undefined)}>Dismiss group link</button>
+                      </>
+                    ) : (
+                      <p className="small">
+                        {current.status === "AVAILABLE"
+                          ? "Use your saved copy or replace the link if you lost it."
+                          : "Replace the link to invite more volunteers."}
+                      </p>
+                    )}
+                  </>
+                )}
+                <div className="invitation-form">
+                  {current && <h3>Replacement settings</h3>}
+                  <LinkExpiry days={days} onChange={setDays} busy={busy} />
+                  <div className="action-row">
+                    <button disabled={busy} onClick={() => changeLink(false)}>
+                      {current ? "Replace group link" : "Create group link"}
+                    </button>
+                    {current && (
+                      <button disabled={busy} onClick={() => changeLink(true)}>
+                        Revoke group link
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+          <section className="panel">
+            <h2>Individual invitations</h2>
             {link && (
               <section className="info">
                 <h2>Share invitation</h2>
@@ -414,7 +499,9 @@ export function Organization() {
                 Create invitation
               </button>
             </form>
-            {invitations.data?.organizationInvitations.length === 0 && <p className="muted">No invitations yet.</p>}
+            {invitations.data?.organizationInvitations.length === 0 && (
+              <p className="muted">No individual invitations yet.</p>
+            )}
             {invitations.loading ? (
               <Loader />
             ) : invitations.error ? (
@@ -433,7 +520,8 @@ export function Organization() {
                             : "Volunteer"}
                     </strong>
                     <span className="small muted">
-                      {invitation.status} · Expires {new Date(invitation.expiresAt).toLocaleString()}
+                      {invitation.status}
+                      {invitation.expiresAt && " · Expires " + new Date(invitation.expiresAt).toLocaleString()}
                     </span>
                   </div>
                   {invitation.status === "AVAILABLE" && (

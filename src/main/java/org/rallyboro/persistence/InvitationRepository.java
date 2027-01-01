@@ -11,9 +11,11 @@ public interface InvitationRepository extends LockedRepository<InvitationEntity,
 
   Optional<InvitationEntity> findByTokenHash(String hash);
 
-  long countByOrganizationIdAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(UUID org, Instant now);
+  Optional<InvitationEntity> findByOrganizationIdAndReusableTrueAndRevokedFalse(UUID org);
 
-  List<InvitationEntity> findByOrganizationId(UUID org, Pageable page);
+  long countByOrganizationIdAndReusableFalseAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(UUID org, Instant now);
+
+  List<InvitationEntity> findByOrganizationIdAndReusableFalse(UUID org, Pageable page);
 
   List<InvitationEntity> findByOrganizationIdAndCreatedByAndAcceptedByIsNull(UUID org, UUID user);
 

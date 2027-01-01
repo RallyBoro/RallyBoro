@@ -49,11 +49,11 @@ With [encrypted contact storage](../docs/running.md#optional-contact-sharing) en
 
 Removing membership clears its selections. Canceling the last confirmed shift clears the event selections. Recovery email stays private. Sharing is optional and does not authorize export. See the [contact API](../docs/api.md#contact-preferences-and-event-management) and [PR #46](https://github.com/RallyBoro/RallyBoro/pull/46).
 
-## Planned invitations
+## Organization invitations
 
 ### Reusable organization invitation links
 
-Build this first. Organization managers can share one link or QR code with a mailing list, at a meeting or through another channel. Follow the [event group link pattern](../docs/api.md#group-signup-links) for configurable expiration, including no expiration, revocation and replacement. This works without SMTP or organization verification.
+Organization managers can [create a reusable link or download a QR code](../docs/running.md#organization-group-links) for a mailing list or meeting. Choose an expiration or keep the link active until revoked or replaced. This works without SMTP or organization verification.
 
 - Require a registered account and explicit acceptance after showing the organization and role. Each eligible person can use the same link.
 - Grant volunteer membership only. Keep the existing seven-day, single-use links for individual invitations, including grants of organizer or manager permissions.
@@ -62,7 +62,7 @@ Build this first. Organization managers can share one link or QR code with a mai
 
 ### Member event invitations
 
-Any organization can invite existing members to a published event. Organizers can select individual eligible members or all eligible members. Members already have event access, so the email links to signup without creating a new access grant or booking.
+Planned next. Let any organization invite existing members to a published event. Organizers can select individual eligible members or all eligible members. Members already have event access, so the email links to signup without creating a new access grant or booking.
 
 Add an opt-in for event invitations per organization, off by default for existing and new members. Members can receive invitations at a verified address without sharing it with organizers. Sharing a contact address alone never opts someone in. Members can withdraw consent in settings or unsubscribe from the email. Leaving the organization clears consent.
 

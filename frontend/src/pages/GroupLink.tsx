@@ -9,7 +9,37 @@ export function invitationUrl(grant: G.CreateEventInvitationMutation["createEven
   return new URL(path + grant.token, window.location.origin).href;
 }
 
-function ShareCode({ url, onSaved }: { url: string; onSaved: () => void }) {
+export function LinkExpiry({
+  days,
+  onChange,
+  busy,
+}: {
+  days: string;
+  onChange: (value: string) => void;
+  busy: boolean;
+}) {
+  return (
+    <label>
+      Link expires
+      <select value={days} onChange={(e) => onChange(e.target.value)} disabled={busy}>
+        <option value="1">After 24 hours</option>
+        <option value="7">After 7 days</option>
+        <option value="30">After 30 days</option>
+        <option value="">Never</option>
+      </select>
+    </label>
+  );
+}
+
+export function ShareCode({
+  url,
+  onSaved,
+  organization = false,
+}: {
+  url: string;
+  onSaved?: () => void;
+  organization?: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   function download() {
     if (!canvas.current) {
@@ -17,14 +47,14 @@ function ShareCode({ url, onSaved }: { url: string; onSaved: () => void }) {
     }
     const anchor = document.createElement("a");
     anchor.href = canvas.current.toDataURL("image/png");
-    anchor.download = "rallyboro-event.png";
+    anchor.download = organization ? "rallyboro-organization.png" : "rallyboro-event.png";
     anchor.click();
-    onSaved();
+    onSaved?.();
   }
   return (
     <div className="info">
       <label>
-        Group signup link
+        {organization ? "Organization group link" : "Group signup link"}
         <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
       </label>
       <p className="small">
@@ -36,7 +66,7 @@ function ShareCode({ url, onSaved }: { url: string; onSaved: () => void }) {
         marginSize={4}
         size={768}
         level="M"
-        title="Group signup QR code"
+        title={organization ? "Organization group QR code" : "Group signup QR code"}
         className="group-qr"
       />
       <div className="action-row">
@@ -178,15 +208,7 @@ export function GroupLink({
             (!current || replacing) && (
               <div className="member-row">
                 {current && <h3>Replacement settings</h3>}
-                <label>
-                  Link expires
-                  <select value={days} onChange={(e) => setDays(e.target.value)} disabled={busy}>
-                    <option value="1">After 24 hours</option>
-                    <option value="7">After 7 days</option>
-                    <option value="30">After 30 days</option>
-                    <option value="">Never</option>
-                  </select>
-                </label>
+                <LinkExpiry days={days} onChange={setDays} busy={busy} />
                 <label className="check">
                   <input
                     type="checkbox"

@@ -200,3 +200,56 @@ test("deleteAccount_Confirmed_SignsOutAndReleasesUsername", async ({ page }) => 
   await register(page, username, "New volunteer");
   await expect(page.getByRole("heading", { name: "Invited events", exact: true })).toBeVisible();
 });
+
+test("organizationGroupLink_MultipleVolunteers_JoinsWithoutManagementAndSupportsRotation", async ({
+  page,
+  browser,
+}) => {
+  const suffix = randomUUID().slice(0, 14);
+  await page.goto("/login");
+  await register(page, "board_" + suffix, "Membership chair");
+  await expect(page.getByRole("heading", { name: "Invited events", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Create organization", exact: true }).click();
+  await page.getByLabel("Organization name").fill("Community garden");
+  await page.getByRole("button", { name: "Create organization", exact: true }).click();
+  await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
+  const expiry = page.getByLabel("Link expires");
+  await expect(expiry).toHaveValue("7");
+  await expiry.selectOption("");
+  await page.getByRole("button", { name: "Create group link" }).click();
+  const field = page.getByLabel("Organization group link");
+  const url = await field.inputValue();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download QR code" }).click();
+  expect((await download).suggestedFilename()).toBe("rallyboro-organization.png");
+  for (const index of [1, 2]) {
+    const volunteer = await browser.newPage({ viewport: page.viewportSize() });
+    await volunteer.goto(url);
+    await expect(volunteer.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(volunteer.getByText("Community garden")).toHaveCount(0);
+    await register(volunteer, "garden_" + index + "_" + suffix, "Garden volunteer " + index);
+    await expect(volunteer.getByRole("heading", { name: "Community garden", exact: true })).toBeVisible();
+    await expect(volunteer.getByText("Join this organization as a volunteer.")).toBeVisible();
+    await expect(volunteer.getByText(/No expiry/)).toBeVisible();
+    await volunteer.getByRole("button", { name: "Accept invitation" }).click();
+    await expect(volunteer.getByRole("heading", { name: "Find your next shift", exact: true })).toBeVisible();
+    await expect(volunteer.getByRole("link", { name: /^(Organization|Team)$/ })).toHaveCount(0);
+    await volunteer.close();
+  }
+  await page.reload();
+  await expect(page.getByText("Current group link")).toBeVisible();
+  await expect(field).toHaveCount(0);
+  await expiry.selectOption("30");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Replace group link" }).click();
+  const next = await field.inputValue();
+  expect(next).not.toBe(url);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Revoke group link" }).click();
+  await expect(page.getByRole("button", { name: "Create group link" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Garden volunteer 2", exact: true })).toBeVisible();
+  for (const revoked of [url, next]) {
+    await page.goto(revoked);
+    await expect(page.getByRole("alert")).toContainText("This invitation is unavailable");
+  }
+});

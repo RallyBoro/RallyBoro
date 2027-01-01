@@ -198,7 +198,7 @@ Each application instance counts attempts in fixed one-minute windows. Counters 
 | Operation | Default per minute | Counted by |
 | --- | ---: | --- |
 | GraphQL (`rallyboro.graphql-requests-per-minute`) | 600 | Account when authenticated, otherwise remote address, including invalid bearer credentials |
-| Password sign-in | 60 | Address |
+| Password sign-in (`rallyboro.login-requests-per-minute`) | 60 | Address |
 | Calendar requests | 120 | Address |
 | Registration, verification code requests and recovery (`rallyboro.account-attempts-per-minute`) | 10 each | Address, except signed-in verification uses the account |
 | Password, recovery key and email changes | 10 combined | Account, using the same account attempts setting |
@@ -290,7 +290,7 @@ The test host is compiled only under test sources, binds host loopback 18080, an
 
 The runner reuses one compilation across the layout sweeps and workflow tests. Each configuration starts its own application and disposable database. Playwright runs up to three viewport projects concurrently. Each project has its own organization, accounts and billing state. Tests within a project run sequentially, as do the layout audits. Use `scripts/test-ui.sh --workers=1` for serial workflows. The disposable host uses the existing test password encoder and checks the staffing email queue every 500 ms. The application default stays at 15 seconds.
 
-Automated suites use isolated applications, disposable databases and synthetic accounts. All Playwright sessions share one loopback address. The disposable browser host sets `rallyboro.graphql-requests-per-minute` to 2,400 so the suite can run at CI speed. The application default is 600 per account or anonymous address per minute. This setting does not change login or calendar limits.
+Automated suites use isolated applications, disposable databases and synthetic accounts. All Playwright sessions share one loopback address. The disposable browser host sets `rallyboro.graphql-requests-per-minute` to 2,400 so the suite can run at CI speed. The application default is 600 per account or anonymous address per minute. The disposable host also raises password sign-ins from 60 to 240 per minute because all three viewport projects use the same address. Calendar limits stay unchanged.
 
 Backup/restore covers users, memberships, staffing, retry receipts, token hashes, and migration history. Do not copy sessions or deployment credentials into a backup archive. Restore with external authentication configuration appropriate to the destination; validate membership and permissions before sharing access.
 

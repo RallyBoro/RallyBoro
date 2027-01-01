@@ -123,6 +123,17 @@ public class OrganizationController {
     return organizations.create(access.actor(principal), name);
   }
 
+  @QueryMapping
+  public Invitation organizationShareLink(Principal principal, @Argument UUID organizationId) {
+    return organizations.shareLink(access.actor(principal), organizationId);
+  }
+
+  @MutationMapping
+  public InvitationGrant createOrganizationShareLink(
+      Principal principal, @Argument UUID organizationId, @Argument Integer expiresInDays, @Argument UUID replaceId) {
+    return organizations.createShareLink(access.actor(principal), organizationId, expiresInDays, replaceId);
+  }
+
   @MutationMapping
   public InvitationGrant createInvitation(
       Principal principal,

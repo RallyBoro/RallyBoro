@@ -27,7 +27,7 @@ Under **Account → API keys & integrations**, create a named key. Use `Authoriz
 | Verified email | `requestEmailVerification`, `recoveryEmail`, `changeRecoveryEmail`, `requestPasswordReset`, `resetPassword` |
 | Local accounts | `registerAccount`, `recoverAccount` (signed out), `changePassword`, `rotateRecoveryKey` (browser session) |
 | Organizations | `createOrganization`, `setMembershipPermissions`, `removeMember` (browser session) |
-| Invitations | `createInvitation`, `invitation`, `acceptInvitation`, `organizationInvitations`, `revokeInvitation` (browser session) |
+| Invitations | `createInvitation`, `createOrganizationShareLink`, `organizationShareLink`, `invitation`, `acceptInvitation`, `organizationInvitations`, `revokeInvitation` (browser session) |
 | Scoped event access | `eventAccessOverview`, `eventManagers`, `setEventManager`, `organizationAudit` (organization manager browser session) |
 | Public discovery | `publicEvents`, `publicEvent`, `appInfo` (no account required) |
 | Own identity | `viewer` (own identity and memberships) |
@@ -51,7 +51,7 @@ Account creation returns a stable user ID and one-time recovery key; it does not
 
 `viewer.memberships` and `members` expose scoped `canManage` and `canOrganize` capabilities. Organization management implies all-event management; `Event.canManage` additionally reflects an individual event grant. A user can have different permissions in each context. Organization/member/invitation administration is browser-session-only in this slice. Scoped agent tokens continue to support authorized staffing operations and are bounded by their owner's current membership and event permissions; no permission comes from merely signing in. Account-free public participation is not yet enabled.
 
-An invitation's `token` is returned once on creation, while listing returns metadata only. Signed-in preview shows the organization/scope before explicit acceptance. Tokens expire after seven days, are single-use, can be revoked, and depend on the issuer retaining management permission. Retrying acceptance as the same still-enrolled user is idempotent; another user or a removed member cannot reuse the link. List operations accept bounded `first`/`offset`. Access audit responses contain actions/actors/target IDs and no credential or invitation secret.
+An invitation's `token` is returned once on creation, while listing returns metadata only. Signed-in preview shows the organization/scope before explicit acceptance. Individual invitations expire after seven days, are single-use, can be revoked, and depend on the issuer retaining management permission. Retrying acceptance as the same still-enrolled user is idempotent; another user or a removed member cannot reuse the link. List operations accept bounded `first`/`offset`. Access audit responses contain actions/actors/target IDs and no credential or invitation secret.
 
 For example, an authenticated client can request its authorized organization identifiers:
 
@@ -61,7 +61,7 @@ query MyWorkspace {
 }
 ```
 
-Events and list operations use `first` and `offset` (maximum first 100, offset 10000). Event lists return a total; other lists use page-length navigation. The pilot UI pages event lists, registrations, and coverage, and offers the first 100 organization members for assignment. Membership invitation/scaling beyond that pilot boundary is future work. Event nesting is also bounded to 20 jobs and 100 shifts per job.
+Events and list operations use `first` and `offset` (maximum first 100, offset 10000). Event lists return a total; other lists use page-length navigation. The pilot UI pages event lists, registrations, and coverage, and offers the first 100 organization members for assignment. Event nesting is also bounded to 20 jobs and 100 shifts per job.
 
 `signupGuidance(eventId: ID!)` returns each shift's ID, the caller's current confirmed registration ID (if any), and a time-conflict flag based on the caller's confirmed bookings across events. It applies the same visibility and token organization boundaries as `event`; it exposes no other participant's identity or registration details. The result is bounded by the event's staffing limits and does not depend on a page of registration history. Cancelled bookings do not cause conflicts, and adjacent shifts are allowed. Guidance is a snapshot: refresh to see changes made elsewhere, and always handle authoritative signup rejection if availability or commitments change.
 
@@ -240,6 +240,15 @@ Browser sessions use `contactProfile` to read their own profile, revision and sh
 Organization managers can query `memberContact` for their members. Event managers can query `assignmentContact` by confirmed registration ID. A field is visible on an assignment if the participant selected the organization or that specific event for that field. Seven days after event end, `assignmentContact` returns no contact fields, including those shared through the organization. Only organization selections apply to `memberContact`. These operations reject API keys. The `Registration.guest` flag distinguishes guests without exposing contact information.
 
 `eventAccessOverview` lists organization-wide managers and individual event grants by date. Use `eventManagers` for identities and paged grant editing. Every current owner has `Member.owner` set. Individual event grants cannot be added or revoked for owners.
+
+## Organization group links
+
+Organization managers use browser sessions for link management. `organizationShareLink(organizationId)` returns the current unrevoked link metadata, including expired links, or null. `organizationInvitations` lists individual invitations separately. The limit of 100 outstanding individual invitations is independent of the group link.
+
+- Call `createOrganizationShareLink(organizationId, expiresInDays, replaceId)` without a replacement ID for the first link. Omit the duration for seven days, specify 1–365 days or pass null for no expiry. Save the returned token immediately. Share the resulting `/invite/{token}` URL or QR code privately.
+- To replace the link, supply its current ID as `replaceId`. On `CONFLICT` or a lost response, refresh the metadata before deciding whether to replace the current link. Use `revokeInvitation(organizationId, id)` to revoke it without a replacement.
+- Signed-in recipients preview with `invitation(token)` and explicitly join with `acceptInvitation(token)`. Check `Invitation.reusable` and handle a null `expiresAt`. Group links grant volunteer membership only. Existing members keep their permissions and repeat acceptance creates no duplicate membership.
+- Revocation, replacement, expiry and issuer loss of management rights stop further joins. Existing memberships remain. Removing a member blocks that account from rejoining with the distributed link, including members who originally joined by another route.
 
 ## Organization ownership
 

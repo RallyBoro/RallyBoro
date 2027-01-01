@@ -299,6 +299,7 @@ fragment InvitationFields on Invitation {
   canManage
   canOrganize
   eventId
+  reusable
   expiresAt
   status
 }
@@ -307,7 +308,18 @@ query Invitation($token: String!) {
     ...InvitationFields
   }
 }
+mutation CreateOrganizationShareLink($organizationId: ID!, $expiresInDays: Int, $replaceId: ID) {
+  createOrganizationShareLink(organizationId: $organizationId, expiresInDays: $expiresInDays, replaceId: $replaceId) {
+    token
+    invitation {
+      ...InvitationFields
+    }
+  }
+}
 query OrganizationInvitations($organizationId: ID!, $offset: Int!) {
+  organizationShareLink(organizationId: $organizationId) {
+    ...InvitationFields
+  }
   organizationInvitations(organizationId: $organizationId, first: 25, offset: $offset) {
     ...InvitationFields
   }

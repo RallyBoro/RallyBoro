@@ -54,7 +54,10 @@ export function Invite({ onAccepted }: { onAccepted: (id: string) => void }) {
                 : "Join this organization as a volunteer."}
         </p>
         <p className="small muted">
-          Expires {new Date(invitation.expiresAt).toLocaleString()}. Accepting adds these permissions to your account.
+          {invitation.expiresAt ? "Expires " + new Date(invitation.expiresAt).toLocaleString() + "." : "No expiry."}{" "}
+          {invitation.reusable
+            ? "This group link keeps your existing permissions if you’re already a member."
+            : "Accepting adds these permissions to your account."}
         </p>
         {error && <Alert>{error}</Alert>}
         <button className="primary" disabled={busy} onClick={accept}>

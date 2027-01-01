@@ -38,6 +38,16 @@ public class InvitationEntity {
   @Column(name = "expires_at")
   private Instant expiresAt;
 
+  private boolean reusable;
+
+  public boolean isReusable() {
+    return reusable;
+  }
+
+  public void makeReusable() {
+    reusable = true;
+  }
+
   @Column(name = "revoked")
   private boolean revoked;
 

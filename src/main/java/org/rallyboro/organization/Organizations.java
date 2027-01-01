@@ -5,6 +5,8 @@ import static org.rallyboro.staffing.DomainException.require;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.rallyboro.RequestPages;
@@ -20,6 +22,8 @@ import org.rallyboro.persistence.InvitationEntity;
 import org.rallyboro.persistence.MembershipEntity;
 import org.rallyboro.persistence.MembershipId;
 import org.rallyboro.persistence.OrganizationEntity;
+import org.rallyboro.persistence.OrganizationLinkBlockEntity;
+import org.rallyboro.persistence.OrganizationLinkBlockRepository;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
@@ -40,8 +44,14 @@ public class Organizations {
   private final PersistenceRepositories data;
   private final Access access;
   private final EventInvitations eventInvitations;
+  private final OrganizationLinkBlockRepository blocks;
 
-  public Organizations(PersistenceRepositories data, Access access, EventInvitations eventInvitations) {
+  public Organizations(
+      PersistenceRepositories data,
+      Access access,
+      EventInvitations eventInvitations,
+      OrganizationLinkBlockRepository blocks) {
+    this.blocks = blocks;
     this.data = data;
     this.access = access;
     this.eventInvitations = eventInvitations;
@@ -56,6 +66,7 @@ public class Organizations {
       boolean canManage,
       boolean canOrganize,
       UUID eventId,
+      boolean reusable,
       String expiresAt,
       InvitationStatus invitationStatus) {
     public String status() {
@@ -119,21 +130,65 @@ public class Organizations {
           "This event is unavailable.");
     }
     require(
-        data.invitations().countByOrganizationIdAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(org, Instant.now())
+        data.invitations()
+                .countByOrganizationIdAndReusableFalseAndRevokedFalseAndAcceptedByIsNullAndExpiresAtAfter(
+                    org, Instant.now())
             < 100,
         DomainErrorCode.LIMIT_EXCEEDED,
         "Revoke an invitation before creating another.");
-    String token = Accounts.secret();
     var invitation = new InvitationEntity(UUID.randomUUID());
-    invitation.setOrganizationId(org);
-    invitation.setCreatedBy(actor.id());
-    invitation.setTokenHash(SecurityConfig.digest(token));
     invitation.setCanManage(manage);
     invitation.setCanOrganize(organize);
     invitation.setEventId(event);
     invitation.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+    return issue(actor, organization, invitation);
+  }
+
+  private Optional<InvitationEntity> currentLink(UUID org) {
+    return data.invitations().findByOrganizationIdAndReusableTrueAndRevokedFalse(org);
+  }
+
+  public Invitation shareLink(Actor actor, UUID org) {
+    access.requireOrganizationManagerSession(actor, org);
+    return currentLink(org).map(link -> invitationData(link, link.getOrganization())).orElse(null);
+  }
+
+  @Transactional
+  public InvitationGrant createShareLink(Actor actor, UUID org, Integer days, UUID replaceId) {
+    var organization = organization(org, true);
+    access.requireOrganizationManagerSession(actor, org);
+    require(
+        days == null || (days >= 1 && days <= 365), DomainErrorCode.INVALID_INPUT, "Choose 1–365 days or no expiry.");
+    var current = currentLink(org);
+    require(
+        Objects.equals(replaceId, current.map(InvitationEntity::getId).orElse(null)),
+        DomainErrorCode.CONFLICT,
+        "The group link changed. Review the current link before replacing it.");
+    if (current.isPresent()) {
+      revokeInvitation(actor, current.get());
+      // Release the unique index entry before inserting its replacement.
+      data.invitations().flush();
+    }
+    var invitation = new InvitationEntity(UUID.randomUUID());
+    invitation.makeReusable();
+    if (days != null) {
+      invitation.setExpiresAt(Instant.now().plus(days, ChronoUnit.DAYS));
+    }
+    return issue(actor, organization, invitation);
+  }
+
+  private InvitationGrant issue(Actor actor, OrganizationEntity organization, InvitationEntity invitation) {
+    var org = organization.getId();
+    String token = Accounts.secret();
+    invitation.setOrganizationId(org);
+    invitation.setCreatedBy(actor.id());
+    invitation.setTokenHash(SecurityConfig.digest(token));
     data.invitations().persist(invitation);
-    audit(actor, org, AccessAuditAction.INVITATION_CREATED, invitation.getId());
+    audit(
+        actor,
+        org,
+        invitation.isReusable() ? AccessAuditAction.ORGANIZATION_LINK_CREATED : AccessAuditAction.INVITATION_CREATED,
+        invitation.getId());
     return new InvitationGrant(token, invitationData(invitation, organization));
   }
 
@@ -154,7 +209,8 @@ public class Organizations {
         invitation.isCanManage(),
         invitation.isCanOrganize(),
         invitation.getEventId(),
-        invitation.getExpiresAt().toString(),
+        invitation.isReusable(),
+        invitation.getExpiresAt() == null ? null : invitation.getExpiresAt().toString(),
         status);
   }
 
@@ -168,7 +224,14 @@ public class Organizations {
   private Invitation usable(Actor actor, InvitationEntity invitation, OrganizationEntity org) {
     var result = invitationData(invitation, org);
     boolean own = actor.id().equals(invitation.getAcceptedBy()) && access.member(actor, org.getId());
-    require(result.invitationStatus().usableBy(own), DomainErrorCode.NOT_FOUND, "This invitation is unavailable.");
+    boolean blocked =
+        invitation.isReusable()
+            && blocks.existsByInvitationIdAndUserId(invitation.getId(), actor.id())
+            && !access.member(actor, org.getId());
+    require(
+        !blocked && result.invitationStatus().usableBy(own),
+        DomainErrorCode.NOT_FOUND,
+        "This invitation is unavailable.");
     return result;
   }
 
@@ -189,6 +252,9 @@ public class Organizations {
     if (invitation.getAcceptedBy() == null) {
       var key = new MembershipId(actor.id(), org.getId());
       var existing = data.memberships().findById(key);
+      if (invitation.isReusable() && existing.isPresent()) {
+        return new OrganizationData(org.getId(), org.getName());
+      }
       var membership = existing.orElseGet(() -> new MembershipEntity(key));
       membership.setCanManage(membership.isCanManage() || invitation.isCanManage());
       membership.setCanOrganize(membership.isCanOrganize() || invitation.isCanOrganize());
@@ -201,8 +267,12 @@ public class Organizations {
           data.managers().persist(new EventManagerEntity(grant));
         }
       }
-      invitation.setAcceptedBy(actor.id());
-      audit(actor, org.getId(), AccessAuditAction.INVITATION_ACCEPTED, invitation.getId());
+      if (invitation.isReusable()) {
+        audit(actor, org.getId(), AccessAuditAction.ORGANIZATION_LINK_ACCEPTED, invitation.getId());
+      } else {
+        invitation.setAcceptedBy(actor.id());
+        audit(actor, org.getId(), AccessAuditAction.INVITATION_ACCEPTED, invitation.getId());
+      }
     }
     return new OrganizationData(org.getId(), org.getName());
   }
@@ -210,7 +280,7 @@ public class Organizations {
   public List<Invitation> invitations(Actor actor, UUID org, int first, int offset) {
     var page = RequestPages.page(first, offset, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
     access.requireOrganizationManagerSession(actor, org);
-    return data.invitations().findByOrganizationId(org, page).stream()
+    return data.invitations().findByOrganizationIdAndReusableFalse(org, page).stream()
         .map(i -> invitationData(i, i.getOrganization()))
         .toList();
   }
@@ -222,11 +292,17 @@ public class Organizations {
     data.invitations()
         .findById(id)
         .filter(i -> i.getOrganizationId().equals(org) && !i.isRevoked() && i.getAcceptedBy() == null)
-        .ifPresent(i -> {
-          i.setRevoked(true);
-          audit(actor, org, AccessAuditAction.INVITATION_REVOKED, id);
-        });
+        .ifPresent(i -> revokeInvitation(actor, i));
     return true;
+  }
+
+  private void revokeInvitation(Actor actor, InvitationEntity invitation) {
+    invitation.setRevoked(true);
+    audit(
+        actor,
+        invitation.getOrganizationId(),
+        invitation.isReusable() ? AccessAuditAction.ORGANIZATION_LINK_REVOKED : AccessAuditAction.INVITATION_REVOKED,
+        invitation.getId());
   }
 
   public enum OwnershipAction {
@@ -312,6 +388,10 @@ public class Organizations {
           .forEach(i -> i.setRevoked(true));
     }
     if (remove) {
+      currentLink(org)
+          .filter(link -> link.getExpiresAt() == null || link.getExpiresAt().isAfter(Instant.now()))
+          .filter(link -> !blocks.existsByInvitationIdAndUserId(link.getId(), user))
+          .ifPresent(link -> blocks.persist(new OrganizationLinkBlockEntity(link.getId(), user)));
       data.managers().deleteAll(data.managers().findByIdUserIdAndEventOrganizationId(user, org));
       data.memberships().delete(member);
       data.tokens().findByUserIdAndOrganizationId(user, org).forEach(t -> t.setRevoked(true));

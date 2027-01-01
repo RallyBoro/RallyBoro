@@ -339,6 +339,104 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   }
 
   @Test
+  void acceptInvitation_ConcurrentGroupMembers_GrantsOnlyVolunteerAccessOncePerMember() throws Exception {
+    var owner = registeredPerson();
+    var first = person();
+    var second = person();
+    var org = organization(owner);
+    var grant = organizations.createShareLink(owner.actor(), org, null, null);
+    assertThat(grant.invitation().expiresAt()).isNull();
+    assertThat(grant.invitation().reusable()).isTrue();
+    assertThat(organizations.invitations(owner.actor(), org, 25, 0)).isEmpty();
+    assertThat(organizations.preview(first.actor(), grant.token()).organizationId()).isEqualTo(org);
+    assertThat(access.member(first.actor(), org)).isFalse();
+    var results = race(() -> accept(first.browser(), grant.token()), () -> accept(second.browser(), grant.token()));
+    assertThat(results)
+        .allSatisfy(result -> assertThat(result.at("/data/acceptInvitation/id").asText()).isEqualTo(org.toString()));
+    for (var member : List.of(first, second)) {
+      organizations.accept(member.actor(), grant.token());
+      assertThat(access.member(member.actor(), org)).isTrue();
+      assertThat(access.organizer(member.actor(), org)).isFalse();
+    }
+    organizations.accept(owner.actor(), grant.token());
+    assertThat(organizations.ownership(owner.actor(), org).viewerIsOwner()).isTrue();
+    assertThat(organizations.audit(owner.actor(), org, 25, 0))
+        .filteredOn(entry -> entry.action().equals("ORGANIZATION_LINK_ACCEPTED"))
+        .hasSize(2);
+    assertThat(organizations.shareLink(owner.actor(), org).status()).isEqualTo("AVAILABLE");
+    assertThatThrownBy(() -> organizations.shareLink(first.actor(), org)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> organizations.createShareLink(first.actor(), org, 7, null))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> organizations.createShareLink(new Actor(owner.id(), org, true, true), org, 7, null))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void membership_RemovedMember_CannotRejoinThroughAlreadyDistributedGroupLink() {
+    var owner = registeredPerson();
+    var volunteer = registeredPerson();
+    var org = organization(owner);
+    var link = organizations.createShareLink(owner.actor(), org, 7, null);
+    organizations.accept(volunteer.actor(), organizations.invite(owner.actor(), org, false, false, null).token());
+    organizations.membership(owner.actor(), org, volunteer.id(), false, false, true);
+    assertThatThrownBy(() -> organizations.preview(volunteer.actor(), link.token()))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> organizations.accept(volunteer.actor(), link.token())).isInstanceOf(DomainException.class);
+    var next = organizations.createShareLink(owner.actor(), org, null, link.invitation().id());
+    organizations.accept(volunteer.actor(), next.token());
+    organizations.membership(owner.actor(), org, volunteer.id(), false, false, true);
+    assertThatThrownBy(() -> organizations.accept(volunteer.actor(), next.token())).isInstanceOf(DomainException.class);
+    assertThat(access.member(volunteer.actor(), org)).isFalse();
+  }
+
+  @Test
+  void createShareLink_ConcurrentReplacement_RejectsStaleChangesAndKeepsExistingMembers() throws Exception {
+    var owner = registeredPerson();
+    var member = registeredPerson();
+    var org = organization(owner);
+    var first = organizations.createShareLink(owner.actor(), org, 1, null);
+    organizations.accept(member.actor(), first.token());
+    var id = first.invitation().id();
+    var results =
+        race(
+            () -> attempt("CONFLICT", () -> organizations.createShareLink(owner.actor(), org, 7, id)),
+            () -> attempt("CONFLICT", () -> organizations.createShareLink(owner.actor(), org, 30, id)));
+    assertThat(results).containsExactlyInAnyOrder(true, false);
+    assertThatThrownBy(() -> organizations.accept(member.actor(), first.token())).isInstanceOf(DomainException.class);
+    var current = organizations.shareLink(owner.actor(), org);
+    assertThat(current.id()).isNotEqualTo(id);
+    organizations.revoke(owner.actor(), org, current.id());
+    assertThat(organizations.shareLink(owner.actor(), org)).isNull();
+    assertThat(access.member(member.actor(), org)).isTrue();
+  }
+
+  @Test
+  void createShareLink_ExpiryOrLossOfAuthority_RequiresFreshLink() {
+    var owner = registeredPerson();
+    var manager = registeredPerson();
+    var volunteer = registeredPerson();
+    var org = organization(owner);
+    organizations.accept(manager.actor(), organizations.invite(owner.actor(), org, true, false, null).token());
+    for (int days : List.of(0, 366)) {
+      assertThatThrownBy(() -> organizations.createShareLink(owner.actor(), org, days, null))
+          .isInstanceOf(DomainException.class);
+    }
+    var expired = organizations.createShareLink(owner.actor(), org, 365, null);
+    db.update(
+        "UPDATE organization_invitation SET expires_at=now()-interval '1 second' WHERE id=?",
+        expired.invitation().id());
+    assertThat(organizations.shareLink(owner.actor(), org).status()).isEqualTo("EXPIRED");
+    assertThatThrownBy(() -> organizations.accept(volunteer.actor(), expired.token()))
+        .isInstanceOf(DomainException.class);
+    var replacement = organizations.createShareLink(manager.actor(), org, null, expired.invitation().id());
+    organizations.membership(owner.actor(), org, manager.id(), false, false, false);
+    organizations.membership(owner.actor(), org, manager.id(), true, false, false);
+    assertThatThrownBy(() -> organizations.accept(volunteer.actor(), replacement.token()))
+        .isInstanceOf(DomainException.class);
+    assertThat(organizations.shareLink(owner.actor(), org)).isNull();
+  }
+
+  @Test
   void acceptInvitation_concurrentDifferentAccounts_consumesOnceWithoutAutomaticMembership() throws Exception {
     Person owner = registeredPerson(), a = person(), b = person();
     UUID org = organization(owner);

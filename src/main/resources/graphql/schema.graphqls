@@ -117,6 +117,7 @@ type Query {
   "Browser session only. API keys cannot perform this operation."
   invitation(token: String!): Invitation!
   "Browser session only. API keys cannot perform this operation."
+  organizationShareLink(organizationId: ID!): Invitation
   organizationInvitations(organizationId: ID!, first: Int! = 50, offset: Int! = 0): [Invitation!]!
   "Browser session only. API keys cannot perform this operation."
   eventAccessOverview(organizationId: ID!, first: Int! = 25, offset: Int! = 0): AccessOverview!
@@ -180,6 +181,7 @@ type Mutation {
   "Browser session only. API keys cannot perform this operation."
   createOrganization(name: String!): Organization!
   "Browser session only. API keys cannot perform this operation."
+  createOrganizationShareLink(organizationId: ID!, expiresInDays: Int = 7, replaceId: ID): InvitationGrant!
   createInvitation(organizationId: ID!, canManage: Boolean! = false, canOrganize: Boolean! = false, eventId: ID): InvitationGrant!
   "Browser session only. API keys cannot perform this operation."
   acceptInvitation(token: String!): Organization!
@@ -280,7 +282,7 @@ input ShiftInput { rules: QueueRulesInput, questions: [QuestionInput!], revision
 
 type AccountCreated { id: ID!, recoveryKey: String! }
 type Organization { id: ID!, name: String! }
-type Invitation { id: ID!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean!, eventId: ID, expiresAt: String!, status: String! }
+type Invitation { id: ID!, organizationId: ID!, organizationName: String!, canManage: Boolean!, canOrganize: Boolean!, eventId: ID, reusable: Boolean!, expiresAt: String, status: String! }
 type InvitationGrant { token: String!, invitation: Invitation! }
 type AccessAudit { id: ID!, actorName: String!, action: String!, targetId: ID, createdAt: String! }
 

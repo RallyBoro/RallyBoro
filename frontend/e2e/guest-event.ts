@@ -1,10 +1,15 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
+// Each Playwright project owns a separate organization and set of accounts.
+export function pilotUsername(role: string) {
+  return role + "_" + test.info().project.name;
+}
+
 const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
 if (!file) {
   throw new Error("A protected synthetic credential file is required.");
 }
-const credentials = Object.fromEntries(
+export const credentials = Object.fromEntries(
   fs
     .readFileSync(file, "utf8")
     .trim()
@@ -17,7 +22,7 @@ const credentials = Object.fromEntries(
 export async function prepareEvent(page: Page, title: string) {
   const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   await page.goto("/login");
-  await page.getByLabel("Username").fill("organizer");
+  await page.getByLabel("Username").fill(pilotUsername("organizer"));
   await page.getByLabel("Password", { exact: true }).fill(credentials.organizer);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("link", { name: "Create event" }).click();

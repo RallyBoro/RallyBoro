@@ -1,8 +1,8 @@
 import { operation } from "../e2e/graphql";
 import { expect, test, type Page, type Locator } from "@playwright/test";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { prepareEvent } from "../e2e/guest-event";
+import { credentials, pilotUsername, prepareEvent } from "../e2e/guest-event";
 import { measure } from "./measure";
 
 const email = !!process.env.RALLYBORO_TEST_SMTP;
@@ -47,17 +47,9 @@ async function audit(page: Page, state: string, ready: Locator, previous?: Sampl
 }
 
 async function login(page: Page, user: "organizer" | "volunteer") {
-  const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-  if (!file) {
-    throw new Error("Missing test credentials file.");
-  }
-  const password = readFileSync(file, "utf8")
-    .split("\n")
-    .find((line) => line.startsWith(user + "="))!
-    .slice(user.length + 1);
   await page.goto("/login");
-  await page.getByLabel("Username").fill(user);
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Username").fill(pilotUsername(user));
+  await page.getByLabel("Password", { exact: true }).fill(credentials[user]);
   await button(page, "Sign in").click();
   await expect(page.locator(".account-menu")).toBeVisible();
 }

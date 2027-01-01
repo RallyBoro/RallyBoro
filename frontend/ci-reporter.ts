@@ -31,6 +31,12 @@ export default class CiReporter implements Reporter {
       return;
     }
 
+    if (location === "audit.spec.ts") {
+      for (const finding of result.annotations.filter((item) => item.type === "layout-finding").slice(0, 10)) {
+        console.error(finding.description);
+      }
+    }
+
     const steps: { line: number; durationMs: number; failed: boolean }[] = [];
     function collect(step: TestStep) {
       if (step.location?.file === test.location.file) {

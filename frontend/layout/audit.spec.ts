@@ -38,6 +38,13 @@ async function audit(page: Page, state: string, ready: Locator, previous?: Sampl
       }
       appendFileSync(report(), JSON.stringify({ state, ...sample }) + "\n");
       if (process.env.RALLYBORO_LAYOUT_STRICT === "true") {
+        if (sample.findings.length) {
+          // Only fixed test labels, structural selectors and pixel measurements leave the runner.
+          test.info().annotations.push({
+            type: "layout-finding",
+            description: JSON.stringify({ state, scheme, width, findings: sample.findings.slice(0, 5) }),
+          });
+        }
         expect.soft(sample.findings, [state, scheme, width].join(" ")).toEqual([]);
       }
       samples.push(sample);

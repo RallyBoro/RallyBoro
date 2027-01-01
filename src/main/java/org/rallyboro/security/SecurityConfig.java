@@ -131,12 +131,15 @@ public class SecurityConfig {
               }
               var actor = tokens.authenticate(header.substring(7));
               if (actor == null) {
-                response.sendError(401);
+                if (guard.allowGraphql(request, response)) {
+                  response.sendError(401);
+                }
                 return;
               }
               var context = SecurityContextHolder.createEmptyContext();
               context.setAuthentication(new UsernamePasswordAuthenticationToken(actor, "", List.of()));
               SecurityContextHolder.setContext(context);
+              request.setAttribute(RequestGuard.ACCOUNT_ID, actor.id());
               request.setAttribute("rallyboro.agent", true);
             } else if (header == null
                 && (path.equals("/graphql") || path.startsWith("/auth/social/") || path.startsWith("/login/oauth2/"))) {
@@ -146,6 +149,9 @@ public class SecurityConfig {
               }
             }
             try {
+              if (path.equals("/graphql") && !guard.allowGraphql(request, response)) {
+                return;
+              }
               chain.doFilter(request, response);
             } finally {
               if (request.getAttribute("rallyboro.agent") != null) {

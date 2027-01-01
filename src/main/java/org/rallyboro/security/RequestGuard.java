@@ -12,6 +12,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /** Small single-instance pilot limits; replace with shared limits if deploying replicas. */
 @Component
 public class RequestGuard extends OncePerRequestFilter {
+  static final String ACCOUNT_ID = RequestGuard.class.getName() + ".accountId";
+  private final MinuteLimit accounts = new MinuteLimit();
+  private final MinuteLimit anonymous = new MinuteLimit();
   private final MinuteLimit attempts = new MinuteLimit();
   private final int graphqlRequestsPerMinute;
 
@@ -20,6 +23,20 @@ public class RequestGuard extends OncePerRequestFilter {
       throw new IllegalArgumentException("GraphQL requests per minute must be positive.");
     }
     this.graphqlRequestsPerMinute = graphqlRequestsPerMinute;
+  }
+
+  // Called after browser or API key authentication. Never use a client-supplied identifier as an account key.
+  boolean allowGraphql(HttpServletRequest request, HttpServletResponse response) {
+    var id = request.getAttribute(ACCOUNT_ID);
+    boolean allowed =
+        id == null
+            ? anonymous.allow(request.getRemoteAddr(), graphqlRequestsPerMinute)
+            : accounts.allow(id.toString(), graphqlRequestsPerMinute);
+    if (!allowed) {
+      response.setHeader("Retry-After", "60");
+      response.setStatus(429);
+    }
+    return allowed;
   }
 
   @Override
@@ -47,8 +64,7 @@ public class RequestGuard extends OncePerRequestFilter {
         response.sendError(413);
         return;
       }
-      int max = path.equals("/auth/login") ? 60 : graphqlRequestsPerMinute;
-      if (!attempts.allow(request.getRemoteAddr() + path, max)) {
+      if (path.equals("/auth/login") && !attempts.allow("login:" + request.getRemoteAddr(), 60)) {
         response.setHeader("Retry-After", "60");
         response.sendError(429);
         return;

@@ -85,7 +85,10 @@ public class StaffingService {
   private final PushQueue push;
   private final ManagedGuestPolicy managed;
 
+  private final EventCreationLimit creationLimit;
+
   public StaffingService(
+      EventCreationLimit creationLimit,
       ManagedGuestPolicy managed,
       PushQueue push,
       PersistenceRepositories data,
@@ -103,6 +106,7 @@ public class StaffingService {
     this.administrators = administrators;
     this.reader = reader;
     this.data = data;
+    this.creationLimit = creationLimit;
     this.access = access;
   }
 
@@ -495,6 +499,7 @@ public class StaffingService {
       access.requireOrganizer(actor, input.organizationId());
       requireCurrentDate(date, input.timezone());
       require(!input.signupOpen(), DomainErrorCode.INVALID_INPUT, "New events start with signup closed.");
+      creationLimit.reserve(actor.id(), 1);
       event = new EventEntity(UUID.randomUUID());
       event.setOrganizationId(input.organizationId());
       var series = data.series().persist(new EventSeriesEntity(input.organizationId()));
@@ -594,6 +599,7 @@ public class StaffingService {
           DomainErrorCode.CONFLICT,
           "This series already includes " + day + ".");
     }
+    creationLimit.reserve(actor.id(), requested.size());
     var jobs = data.jobs().findByEventIdAndRemovedFalseOrderById(sourceId);
     var shifts =
         data.shifts().findByJobEventIdAndRemovedFalseOrderByStartsAtAscIdAsc(sourceId).stream()

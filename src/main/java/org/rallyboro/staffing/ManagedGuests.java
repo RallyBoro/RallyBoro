@@ -240,7 +240,7 @@ public class ManagedGuests {
   }
 
   public boolean requestCode(String purpose, String email, String address) {
-    guests.throttle(address);
+    guests.throttle(Guests.Operation.CODE, address);
     resolve(purpose.substring(CLAIM_PREFIX.length()), false);
     guests.provider().sendGuestCode(email, purpose);
     return true;
@@ -248,7 +248,7 @@ public class ManagedGuests {
 
   @Transactional
   public boolean claim(String token, String key, String email, String code, String address) {
-    guests.throttle(address);
+    guests.throttle(Guests.Operation.START, address);
     var guest = resolve(token, true);
     var event = data.events().findById(guest.getClaimEvent()).orElseThrow(Guests::unavailable);
     if (token.equals(key)) {

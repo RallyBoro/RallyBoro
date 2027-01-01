@@ -102,11 +102,15 @@ public class Templates {
   private final boolean enabled;
   private static final ObjectMapper JSON = new ObjectMapper();
 
+  private final EventCreationLimit creationLimit;
+
   public Templates(
+      EventCreationLimit creationLimit,
       Access access,
       PersistenceRepositories data,
       EventTemplateRepository repository,
       @Value("${rallyboro.templates-enabled:false}") boolean enabled) {
+    this.creationLimit = creationLimit;
     this.access = access;
     this.data = data;
     this.repository = repository;
@@ -269,6 +273,7 @@ public class Templates {
         start.plusDays(dates.getLast().offset()).isBefore(first.plusYears(1)),
         DomainErrorCode.INVALID_INPUT,
         "A series must fit within 12 months.");
+    creationLimit.reserve(actor.id(), dates.size());
     var series = new EventSeriesEntity(org);
     if (dates.size() > 1) {
       series.setTitle(plans.getFirst().title());

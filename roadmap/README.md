@@ -4,9 +4,9 @@ title: "RallyBoro implementation roadmap"
 
 # RallyBoro implementation roadmap
 
-Updated January 1, 2027 · Includes reusable organization invitation links and opt-in member event emails.
+Updated January 1, 2027 · Includes application abuse controls and invitation delivery checks.
 
-**The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Next, conduct the [abuse prevention and security audit](#abuse-prevention-and-security). Accessibility work and feedback from real events can proceed alongside these changes.
+**The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Next, prioritize [accessibility](#accessibility) and feedback from real events. Revisit deployment safeguards as traffic grows.
 
 ## Implementation status
 
@@ -35,11 +35,10 @@ These workstreams can proceed alongside real events. Record findings, existing s
 
 ### Abuse prevention and security
 
-Include invitation consent, recipient eligibility, unsubscribe links and delivery retries in the audit.
-
-- [ ] Check that group links grant only volunteer membership, respect expiry and revocation, and cannot restore removed memberships. Review event email authorization, recipient privacy, sending limits, duplicate suppression and consent at delivery.
-- [ ] Inventory request limits and quotas for registration, sign-in, recovery, invitations, guest access, organization and event creation, and GraphQL. Check ordinary peak usage such as many volunteers signing up from the same venue.
-- [ ] Review authorization and privacy coverage across organizations, event managers, volunteers, guests and API keys. Include revoked access, contact consent, private calendar links and account deletion.
+- [x] Review volunteer-only group links, expiry, revocation and removal. Cover member email authorization, duplicate suppression and per-recipient limits. Recheck pending invitations after address changes, opt-out, membership removal, sender demotion and cancellation, including consent withdrawal between delivery attempts.
+- [x] Document [application request limits](../docs/running.md#application-request-limits). Separate authenticated GraphQL traffic by account on shared networks, separate registration and guest steps, and count new occurrences across direct creation, series additions and templates.
+- [x] Review existing authorization and privacy tests across organizations, event grants, guest access, contact sharing, revoked API keys, private calendar links and account deletion.
+- [ ] Check shared-network traffic at real events for unnecessary throttling, particularly anonymous signups and guest recovery. Tune limits based on observed usage.
 - [ ] Review the [hosted configuration](../docs/running.md#https-and-optional-sign-in-links) with the operator. Confirm HTTPS, cookie settings, proxy handling, private response caching, log exclusions and diagnostics. Distinguish repository defaults from verified deployment settings.
 
 ### Accessibility
@@ -56,7 +55,7 @@ Include invitation consent, recipient eligibility, unsubscribe links and deliver
 
 ## Deferred work
 
-[Organization verification and direct membership emails](03-broader-participation.md#deferred-organization-verification-and-direct-membership-emails) have no scheduled milestone. Neither is a prerequisite for the audit.
+[Organization verification and direct membership emails](03-broader-participation.md#deferred-organization-verification-and-direct-membership-emails) have no scheduled milestone. Neither is required for member event invitations.
 
 Resume [payment processor verification](07-prepaid-billing.md#acceptance-checks) after the business arrangements are in place. Keep independent hosting and migration [separate](08-deployment-and-portability.md#completion-evidence). Revisit dependent registration, dedicated CSV exports, scheduled hours and attendance tracking based on user feedback.
 

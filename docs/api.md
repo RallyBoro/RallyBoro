@@ -6,6 +6,12 @@ title: Application API conventions
 
 The staffing API is schema-first GraphQL at **POST `/graphql`**, shared by browser clients and agents. The authoritative SDL is [schema.graphqls](https://github.com/RallyBoro/RallyBoro/blob/main/src/main/resources/graphql/schema.graphqls); named typed frontend operations are in [operations.graphql](https://github.com/RallyBoro/RallyBoro/blob/main/frontend/src/operations.graphql). Maven regenerates operation types and validates frontend operations on every build.
 
+## Request limits
+
+Send a known content length of at most 65,536 bytes. GraphQL documents are limited to 32,000 characters, depth 12 and complexity 1,000. The default GraphQL allowance is 600 requests per minute per authenticated account across browser sessions and API keys, or per remote address for anonymous requests. On HTTP 429, wait for the `Retry-After` interval in seconds.
+
+Creating events has a separate [per-organizer allowance](running.md#application-request-limits). Each selected occurrence counts, including drafts. If a batch returns `LIMIT_EXCEEDED`, no dates in that batch were created. Retry after a minute.
+
 ## Authentication
 
 Browser clients sign in through Spring Security local username/password login or configured Google, Microsoft and Facebook sign-in. Local accounts and organization creation require no external provider or enrollment file. Fetch `GET /auth/csrf` with same-origin credentials, then send its returned header name/token on login, logout, and GraphQL POST requests. Refetch the token after login/logout; sessions rotate. Never copy browser session cookies into agents. `GET /auth/options` returns `local` and the enabled `providers` list (each with `id` and `name`).

@@ -640,7 +640,7 @@ function GuestPortal({
               )}
               <button
                 disabled={!!busy || load.refreshing}
-                aria-describedby={"booking-" + id}
+                aria-label={busy === id ? "Cancelling…" : ["Cancel registration", job, event.title, range].join(" · ")}
                 onClick={() => cancel(id, job, range)}
               >
                 {busy === id ? "Cancelling…" : "Cancel registration"}

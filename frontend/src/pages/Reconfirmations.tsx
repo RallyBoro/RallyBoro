@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { Alert, useLoad } from "../ui";
+import { ActionResult, Alert, useLoad } from "../ui";
 
 type Pending = G.ReconfirmationsQuery["reconfirmations"][number];
 
@@ -30,6 +30,10 @@ export function Reconfirmations({
     const group = groups.get(row.eventId) ?? [];
     group.push(row);
     groups.set(row.eventId, group);
+  }
+
+  function actionName(action: string, row: Pending) {
+    return [action, row.participant, row.commitment, row.title, row.interval].filter(Boolean).join(" · ");
   }
 
   async function respond(rows: Pending[], accept: boolean) {
@@ -80,8 +84,8 @@ export function Reconfirmations({
   }
   return (
     <section className="panel" aria-label="Schedule responses">
-      {notice && <p role="status">{notice}</p>}
-      {(error || load.error) && <Alert>{error || load.error}</Alert>}
+      <ActionResult notice={notice} error={error} />
+      {load.error && <Alert>{load.error}</Alert>}
       {groups.size > 0 && (
         <>
           <h2>Awaiting reconfirmation</h2>
@@ -104,17 +108,30 @@ export function Reconfirmations({
                     </p>
                   )}
                   <div className="action-row">
-                    <button disabled={busy || row.conflict} onClick={() => void respond([row], true)}>
+                    <button
+                      aria-label={actionName(managedEvent ? "Confirm for volunteer" : "Reconfirm", row)}
+                      disabled={busy || row.conflict}
+                      onClick={() => void respond([row], true)}
+                    >
                       {managedEvent ? "Confirm for volunteer" : "Reconfirm"}
                     </button>
-                    <button disabled={busy} onClick={() => void respond([row], false)}>
+                    <button
+                      aria-label={actionName(managedEvent ? "Remove commitment" : "Decline", row)}
+                      disabled={busy}
+                      onClick={() => void respond([row], false)}
+                    >
                       {managedEvent ? "Remove commitment" : "Decline"}
                     </button>
                   </div>
                 </article>
               ))}
               {!managedEvent && rows.length > 1 && !rows.some((row) => row.conflict) && (
-                <button className="primary" disabled={busy} onClick={() => void respond(rows, true)}>
+                <button
+                  className="primary"
+                  aria-label={"Confirm all for this event · " + rows[0].title}
+                  disabled={busy}
+                  onClick={() => void respond(rows, true)}
+                >
                   Confirm all for this event
                 </button>
               )}

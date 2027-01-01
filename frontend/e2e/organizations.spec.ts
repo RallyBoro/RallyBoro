@@ -47,7 +47,7 @@ test("local accounts create organizations, invite with scoped permissions, revok
   await page.getByLabel("Organization name").fill(organization);
   await page.getByRole("button", { name: "Create organization", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
+  await page.getByRole("link", { name: "Manage organization", exact: true }).click();
   await page.getByRole("button", { name: "Create invitation", exact: true }).click();
   const invitation = await page.getByLabel("Invitation link").inputValue();
   await member.goto(invitation);
@@ -59,13 +59,23 @@ test("local accounts create organizations, invite with scoped permissions, revok
   await member.getByRole("button", { name: "Accept invitation", exact: true }).click();
   await expect(member.getByRole("heading", { name: "Find your next shift", exact: true })).toBeVisible();
   await expect(member.getByRole("link", { name: "Create event" })).toHaveCount(0);
-  await expect(member.getByRole("link", { name: /^(Organization|Team)$/ })).toHaveCount(0);
+  await expect(member.getByRole("link", { name: "Manage organization", exact: true })).toHaveCount(0);
   // An ordinary member may create their own organization without gaining control of this one.
   await accountLink(member, "Create organization");
   await member.getByLabel("Organization name").fill("My separate organization (" + info.project.name + ")");
   await member.getByRole("button", { name: "Create organization", exact: true }).click();
   await expect(member.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
-  await member.getByRole("combobox", { name: "Organization", exact: true }).selectOption({ label: organization });
+  const picker = member.getByRole("combobox", { name: "Switch organization", exact: true });
+  const submit = member.getByRole("button", { name: "Switch", exact: true });
+  await picker.selectOption({ label: organization });
+  await expect(member.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
+  await submit.press("Enter");
+  await expect(member.getByRole("heading", { name: "Find your next shift", exact: true })).toBeVisible();
+  await member.goBack();
+  await expect(member.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
+  await expect(picker.locator("option:checked")).toHaveText("My separate organization (" + info.project.name + ")");
+  await member.goForward();
+  await expect(picker.locator("option:checked")).toHaveText(organization);
   await expect(member.getByRole("heading", { name: "Find your next shift", exact: true })).toBeVisible();
   await page.reload();
   const memberForm = page.locator("form.member-row").filter({
@@ -80,10 +90,10 @@ test("local accounts create organizations, invite with scoped permissions, revok
   await memberForm.getByRole("button", { name: "Save permissions", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Permissions saved." })).toBeVisible();
   await member.reload();
-  await member.getByRole("combobox", { name: "Organization", exact: true }).selectOption({ label: organization });
+  await expect(picker.locator("option:checked")).toHaveText(organization);
   await expect(member.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
   await expect(member.getByRole("link", { name: "Create event" })).toBeVisible();
-  await expect(member.getByRole("link", { name: /^(Organization|Team)$/ })).toHaveCount(0);
+  await expect(member.getByRole("link", { name: "Manage organization", exact: true })).toHaveCount(0);
   const ownerForm = page.locator("form.member-row").filter({ hasText: "Organization creator (you)" });
   await expect(ownerForm).toContainText("Sole owner");
   await expect(ownerForm.getByText("Edit permissions")).toHaveCount(0);
@@ -212,7 +222,7 @@ test("organizationGroupLink_MultipleVolunteers_JoinsWithoutManagementAndSupports
   await page.getByRole("link", { name: "Create organization", exact: true }).click();
   await page.getByLabel("Organization name").fill("Community garden");
   await page.getByRole("button", { name: "Create organization", exact: true }).click();
-  await page.getByRole("link", { name: /^(Organization|Team)$/ }).click();
+  await page.getByRole("link", { name: "Manage organization", exact: true }).click();
   const expiry = page.getByLabel("Link expires");
   await expect(expiry).toHaveValue("7");
   await expiry.selectOption("");
@@ -233,7 +243,7 @@ test("organizationGroupLink_MultipleVolunteers_JoinsWithoutManagementAndSupports
     await expect(volunteer.getByText(/No expiry/)).toBeVisible();
     await volunteer.getByRole("button", { name: "Accept invitation" }).click();
     await expect(volunteer.getByRole("heading", { name: "Find your next shift", exact: true })).toBeVisible();
-    await expect(volunteer.getByRole("link", { name: /^(Organization|Team)$/ })).toHaveCount(0);
+    await expect(volunteer.getByRole("link", { name: "Manage organization", exact: true })).toHaveCount(0);
     await volunteer.close();
   }
   await page.reload();

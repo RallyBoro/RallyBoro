@@ -217,7 +217,7 @@ When key recovery is enabled, save the recovery key in private storage. A userna
 
 Organization managers can create [group links](#organization-group-links) or single-use seven-day invitations, shared manually through their chosen channel. Individual invitation links can grant ordinary membership, all-event management, organization management, or management of one selected event. Anyone holding an unused link may accept it after signing in; share it with the intended person. The signed-out screen reveals no invitation details. Links are returned once, only hashes are stored, and managers can revoke unused invitations. Removing the issuing manager also invalidates their outstanding invitations. Do not copy these links into logs/issues/screenshots. Organization permission changes cannot remove the last manager. Member removal preserves registration history and the person's ability to cancel their own existing registrations, while revoking scoped agent tokens.
 
-The organization page lists members, invitations, event grants, and access history in pages of 25. Event and member selection uses the current corresponding page. Use the switcher beside **Manage organization** to change organizations. The event access tab lists managers for all events and extra grants per date. The creator retains automatic access while managing the organization. See [decision 004](decisions/004-local-accounts-and-scoped-access.md) for scope and limits.
+The organization page lists members, invitations, event grants, and access history in pages of 25. Event and member selection uses the current corresponding page. Choose an organization under **Switch organization**, then activate **Switch**. Changing the selection alone leaves the current workspace active. Browser Back and Forward revisit previous workspaces in the same session. The event access tab lists managers for all events and extra grants per date. The creator retains automatic access while managing the organization. See [decision 004](decisions/004-local-accounts-and-scoped-access.md) for scope and limits.
 
 ### Optional Google, Microsoft and Facebook sign-in
 
@@ -268,6 +268,10 @@ In `frontend/` with Node 24, run `npm ci` and then `npm run check`. This generat
 The [lint configuration](../frontend/.oxlintrc.json) checks hook dependencies, promise handling, unsafe types and accessibility. JSX event handlers can return promises and must handle failures themselves. The shared `useLoad` effect takes an explicit request key from its caller, so include every changing request input in that key.
 
 ### Browser workflows
+
+The staffing workflows run [axe-core checks](../frontend/e2e/accessibility.ts) on the supply commitment form and pending reconfirmations. They wait for fonts and CSS transitions, then report only WCAG rule IDs and counts. Keyboard checks exercise focus, cancellation and dialog dismissal separately. These checks complement manual screen reader, zoom and device testing.
+
+When checking navigation, start on a paginated list, open an event and use its return link. Browser Back should then go to the preceding list page. Also verify a direct event URL without prior in-app history. Public discovery stores dates and pagination in the URL. Nearby coordinates stay on the current search page and must be entered again after leaving it.
 
 For frontend-only work under Node 24, run `npm ci` and `npm run dev` in `frontend/`. Vite proxies API and authentication routes to a local Spring server on 8080. Use the same-origin packaged application for OIDC callback verification.
 

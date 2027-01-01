@@ -213,7 +213,7 @@ if (!email) {
     await signup(volunteer).click();
     await audit(volunteer, "registered schedule", button(volunteer, "Registered"));
     await volunteer.goto("/my-registrations");
-    await audit(volunteer, "my shifts", button(volunteer, "Cancel registration"));
+    await audit(volunteer, "my shifts", volunteer.getByRole("button", { name: /^Cancel registration · / }));
     await text(volunteer, "Add to calendar").click();
     await audit(volunteer, "shift calendar", volunteer.getByRole("link", { name: "Google Calendar" }));
     await volunteer.close();

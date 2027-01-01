@@ -11,6 +11,7 @@ import { ArrowDown, ArrowLeft, CalendarDays, Clock3, MapPin, RefreshCw, Pencil }
 import { client, message } from "../api";
 import {
   Alert,
+  BackLink,
   useLoad,
   useBookingRequests,
   Loader,
@@ -103,9 +104,9 @@ function Schedule({ id }: { id: string }) {
   }
 
   const back = (
-    <Link className="back" to={from}>
+    <BackLink to={from}>
       <ArrowLeft size={16} aria-hidden /> Back to {backLabel}
-    </Link>
+    </BackLink>
   );
   if (load.loading) {
     return <Loader />;
@@ -171,7 +172,7 @@ function Schedule({ id }: { id: string }) {
             <>
               {" "}
               <OpenSignups event={event} onChanged={refresh} />
-              <Link className="button" to={edit} state={{ from }}>
+              <Link className="button" to={edit} state={{ from, previous: location.pathname }}>
                 <Pencil size={16} aria-hidden /> Edit event
               </Link>
               {event.canAddDates && <AddDates event={event} onChanged={refresh} />}

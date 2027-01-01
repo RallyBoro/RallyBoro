@@ -1,9 +1,10 @@
 import { Templates } from "./Templates";
 import { useContext, useEffect } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams, type Location } from "react-router-dom";
 import { ArrowRight, CalendarCheck, Clock3, MapPin, Plus } from "lucide-react";
 import { client } from "../api";
 import {
+  BackLink,
   Session,
   Empty,
   useLoad,
@@ -35,7 +36,9 @@ export function useListing(size: number, seriesId?: string | null) {
     if (start) {
       params.set("page", String(start / size + 1));
     }
-    setQuery(params);
+    if (params.toString() !== query.toString()) {
+      setQuery(params);
+    }
     window.scrollTo(0, 0);
   }
   return { past, offset, change };
@@ -81,7 +84,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
   const session = useContext(Session);
   const organization = session?.organization;
   const now = useNow();
-  const location = useLocation();
+  const location = useLocation() as Location<{ from?: string } | null>;
   const load = useLoad(
     async () =>
       invited
@@ -96,13 +99,14 @@ export function EventList({ invited = false }: { invited?: boolean }) {
     true,
     !past,
   );
+  const source = location.pathname + location.search;
   const organizer = !invited && organization?.canOrganize;
   return (
     <>
       {seriesId && (
-        <Link className="back" to={location.pathname + (past ? "?view=past" : "")}>
+        <BackLink to={location.state?.from ?? location.pathname + (past ? "?view=past" : "")}>
           ← All {invited ? "invited events" : "events"}
-        </Link>
+        </BackLink>
       )}
       <div className="page-heading">
         <h1>
@@ -111,7 +115,7 @@ export function EventList({ invited = false }: { invited?: boolean }) {
         {organizer && !seriesId && (
           <div className="action-row">
             {session?.templatesEnabled && <Templates organizationId={organization.organizationId} />}
-            <Link className="button primary" to="/events/new">
+            <Link className="button primary" to="/events/new" state={{ from: source, previous: source }}>
               <Plus size={18} />
               Create event
             </Link>
@@ -197,7 +201,8 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                           <Link
                             to={multiple ? seriesUrl : "/events/" + event.id}
                             state={{
-                              from: location.pathname + location.search,
+                              from: source,
+                              previous: source,
                             }}
                             aria-label={(multiple ? "View dates · " : "View event · ") + title}
                           >

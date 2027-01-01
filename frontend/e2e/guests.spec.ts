@@ -122,7 +122,7 @@ test("guests save a private return link, book without an account, return in a fr
   await returning.reload();
   await expect(returning.getByText(/You cannot make a new signup/)).toBeVisible();
   returning.once("dialog", (dialog) => dialog.accept());
-  await returning.getByRole("button", { name: "Cancel registration", exact: true }).click();
+  await returning.getByRole("button", { name: /^Cancel registration · / }).click();
   await expect(returning.locator(".registration-card")).toHaveCount(0);
   await returning
     .getByRole("button", {

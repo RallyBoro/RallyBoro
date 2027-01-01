@@ -10,7 +10,7 @@ Another operator can install and maintain RallyBoro, and authorized people can m
 
 ## Current status
 
-Deferred until billing and public launch. The [running guide](../docs/running.md) already covers the application container, PostgreSQL, deployment configuration and backups. The next independent-host milestone requires a second operator to verify those procedures and a separate way to transfer selected records between installations.
+The hosted service is live. Support for independent operators remains deferred until after billing. The [running guide](../docs/running.md) already covers the application container, PostgreSQL, deployment configuration and backups. The next independent-host milestone requires a second operator to verify those procedures and a separate way to transfer selected records between installations.
 
 ## Scope and sequence
 
@@ -34,4 +34,4 @@ Resolve migration consent, historical attribution for people not moving, contact
 
 ## Dependency
 
-Begin support for other operators and cross-deployment migration after [phase 7 billing](07-prepaid-billing.md) and public launch of the hosted site. Continue configuration, backup and recovery checks for our own site throughout development. Decide how to handle purchase history, unused credits and active passes across hosts before implementing transfers. Never migrate payment credentials or push subscriptions.
+Begin support for other operators and cross-deployment migration after [phase 7 billing](07-prepaid-billing.md). Continue configuration, backup and recovery checks for our own site throughout development. Decide how to handle purchase history, unused credits and active passes across hosts before implementing transfers. Never migrate payment credentials or push subscriptions.

@@ -49,6 +49,25 @@ With [encrypted contact storage](../docs/running.md#optional-contact-sharing) en
 
 Removing membership clears its selections. Canceling the last confirmed shift clears the event selections. Recovery email stays private. Sharing is optional and does not authorize export. See the [contact API](../docs/api.md#contact-preferences-and-event-management) and [PR #46](https://github.com/RallyBoro/RallyBoro/pull/46).
 
+## Planned invitations
+
+### Reusable organization invitation links
+
+Build this first. Organization managers can share one link or QR code with a mailing list, at a meeting or through another channel. Follow the [event group link pattern](../docs/api.md#group-signup-links) for configurable expiration, including no expiration, revocation and replacement. This works without SMTP or organization verification.
+
+- Require a registered account and explicit acceptance after showing the organization and role. Each eligible person can use the same link.
+- Grant volunteer membership only. Keep the existing seven-day, single-use links for individual invitations, including grants of organizer or manager permissions.
+- Preserve existing membership and permissions on repeat acceptance. A removed member cannot use the same link to rejoin.
+- Revoking or replacing a link stops new joins through the old link. People who already joined keep their membership.
+
+### Member event invitations
+
+Any organization can invite existing members to a published event. Organizers can select individual eligible members or all eligible members. Members already have event access, so the email links to signup without creating a new access grant or booking.
+
+Add an opt-in for event invitations per organization, off by default for existing and new members. Members can receive invitations at a verified address without sharing it with organizers. Sharing a contact address alone never opts someone in. Members can withdraw consent in settings or unsubscribe from the email. Leaving the organization clears consent.
+
+Apply the [event email delivery safeguards](06-notifications-calendars-outputs.md#planned-invitation-delivery). Organization verification is unnecessary for this flow.
+
 ## Data retention
 
 Assignment contact access ends seven days after the event, even with organization consent. The member list still honors independent organization selections.
@@ -75,6 +94,14 @@ City and address lookup remain future work. The current search uses coordinates 
 - Verify consent changes and revocation across organizations, events and changing managers. Test denied access alongside authorized reads.
 - Keep significant-change alerts opt-in and preserve access without notifications in [phase 6](06-notifications-calendars-outputs.md). Identity and recovery mail already works independently.
 - Continue mobile and desktop checks for invitation expiry, revocation, guest recovery, organization isolation and signup retries. Review abuse limits before wider exposure.
+
+## Deferred organization verification and direct membership emails
+
+If this work resumes, organizations start unverified. Only a system administrator can grant or revoke verification for an individual organization. Record the administrator, organization, action, time and reason. There is no verification request process in the initial release. Verification is independent of billing and organization ownership.
+
+Only managers of verified organizations can send direct membership invitations to prospective members by email. Use the existing permission selection, seven-day single-use invitation and explicit acceptance flow. All organizations keep the ability to generate invitation links themselves.
+
+If implemented, keep prospective members’ account status private. Recheck verification, sender authority and invitation validity before delivery.
 
 ## Related issues
 

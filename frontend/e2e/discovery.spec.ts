@@ -1,19 +1,5 @@
 import { test, expect } from "@playwright/test";
-import fs from "node:fs";
-const file = process.env.RALLYBORO_TEST_CREDENTIALS_FILE;
-if (!file) {
-  throw new Error("A protected synthetic credential file is required.");
-}
-const credentials = Object.fromEntries(
-  fs
-    .readFileSync(file, "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const i = line.indexOf("=");
-      return [line.slice(0, i), line.slice(i + 1)];
-    }),
-);
+import { credentials, pilotUsername } from "./guest-event";
 
 test("public discovery filters by distance, opens anonymous details, and withdraws private events", async ({
   page,
@@ -48,7 +34,7 @@ test("public discovery filters by distance, opens anonymous details, and withdra
     });
     expect(result.errors[0].extensions.code).toBe("FEATURE_DISABLED");
     await page.goto("/login");
-    await page.getByLabel("Username").fill("organizer");
+    await page.getByLabel("Username").fill(pilotUsername("organizer"));
     await page.getByLabel("Password", { exact: true }).fill(credentials.organizer);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();
@@ -60,7 +46,7 @@ test("public discovery filters by distance, opens anonymous details, and withdra
   }
   const title = `Public community event (${info.project.name})`;
   await page.goto("/login");
-  await page.getByLabel("Username").fill("organizer");
+  await page.getByLabel("Username").fill(pilotUsername("organizer"));
   await page.getByLabel("Password", { exact: true }).fill(credentials.organizer);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your events", exact: true })).toBeVisible();

@@ -6,6 +6,7 @@ import base from "./playwright.config";
 export default defineConfig({
   ...base,
   testDir: "./layout",
+  workers: 1,
   projects: [{ name: "desktop" }],
   timeout: 240000,
 });

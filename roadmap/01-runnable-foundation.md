@@ -13,6 +13,7 @@ The [initiative 1 verification record](../docs/initiative-1-verification.md) doc
 - Java 25, Spring Boot and the Maven Wrapper build the application and package the React/TypeScript frontend. The [GraphQL API](../docs/api.md#deployment-discovery) publishes a schema, reference and discovery links.
 - Operator-provided PostgreSQL stores application data. Flyway owns migrations and [Spring Data JPA with Hibernate](../docs/decisions/005-jpa-persistence.md) validates mappings.
 - The [running guide](../docs/running.md) covers the non-root application container, configuration, secrets, HTTPS, diagnostics, backup and restore. Hosts can run without Tailscale, an external identity provider or mail.
+- [CI](../docs/running.md#ci) reports Java, UI and email results independently. The runtime image requires all three checks. Desktop, tablet and mobile workflows use separate synthetic organizations.
 
 ## Original verification criteria
 

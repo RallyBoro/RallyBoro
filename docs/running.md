@@ -89,9 +89,15 @@ Backups are custom-format dumps created mode 0600 without overwriting an existin
 
 ## CI
 
-GitHub Actions runs `.github/workflows/application-ci.yml` for pull requests and pushes to `main`. Feature branches get their first run when a PR opens. The runner caches the Maven distribution by wrapper properties separately from the dependency cache. On a cache miss, `sh .mvn/bootstrap.sh` gives the checksum-verified wrapper up to three startup attempts. Build and test failures stop verification immediately.
+GitHub Actions runs `.github/workflows/application-ci.yml` for pull requests and pushes to `main`. Feature branches get their first run when a PR opens. The runner caches the Maven distribution by wrapper properties separately from the dependency cache. On a cache miss, `sh .mvn/bootstrap.sh` gives the checksum-verified wrapper up to three startup attempts. The three checks run independently on separate runners. A failure leaves the other checks running.
 
-After verification, CI passes the packaged JAR as Docker's named `build` context. This skips both source build stages and puts the tested JAR in the Java 25 runtime image. Standalone `docker build` and Compose builds still compile from source using the Node stage and Maven 3.10.2 bundled with Temurin 25. BuildKit caches dependencies between builds on the same builder. Local and CI verification use the project's Maven 3.10.1 wrapper.
+- **Java** runs the full Maven build, Java quality checks, unit tests and integration tests. The HTTP tests require the compiled frontend, including its stylesheet.
+- **UI** builds the frontend with formatting, lint and type checks. It runs both layout sweeps, the default Chromium workflows and a separate private-hosting run.
+- **Email** runs the Chromium email workflows against a disposable Mailpit inbox. No live provider credentials are needed.
+
+The browser jobs prepare their own test classes and dependency classpath once. CI sets `RALLYBORO_TEST_PREBUILT=true` for these jobs. Leave it unset for local development so source changes trigger a rebuild.
+
+After all three checks pass, the runtime image job downloads the Java job's JAR (retained for one day) and passes it as Docker's named `build` context. This skips both source build stages and puts the tested JAR in the Java 25 runtime image. Standalone `docker build` and Compose builds still compile from source using the Node stage and Maven 3.10.2 bundled with Temurin 25. BuildKit caches dependencies between builds on the same builder. Local and CI verification use the project's Maven 3.10.1 wrapper.
 
 With Java 25, Docker and Playwright Chromium available, run the checks locally in order. The last command also verifies the standalone source build.
 
@@ -99,6 +105,7 @@ With Java 25, Docker and Playwright Chromium available, run the checks locally i
 ./mvnw -B -ntp clean verify
 scripts/test-ui.sh
 RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh event-invitations.spec.ts guests.spec.ts discovery.spec.ts
+scripts/test-email-ui.sh
 docker build -t rallyboro:ci .
 ```
 
@@ -108,7 +115,7 @@ Surefire prints test results and writes full failure traces to `target/surefire-
 
 Local and CI Playwright runs print one line per attempt and a final summary by test. Unexpected results include a compact JSON record on standard error and in `target/browser-failures.jsonl`. It contains the device, discovery mode, file, line, outcome, timing and recent step locations. Compare the line numbers with the commit under test. The CI failure artifact is retained for three days.
 
-Only `target/browser-failures.jsonl` is eligible for upload. A failure before Playwright starts may have no report. Keep local error contexts, screenshots, credentials, raw messages and server logs private. To reproduce the mobile staffing flow repeatedly on a disposable host, use `scripts/test-ui.sh staffing.spec.ts --project=mobile --repeat-each=5`.
+The only browser diagnostic eligible for upload is `target/browser-failures.jsonl`. A failure before Playwright starts may have no report. Keep local error contexts, screenshots, credentials, raw messages and server logs private. To reproduce the mobile staffing flow repeatedly on a disposable host, use `scripts/test-ui.sh staffing.spec.ts --project=mobile --repeat-each=5`.
 
 ## Optional verified email
 
@@ -253,7 +260,11 @@ export PATH="$PWD/target/frontend-tools/node:$PATH"
 scripts/test-ui.sh
 ```
 
+Chromium is the default and CI selects it explicitly. To try the same tests locally with the experimental Blood Browser, run `RALLYBORO_TEST_BROWSER=blood scripts/test-ui.sh`. A focused run such as `RALLYBORO_TEST_BROWSER=blood scripts/test-ui.sh theme.spec.ts --project=desktop` uses the same selector. The script installs the pinned native browser under `target/` on first use with Maven's Node toolchain. A clean build removes it. Unsupported platforms and invalid selections fail without switching engines. Unset the variable or set it to `chromium` to return to the default. Reproduce discrepancies in Chromium before changing any tests.
+
 The test host is compiled only under test sources, binds host loopback 18080, and starts a disposable PostgreSQL container. Random synthetic test credentials live in `target/`, which is ignored; the script terminates the host afterward. The browser suite also verifies anonymous discovery, distance filtering, public details, and withdrawal after changing visibility. It verifies desktop and narrow/mobile layouts with separate organizer, volunteer, and uninvolved helper sessions, plus self-service account creation, organization creation, invitation acceptance/revocation, scoped permission changes, last-manager protection, password change, and offline recovery. The suite accepts only `http://127.0.0.1:18080`, and the script refuses an already-serving host on that port. Run it through `scripts/test-ui.sh`; do not aim mutating browser tests at a shared deployment. Test event titles are readable and disposable. Trace/video capture is disabled to avoid recording login or token payloads. Failed-test artifacts can still contain synthetic inputs: keep all test output ignored/private. CI installs Chromium and repeats this workflow before building the application image.
+
+The runner reuses one compilation across the layout sweeps and workflow tests. Each configuration starts its own application and disposable database. Playwright runs up to three viewport projects concurrently. Each project has its own organization, accounts and billing state. Tests within a project run sequentially, as do the layout audits. Use `scripts/test-ui.sh --workers=1` for serial workflows. The disposable host uses the existing test password encoder and checks the staffing email queue every 500 ms. The application default stays at 15 seconds.
 
 Automated suites use isolated applications, disposable databases and synthetic accounts. All Playwright sessions share one loopback address. The disposable browser host sets `rallyboro.graphql-requests-per-minute` to 2,400 so the suite can run at CI speed. The application default remains 600 per IP per minute. This setting does not change login or calendar limits.
 
@@ -268,7 +279,7 @@ scripts/test-ui.sh --config=layout.config.ts
 RALLYBORO_GUEST_EMAIL_ENABLED=true RALLYBORO_TEST_SMTP=17999 RALLYBORO_TEST_PUBLIC_DISCOVERY=false scripts/test-ui.sh --config=layout.config.ts
 ```
 
-The normal suite tests the detector with controlled examples. The separate review measures Chromium in both light and dark mode at 320, 375, 390, 768, 1024, 1280 and 1440 CSS pixels. It uses the packaged app and synthetic accounts. Provider options, pending social enrollment and email delivery acknowledgements are simulated. The commands above record findings for review. With default host settings and no arguments, `scripts/test-ui.sh` runs both sweeps before the normal browser suite on separate disposable hosts. This includes CI. The script sets `RALLYBORO_LAYOUT_STRICT=true` for each sweep to fail on findings while still collecting the other states. Passing Playwright arguments selects only the requested run.
+The normal suite tests the detector with controlled examples. The separate review measures the selected browser in both light and dark mode at 320, 375, 390, 768, 1024, 1280 and 1440 CSS pixels. It uses the packaged app and synthetic accounts. Provider options, pending social enrollment and email delivery acknowledgements are simulated. The commands above record findings for review. With default host settings and no arguments, `scripts/test-ui.sh` runs both sweeps before the normal browser suite on separate disposable hosts. This includes CI. The script sets `RALLYBORO_LAYOUT_STRICT=true` for each sweep to fail on findings while still collecting the other states. Passing Playwright arguments selects only the requested run.
 
 Inspect `target/layout-{default,email}-*.jsonl`. Each line records one state, color scheme and width, panel positions, and findings with DOM selectors and CSS pixel measurements. The files omit page text, credentials, URLs and screenshots. For example, print the right edges of the Calendar, GraphQL and New API key panels at desktop width with `jq`:
 

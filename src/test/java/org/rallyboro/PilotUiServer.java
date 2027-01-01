@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.rallyboro.billing.BillingPolicy.Product;
 import org.rallyboro.billing.BillingPolicy.Provider;
 import org.rallyboro.billing.BillingService;
@@ -68,14 +69,20 @@ public class PilotUiServer {
       System.setProperty("rallyboro.email.from", "noreply@example.test");
       System.setProperty("rallyboro.email.origin", "http://127.0.0.1:18080");
     }
-    UUID systemAdmin = UUID.randomUUID();
-    System.setProperty("rallyboro.system-administrators", systemAdmin.toString());
+    var administrators = new LinkedHashMap<String, UUID>();
+    for (String viewport : new String[] {"desktop", "tablet", "mobile"}) {
+      administrators.put(viewport, UUID.randomUUID());
+    }
+    System.setProperty(
+        "rallyboro.system-administrators",
+        administrators.values().stream().map(UUID::toString).collect(Collectors.joining(",")));
+    System.setProperty("rallyboro.staffing-mail-delay-ms", "500");
     String mode = System.getenv().getOrDefault("RALLYBORO_TEST_BILLING_MODE", smtp == null ? "ENABLED" : "DISABLED");
     boolean testBilling = "ENABLED".equals(mode);
     System.setProperty("rallyboro.billing-mode", mode);
     System.setProperty("rallyboro.stripe-status", testBilling ? "ACTIVE" : "DISABLED");
     System.setProperty("rallyboro.paypal-status", testBilling ? "ACTIVE" : "DISABLED");
-    var application = new SpringApplication(RallyBoroApplication.class);
+    var application = new SpringApplication(RallyBoroApplication.class, TestPasswords.class);
     application.setAdditionalProfiles("synthetic-payments");
     application.addInitializers(context -> {
       if (testBilling) {
@@ -83,25 +90,28 @@ public class PilotUiServer {
         context.getBeanFactory().registerSingleton("testPaymentProvider", new TestPaymentProvider(Provider.STRIPE));
       }
       ApplicationRunner seed =
-          ignored -> {
-            UUID organization = UUID.randomUUID();
-            var fixtures = new TestAccounts(context.getBean(JdbcTemplate.class), organization);
-            users.forEach((name, password) ->
-                fixtures.add(
-                    name.equals("helper") ? systemAdmin : UUID.randomUUID(),
-                    name,
-                    "Synthetic " + name,
-                    password,
-                    name.equals("organizer")));
-            if (testBilling) {
-              var billing = context.getBean(BillingService.class);
-              var admin = new Actor(systemAdmin, null, false, true);
-              billing.grant(
-                  admin, new GrantInput(organization, Product.PASS, 366, "Browser fixture", UUID.randomUUID()));
-              billing.grant(
-                  admin, new GrantInput(organization, Product.EVENT_CREDITS, 3, "One per viewport", UUID.randomUUID()));
-            }
-          };
+          ignored ->
+              administrators.forEach((viewport, systemAdmin) -> {
+                UUID organization = UUID.randomUUID();
+                var fixtures =
+                    new TestAccounts(context.getBean(JdbcTemplate.class), organization, "RallyBoro Pilot " + viewport);
+                users.forEach((name, password) ->
+                    fixtures.add(
+                        name.equals("helper") ? systemAdmin : UUID.randomUUID(),
+                        name + "_" + viewport,
+                        "Synthetic " + name,
+                        password,
+                        name.equals("organizer")));
+                if (testBilling) {
+                  var billing = context.getBean(BillingService.class);
+                  var admin = new Actor(systemAdmin, null, false, true);
+                  billing.grant(
+                      admin, new GrantInput(organization, Product.PASS, 366, "Browser fixture", UUID.randomUUID()));
+                  billing.grant(
+                      admin,
+                      new GrantInput(organization, Product.EVENT_CREDITS, 1, "Browser fixture", UUID.randomUUID()));
+                }
+              });
       context.getBeanFactory().registerSingleton("browserTestAccounts", seed);
     });
     application.run(args);

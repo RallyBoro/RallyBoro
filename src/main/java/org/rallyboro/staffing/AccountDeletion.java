@@ -308,8 +308,8 @@ public class AccountDeletion {
           invitation.setRevoked(true);
           invitation.setTokenHash(null);
         });
-    data.eventInvitations()
-        .findByCreatedByAndAcceptedByIsNull(id)
+    data.eventInvitations().findByCreatedByAndAcceptedByIsNull(id).stream()
+        .filter(link -> link.getTransferredSeriesAccess() == null)
         .forEach(invitation -> {
           invitation.setRevoked(true);
           invitation.setTokenHash(null);

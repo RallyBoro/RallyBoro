@@ -388,6 +388,17 @@ In evaluation mode, select **Personal → Pricing** to view the planned catalog.
 
 Disabling personal hosting hides the workspace and suspends host and co-host access. It does not cancel events or remove participant commitments. Account deletion still cancels unfinished published personal events.
 
+### Moving personal events and balances
+
+Select **Personal**. Only organizations where you can create events appear as destinations. Review the organization and affected dates carefully. A confirmed move cannot be reversed.
+
+- On an event, choose **Move to organization**. The entire series moves, including past, cancelled and draft dates. Links, signups and commitments stay valid. Personal co-host permissions end. The move sends no messages.
+- Under **Event templates**, select a template and choose **Copy to organization**. The new template can be edited independently.
+- With billing enabled, use **Billing → Move credits** to transfer unused credits. **Move remaining pass** transfers all remaining time and every series with an active date that did not redeem a credit. Cancel unwanted active dates first if necessary. A pass extends existing active coverage from its expiry.
+- If any active date needs longer coverage, the review identifies it. No dates move and no credits are spent. Review the [funding policy](billing.md#personal-workspace-transfers) before confirming.
+
+Flyway V40 adds an append-only transfer history and references from both ledgers. Each transfer records the affected IDs. Existing purchases stay with the original buyer’s workspace.
+
 ## Event and series templates
 
 Templates are off by default. Set `RALLYBORO_TEMPLATES_ENABLED=true` in the application environment and restart the app (recreate the container for Compose). Set it to `false` to hide the controls and block all template queries and mutations. Saved templates stay in the database. Existing events, adding dates to a series and optional signup questions work either way.

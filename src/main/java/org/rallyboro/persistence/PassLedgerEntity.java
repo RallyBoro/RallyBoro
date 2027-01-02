@@ -15,7 +15,16 @@ public class PassLedgerEntity {
   private UUID organizationId;
   private UUID actorId;
   private Instant createdAt;
-  private int days;
+  private Integer days;
+  private UUID transferId;
+
+  public static PassLedgerEntity transfer(
+      UUID workspace, UUID actor, Instant now, Instant before, Instant after, UUID transfer) {
+    var entry = new PassLedgerEntity(workspace, actor, now, null, before, after, null, null);
+    entry.transferId = transfer;
+    return entry;
+  }
+
   private Instant previousExpiration;
   private Instant newExpiration;
   private UUID purchaseId;
@@ -27,7 +36,7 @@ public class PassLedgerEntity {
       UUID organizationId,
       UUID actorId,
       Instant createdAt,
-      int days,
+      Integer days,
       Instant previousExpiration,
       Instant newExpiration,
       UUID purchaseId,

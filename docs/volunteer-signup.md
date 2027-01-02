@@ -34,7 +34,7 @@ When [personal hosting](running.md#personal-hosting) is enabled, choose **Person
 
 Deleting the host account cancels unfinished published personal events. The review shows how many will be cancelled. The usual cancellation notice preferences apply.
 
-**Planned transfers.** Moving an event or series from Personal to an organization changes who manages it. Keep existing invitations, access and commitments on the same event IDs. The move alone sends no notice and requests no reconfirmation. Membership and organization-wide sharing consent do not follow the event. See [transfer eligibility](billing.md#personal-workspace-transfers).
+**[One-way transfers](running.md#moving-personal-events-and-balances).** Moving an event or series from Personal to an organization changes who manages it. Keep existing invitations, access and commitments on the same event IDs. The move alone sends no notice and requests no reconfirmation. Membership and organization-wide sharing consent do not follow the event. See [transfer eligibility](billing.md#personal-workspace-transfers).
 
 ## Organization creation and scoped access
 

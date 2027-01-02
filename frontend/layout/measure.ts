@@ -75,8 +75,9 @@ export async function measure() {
       if (a.contains(b) || b.contains(a) || (!a.matches("button,.button") && !b.matches("button,.button"))) {
         continue;
       }
-      // An open menu intentionally covers the underlying page.
-      if (a.closest(".account-panel") !== b.closest(".account-panel")) {
+      // Native modals cover an inert page. Keep checking both layers independently.
+      const layer = ".account-panel, dialog:modal";
+      if (a.closest(layer) !== b.closest(layer)) {
         continue;
       }
       const y = position(b);

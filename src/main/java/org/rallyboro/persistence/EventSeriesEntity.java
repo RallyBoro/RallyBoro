@@ -24,6 +24,10 @@ public class EventSeriesEntity {
     this.organizationId = organizationId;
   }
 
+  public void setOrganizationId(UUID organizationId) {
+    this.organizationId = organizationId;
+  }
+
   public UUID getId() {
     return id;
   }

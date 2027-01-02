@@ -1,3 +1,4 @@
+import { PersonalTransfer } from "./PersonalTransfer";
 import { InviteMembers } from "./MemberInvitations";
 import { PushSettings } from "./PushSettings";
 import { Reconfirmations } from "./Reconfirmations";
@@ -168,6 +169,7 @@ function Schedule({ id }: { id: string }) {
       <SeriesLinks dates={load.data.seriesDates} id={id} from={from} />
       {event.canManage && (
         <div className="schedule-actions">
+          <PersonalTransfer kind="EVENT" workspaceId={event.organizationId} eventId={event.id} changed={refresh} />
           {!event.cancelled && (
             <>
               {" "}

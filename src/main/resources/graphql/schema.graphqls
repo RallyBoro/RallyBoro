@@ -35,7 +35,18 @@ input BillingGrantInput {
   organizationId: ID!, product: BillingProduct!, quantity: Int!, reason: String!, requestId: ID!
 }
 type BillingGrant { balance: BillingBalance!, activity: [SystemActivity!]! }
+enum TransferKind { EVENT CREDITS PASS TEMPLATE }
+enum TransferCoverage { INACTIVE FREE CREDIT PASS UNCOVERED }
+input PersonalTransferInput {
+  kind: TransferKind!, destinationId: ID!, eventId: ID, templateId: ID, credits: Int! = 0
+}
+type TransferOccurrence { id: ID!, title: String!, date: String!, endsAt: String!, coverage: TransferCoverage!, revision: Int! }
+type PersonalTransferReview {
+  version: String!, destination: String!, events: [TransferOccurrence!]!, templateName: String
+  personalCredits: Int!, destinationCredits: Int!, personalExpiry: String, destinationExpiry: String, resultingExpiry: String
+}
 type Query {
+  personalTransferPreview(input: PersonalTransferInput!): PersonalTransferReview!
   memberInvitationPreferences: MemberInvitationPreferences!
   memberInvitationPreview(eventId: ID!, scope: InvitationScope!): MemberInvitationPreview!
   managedGuestCandidates(eventId: ID!, name: String, managedOnly: Boolean! = false): [AssignmentCandidate!]!
@@ -131,6 +142,7 @@ type Query {
   agentTokens(historyOffset: Int! = 0, historySize: Int! = 25): [AgentToken!]!
 }
 type Mutation {
+  confirmPersonalTransfer(input: PersonalTransferInput!, version: String!, requestId: ID!): ID!
   setMemberInvitations(organizationId: ID!, subscribed: Boolean!): Boolean!
   unsubscribeMemberInvitations(consent: ID!, token: String!): Boolean!
   sendMemberInvitations(eventId: ID!, scope: InvitationScope!, allEligible: Boolean!, members: [ID!]!, revision: String!): Int!

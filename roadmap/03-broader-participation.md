@@ -21,7 +21,7 @@ Implemented under [decision 011](../docs/decisions/011-personal-hosting.md). [Pe
 - [x] Start with closed drafts, publish privately by default and allow explicit public visibility. Support event invitations, event-only co-hosts and supply signups without shifts. Exclude membership controls, member email, ownership changes and API key hosting.
 - [x] Review and cancel unfinished published personal events on account deletion. Keep anonymized history and shared organization last-owner protection.
 - [x] Include [personal billing](07-prepaid-billing.md#personal-balances-and-transfers) in deletion review, including unused balances, pending purchases and credits due back from cancellations.
-- [ ] Verify transferred events remain with the destination when [transfers](05-templates-and-series.md#personal-event-transfers) ship.
+- [x] Keep [transferred events](05-templates-and-series.md#personal-event-transfers) with their destination. The former host’s personal cancellation review only covers dates they still host.
 
 ## Organization ownership
 

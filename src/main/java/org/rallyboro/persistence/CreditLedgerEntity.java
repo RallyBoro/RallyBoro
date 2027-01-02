@@ -19,6 +19,13 @@ public class CreditLedgerEntity {
   private UUID purchaseId;
   private UUID grantId;
   private UUID eventId;
+  private UUID transferId;
+
+  public static CreditLedgerEntity transfer(UUID workspace, UUID actor, Instant now, int delta, UUID transfer) {
+    var entry = new CreditLedgerEntity(workspace, actor, now, delta, null, null, null);
+    entry.transferId = transfer;
+    return entry;
+  }
 
   protected CreditLedgerEntity() {}
 

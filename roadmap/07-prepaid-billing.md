@@ -36,16 +36,15 @@ Before launch, rehearse payment recovery, disputes, duplicate-charge correction 
 
 ## Personal balances and transfers
 
-Personal checkout uses the existing providers and catalog. Exercise it with disposable fixtures while provider onboarding is deferred. The [personal transfer policy](../docs/billing.md#personal-workspace-transfers) applies to the next implementation.
+Personal checkout uses the existing providers and catalog. Exercise it with disposable fixtures while provider onboarding is deferred. The [personal transfer policy](../docs/billing.md#personal-workspace-transfers) governs moves from Personal to shared organizations.
 
 - [x] Show **Purchasing for** and the resulting balance or expiry. Keep personal and organization balances and purchase history separate. Route provider returns to the purchasing workspace.
 - [x] Allow only the personal owner to buy and review purchases. Create the workspace once on first checkout or draft, never on a price lookup.
 - [x] Review credits, active pass expiry, pending purchases and cancellation returns before deletion. Require explicit acknowledgment and a fresh review after changes.
-- [ ] Verify only the personal owner can transfer to an organization they can organize for.
-- [ ] Move a positive quantity of available credits once. Reject overdrafts and duplicate effects on retry. Preserve the original purchase and record paired ledger entries. Verify a qualifying cancellation after event transfer returns one credit to the destination, even after rescheduling.
-- [ ] Require existing or simultaneous destination pass coverage for each active non-credit occurrence, including an event underway. Accept an end exactly at expiry and reject one beyond it even with available credits. Never spend a credit during transfer.
-- [ ] Extend active destination coverage or start from now using the exact remaining duration. Reject an expired source pass. Require prior cancellation or transfer of all active non-credit dates. Move any remaining required series with the pass, including their credit-funded dates. Leave unrelated events and credits in place.
-- [ ] Race confirmation against publication, cancellation and permission changes. Force an audit write failure. Verify no partial move, duplicated time, changed purchase history or processor activity. In disabled and evaluation modes, move events without checking or changing balances.
+- [x] Require personal ownership and organization-wide event creation rights. Transfer a positive quantity of available credits with paired entries and duplicate protection. Eligible cancellations return a redeemed credit to the current host.
+- [x] Require pass coverage through each active non-credit date’s end, including an event underway. Never spend a credit during transfer.
+- [x] Move all remaining pass time using exact UTC instants. Move each required series in full. Leave unrelated events and balances alone.
+- [x] Lock workspaces in stable order, reject stale reviews and roll back on journal failure. Keep original purchases and processor activity unchanged.
 
 ## Acceptance checks
 

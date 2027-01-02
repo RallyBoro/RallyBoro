@@ -1,3 +1,4 @@
+import { PersonalTransfer } from "./PersonalTransfer";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Temporal } from "@js-temporal/polyfill";
@@ -186,6 +187,7 @@ function TemplateDialog({
               <>
                 {current.description && <p>{current.description}</p>}
                 <div className="action-row">
+                  <PersonalTransfer kind="TEMPLATE" workspaceId={organizationId} templateId={current.id} />
                   <button onClick={() => setEditing(true)}>Rename or edit description</button>
                   <button
                     onClick={() => {

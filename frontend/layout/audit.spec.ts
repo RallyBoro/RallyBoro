@@ -380,3 +380,36 @@ if (process.env.RALLYBORO_PERSONAL_HOSTING_ENABLED === "true" && !email) {
     await expect(page.getByLabel("Switch workspace")).toHaveValue("personal");
   });
 }
+
+if (
+  process.env.RALLYBORO_TEST_BILLING_MODE === "EVALUATION" &&
+  process.env.RALLYBORO_PERSONAL_HOSTING_ENABLED === "true"
+) {
+  test("audit_PersonalTransfer_ReviewsAndMovesWholeEvent", async ({ page }) => {
+    await login(page, "organizer");
+    const switcher = page.getByLabel("Switch workspace");
+    const destination = await switcher.inputValue();
+    await switcher.selectOption({ label: "Personal" });
+    await button(page, "Switch").click();
+    await expect(heading(page, "My events")).toBeVisible();
+    await page.getByRole("link", { name: "Create event" }).click();
+    await page.getByLabel("Event title").fill("Gathering to move");
+    await page
+      .getByLabel("Date", { exact: true })
+      .fill(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+    await button(page, "Save event").click();
+    await expect(heading(page, "Edit event")).toBeVisible();
+    await page.getByRole("link", { name: "View event", exact: true }).first().click();
+    await button(page, "Move to organization").click();
+    const path = new URL(page.url()).pathname;
+    await page.getByLabel("Destination organization").selectOption(destination);
+    await button(page, "Review transfer").click();
+    await expect(page.locator("dialog:modal")).toContainText("Confirm transfer");
+    await audit(page, "personal transfer", button(page, "Confirm transfer"));
+    await button(page, "Confirm transfer").click();
+    await expect(switcher).toHaveValue(destination);
+    await expect(button(page, "Move to organization")).toHaveCount(0);
+    await expect(heading(page, "Gathering to move")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(path);
+  });
+}

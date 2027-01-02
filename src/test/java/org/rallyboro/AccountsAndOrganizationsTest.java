@@ -19,8 +19,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.rallyboro.billing.PersonalTransfers;
+import org.rallyboro.billing.PersonalTransfers.Selection;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.WorkspaceTransferEntity.Kind;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.security.Accounts;
@@ -34,6 +37,11 @@ import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
 import org.rallyboro.staffing.StaffingService;
+import org.rallyboro.staffing.Supplies;
+import org.rallyboro.staffing.Supplies.SupplyInput;
+import org.rallyboro.staffing.Supplies.SupplySelection;
+import org.rallyboro.staffing.Templates;
+import org.rallyboro.staffing.Templates.TemplateInput;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
@@ -45,6 +53,7 @@ import tools.jackson.databind.ObjectMapper;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "rallyboro.personal-hosting-enabled=true",
+      "rallyboro.templates-enabled=true",
       "rallyboro.account-attempts-per-minute=1000",
       "rallyboro.api-key-lifetimes=7,30,90,never",
       "rallyboro.api-key-default-lifetime=never"
@@ -274,6 +283,74 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(gql(host.browser(), confirm, Map.of("version", stale)).toString()).contains("CONFLICT");
     assertThat(gql(host.browser(), confirm, Map.of("version", version)).at("/data/deleteAccount").asBoolean()).isTrue();
     assertThat(data.organizations().findById(workspace).orElseThrow().getName()).isEqualTo("Former host");
+  }
+
+  @Test
+  void confirm_PersonalSeries_PreservesInvitationsSignupSuppliesAndIndependentTemplate(
+      @Autowired PersonalTransfers transfers, @Autowired Supplies supplies, @Autowired Templates templates) {
+    var host = registeredPerson();
+    var person = registeredPerson();
+    var destination = organization(host);
+    var id = event(host, null, "Dinner");
+    var draft = staffing.event(host.actor(), id);
+    var source = draft.organizationId();
+    var date = draft.eventDate();
+    var job = staffing.saveJob(host.actor(), new JobInput(null, id, "Setup", "", ""));
+    var shift =
+        staffing.saveShift(host.actor(), new ShiftInput(null, job.id(), date + "T10:00:00Z", date + "T11:00:00Z", 2));
+    var supply = supplies.save(host.actor(), new SupplyInput(id, null, null, "Tables", "", true, 3));
+    var published =
+        staffing.saveEvent(
+            host.actor(), new EventInput(id, source, "Dinner", "", "", date, "UTC", "PRIVATE", true, draft.revision()));
+    var invited = eventInvitations.create(host.actor(), id);
+    eventInvitations.accept(person.actor(), invited.token());
+    eventInvitations.cohost(host.actor(), id, person.id(), true);
+    var link = eventInvitations.share(person.actor(), id, true, null, null);
+    var booking = staffing.signup(person.actor(), shift.id(), person.id(), UUID.randomUUID(), false);
+    supplies.commit(person.actor(), List.of(new SupplySelection(supply, 0, 0, date)), 2);
+    var move = new Selection(Kind.EVENT, destination, id, null, 0);
+    var stale = transfers.preview(host.actor(), move);
+    var next =
+        staffing
+            .addEventDates(
+                host.actor(), id, published.revision(), List.of(LocalDate.parse(date).plusDays(1).toString()))
+            .getFirst();
+    assertThatThrownBy(() -> transfers.confirm(host.actor(), move, stale.version(), UUID.randomUUID()))
+        .isInstanceOf(DomainException.class);
+    var original = templates.save(host.actor(), new TemplateInput(source, null, null, "Meal", "", id, true));
+    var copy = new Selection(Kind.TEMPLATE, destination, null, original.id(), 0);
+    transfers.confirm(host.actor(), copy, transfers.preview(host.actor(), copy).version(), UUID.randomUUID());
+    var clone = templates.list(host.actor(), destination).getFirst();
+    assertThat(clone.id()).isNotEqualTo(original.id());
+    templates.delete(host.actor(), destination, clone.id(), clone.revision());
+    assertThat(templates.list(host.actor(), source)).containsExactly(original);
+    var review = transfers.preview(host.actor(), move);
+    assertThat(review.events()).hasSize(2);
+    transfers.confirm(host.actor(), move, review.version(), UUID.randomUUID());
+    assertThat(staffing.event(host.actor(), next.id()).organizationId()).isEqualTo(destination);
+    assertThat(staffing.event(person.actor(), id).canManage()).isFalse();
+    assertThat(access.member(person.actor(), destination)).isFalse();
+    assertThat(staffing.coverage(host.actor(), id, 10, 0).getFirst().id()).isEqualTo(booking.id());
+    assertThat(supplies.list(person.actor(), id).getFirst().mine()).isEqualTo(2);
+    assertThat(eventInvitations.accept(registeredPerson().actor(), link.token()).id()).isEqualTo(id);
+    assertThatThrownBy(() -> transfers.preview(host.actor(), move)).isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void confirm_RevokedOrganizerPermission_LeavesPersonalEventInPlace(@Autowired PersonalTransfers transfers) {
+    var owner = registeredPerson();
+    var host = registeredPerson();
+    var org = organization(owner);
+    organizations.accept(host.actor(), organizations.invite(owner.actor(), org, false, true, null).token());
+    var id = event(host, null, "Dinner");
+    var move = new Selection(Kind.EVENT, org, id, null, 0);
+    var review = transfers.preview(host.actor(), move);
+    organizations.membership(owner.actor(), org, host.id(), false, false, false);
+    organizations.eventManager(owner.actor(), event(owner, org, "Other"), host.id(), true);
+    assertThatThrownBy(() -> transfers.confirm(host.actor(), move, review.version(), UUID.randomUUID()))
+        .isInstanceOf(DomainException.class);
+    assertThat(staffing.event(host.actor(), id).organizationId())
+        .isEqualTo(staffing.viewer(host.actor()).personalWorkspaceId());
   }
 
   private JsonNode accept(Browser browser, String token) throws Exception {

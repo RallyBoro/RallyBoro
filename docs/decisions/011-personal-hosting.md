@@ -4,7 +4,7 @@ title: "Personal hosting and one-way transfers"
 
 # Personal hosting and one-way transfers
 
-**Accepted design · January 1, 2027 · Personal hosting and billing implemented · Transfers planned**
+**Accepted design · January 1, 2027 · Personal hosting, billing and one-way transfers implemented**
 
 ## Hosting without creating an organization
 

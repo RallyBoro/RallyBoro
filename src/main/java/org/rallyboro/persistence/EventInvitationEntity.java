@@ -20,6 +20,16 @@ public class EventInvitationEntity {
   @Column(name = "created_by")
   private UUID createdBy;
 
+  private Boolean transferredSeriesAccess;
+
+  public void transfer(boolean seriesAccess) {
+    transferredSeriesAccess = seriesAccess;
+  }
+
+  public Boolean getTransferredSeriesAccess() {
+    return transferredSeriesAccess;
+  }
+
   @Column(name = "token_hash", length = 64)
   private String tokenHash;
 

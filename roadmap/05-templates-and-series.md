@@ -27,12 +27,12 @@ Organization organizers save a past or upcoming event or series as a snapshot. T
 
 ## Personal event transfers
 
-Planned under [decision 011](../docs/decisions/011-personal-hosting.md) and the [transfer funding rules](../docs/billing.md#personal-workspace-transfers).
+Implemented under [decision 011](../docs/decisions/011-personal-hosting.md) and the [transfer funding rules](../docs/billing.md#personal-workspace-transfers).
 
-- [ ] Exercise a supply-only gathering, a standalone event and a mixed-funding series. Support independent personal template copies. Verify changes to a copy do not alter the source or existing events.
-- [ ] Preview the destination, complete series and eligibility before irreversible confirmation. Require the personal owner to have organization-wide event creation permission at confirmation. Reject a revoked grant, an event-only grant, reverse moves and organization-to-organization moves.
-- [ ] Preserve event IDs, URLs, original publication and funding information, invitations, guest access, bookings, pending requests, waitlists and supply commitments. Verify destination management access without membership enrollment, new contact consent, transfer notices or reconfirmation.
-- [ ] Reject the entire move on one uncovered active date. Verify draft, cancelled and completed dates do not block it. Exercise both free modes and the [combined pass transfer](07-prepaid-billing.md#personal-balances-and-transfers).
+- [x] Move a personal event and every date in its series together. Copy personal templates independently without changing existing events.
+- [x] Review the destination and funding of each date. Recheck the personal owner’s organization-wide creation permission when confirming. Event-only grants cannot receive transfers.
+- [x] Keep event IDs, publication history, invitations, attendee access, bookings, requests, waitlists and supplies. End personal co-host authority without enrolling anyone in the organization, sending notices or requesting reconfirmation.
+- [x] Reject the entire move for one uncovered active date. Skip funding checks in free modes. Include required series in a [pass transfer](07-prepaid-billing.md#personal-balances-and-transfers).
 
 ## Remaining scope
 

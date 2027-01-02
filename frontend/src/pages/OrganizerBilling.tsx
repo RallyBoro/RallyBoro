@@ -1,3 +1,4 @@
+import { PersonalTransfer } from "./PersonalTransfer";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { client, message } from "../api";
@@ -180,6 +181,21 @@ export function OrganizerBilling() {
               : "No active pass"}
           </span>
         </div>
+        {personal && viewer.personalWorkspaceId && !selection && (
+          <div className="action-row">
+            {balance.credits > 0 && (
+              <PersonalTransfer
+                kind="CREDITS"
+                workspaceId={viewer.personalWorkspaceId}
+                available={balance.credits}
+                changed={load.refresh}
+              />
+            )}
+            {expiration && expiration.getTime() > Date.now() && (
+              <PersonalTransfer kind="PASS" workspaceId={viewer.personalWorkspaceId} changed={load.refresh} />
+            )}
+          </div>
+        )}
         {recent && (
           <p role="status">
             {label(recent)} ·{" "}

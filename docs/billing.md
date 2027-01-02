@@ -94,7 +94,7 @@ Deleting the host account retires its personal workspace. Review unused credits,
 
 ## Personal workspace transfers
 
-**Planned.** Only the personal owner may transfer resources to an organization where they can create events. Transfers are permanent, one-way and confined to the same deployment.
+Only the personal owner may transfer resources to an organization where they can create events. Transfers are permanent, one-way and confined to the same deployment.
 
 ### Event eligibility
 

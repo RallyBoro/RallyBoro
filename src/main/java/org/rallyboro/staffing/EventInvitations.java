@@ -91,8 +91,9 @@ public class EventInvitations {
   }
 
   private boolean issuer(EventInvitationEntity invitation, EventEntity event) {
-    return access.manageEvent(
-        new Actor(invitation.getCreatedBy(), null, false, true), event.getId(), event.getOrganizationId());
+    return invitation.getTransferredSeriesAccess() != null
+        || access.manageEvent(
+            new Actor(invitation.getCreatedBy(), null, false, true), event.getId(), event.getOrganizationId());
   }
 
   private Invitation view(EventInvitationEntity invitation, EventEntity event) {
@@ -363,6 +364,9 @@ public class EventInvitations {
   }
 
   boolean seriesAuthority(LockedInvitation locked) {
+    if (locked.invitation().getTransferredSeriesAccess() != null) {
+      return locked.invitation().getTransferredSeriesAccess();
+    }
     return access.organizer(
         new Actor(locked.invitation().getCreatedBy(), null, false, true), locked.event().getOrganizationId());
   }

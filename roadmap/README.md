@@ -4,7 +4,7 @@ title: "RallyBoro implementation roadmap"
 
 # RallyBoro implementation roadmap
 
-Updated January 1, 2027 · Personal hosting and checkout are available behind deployment flags.
+Updated January 1, 2027 · Personal hosting includes one-way transfers to organizations.
 
 **The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Evaluate [personal hosting](#personal-hosting) alongside [manual accessibility checks](#accessibility) and feedback from real events. Revisit deployment safeguards as traffic grows.
 
@@ -18,9 +18,9 @@ Updated January 1, 2027 · Personal hosting and checkout are available behind de
 | [2 · First staffing workflow](02-first-staffing-workflow.md) | Events, jobs, shifts, signup, cancellation, organizer assignments and coverage | Retain the pilot workflow as a regression check |
 | [3 · Participation](03-broader-participation.md) | [Shared ownership and transfer](03-broader-participation.md#organization-ownership), scoped permissions, local and social accounts, individual invitations and [reusable organization links](03-broader-participation.md#reusable-organization-invitation-links), [organizer-managed guests](03-broader-participation.md#organizer-managed-guests), guest access and [account import](03-broader-participation.md#import-guest-commitments), optional email recovery, consent-based contact sharing, optional discovery, [guest retention](03-broader-participation.md#data-retention), [self-service account deletion](03-broader-participation.md#self-service-account-deletion) and [member event emails](03-broader-participation.md#member-event-invitations), [personal workspaces](03-broader-participation.md#personal-workspaces) | Dependent registration deferred pending pilot feedback |
 | [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices, opt-in schedule email, reassignment, explicit shift and supply reductions and [answer retention](../docs/running.md#data-retention) | [Deployment procedure documented](04-staffing-controls.md#deployment-settings). No further work planned |
-| [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions | [Personal event and series transfers](05-templates-and-series.md#personal-event-transfers). Automatic recurrence and batch signup remain separate |
+| [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions, [personal event and series transfers](05-templates-and-series.md#personal-event-transfers) | Automatic recurrence and batch signup remain separate |
 | [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links, live coverage, printable check-in rosters, supply checklists, PWA installation, opt-in Web Push and [member event email delivery](06-notifications-calendars-outputs.md#invitation-delivery) | Real-device verification and deferred reporting |
-| [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organization and personal checkout, evaluation notices, publication enforcement and eligible credit returns | [One-way transfers](07-prepaid-billing.md#personal-balances-and-transfers). Sandbox verification and commercial launch work deferred |
+| [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organization and personal checkout, evaluation notices, publication enforcement and eligible credit returns, [credit and pass transfers](07-prepaid-billing.md#personal-balances-and-transfers) | Sandbox verification and commercial launch work deferred |
 | [8 · Deployment and portability](08-deployment-and-portability.md) | Hosted-site operating instructions | Independent operator support and data migration deferred until after billing |
 | [9 · Optional extensions](09-optional-extensions.md) | No scheduled release | Revisit committee planning and integrations when user feedback warrants them |
 
@@ -30,11 +30,11 @@ These workstreams can proceed alongside real events. Record findings, existing s
 
 ### Personal hosting
 
-The [accepted design](../docs/decisions/011-personal-hosting.md) reuses the existing organization infrastructure. [Enable personal hosting](../docs/running.md#personal-hosting) independently of billing. The hosted deployment still defers payment processing. One-way transfers are next.
+The [accepted design](../docs/decisions/011-personal-hosting.md) reuses the existing organization infrastructure. [Enable personal hosting](../docs/running.md#personal-hosting) independently of billing. The hosted deployment still defers payment processing. Event moves and template copies work without payment providers.
 
 1. [x] [Personal workspaces](03-broader-participation.md#personal-workspaces) — let a registered host create a private event, invite participants and collect supplies without organization setup or shifts.
 2. [x] [Personal billing](07-prepaid-billing.md#personal-balances-and-transfers) — show the purchase destination and support separate credits and passes at the same prices. Use disposable billing fixtures while live payment collection is deferred.
-3. [ ] [One-way transfers](05-templates-and-series.md#personal-event-transfers) — move complete events or series, available credits and remaining pass time to eligible organizations. Deliver paid-mode checks and atomic pass moves together.
+3. [x] [One-way transfers](05-templates-and-series.md#personal-event-transfers) — move complete events or series, available credits and remaining pass time to eligible organizations. Move all required series with a pass in one transaction.
 4. [ ] Consider optional RSVPs for both host types separately. Invitation acceptance, shift registrations and supply commitments remain distinct from attendance responses.
 
 ### Organization links and event emails

@@ -19,17 +19,38 @@ import org.springframework.stereotype.Controller;
 public class BillingController {
   public record Grant(Balance balance, List<Activity> activity) {}
 
+  private final PersonalTransfers transfers;
   private final Payments payments;
   private final Access access;
   private final BillingService billing;
   private final SystemAdministration administration;
 
   public BillingController(
-      Payments payments, Access access, BillingService billing, SystemAdministration administration) {
+      PersonalTransfers transfers,
+      Payments payments,
+      Access access,
+      BillingService billing,
+      SystemAdministration administration) {
+    this.transfers = transfers;
     this.payments = payments;
     this.access = access;
     this.billing = billing;
     this.administration = administration;
+  }
+
+  @QueryMapping
+  public PersonalTransfers.Review personalTransferPreview(
+      Principal principal, @Argument PersonalTransfers.Selection input) {
+    return transfers.preview(access.actor(principal), input);
+  }
+
+  @MutationMapping
+  public UUID confirmPersonalTransfer(
+      Principal principal,
+      @Argument PersonalTransfers.Selection input,
+      @Argument String version,
+      @Argument UUID requestId) {
+    return transfers.confirm(access.actor(principal), input, version, requestId);
   }
 
   @QueryMapping

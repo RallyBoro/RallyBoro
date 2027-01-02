@@ -1209,3 +1209,26 @@ mutation SendMemberInvitations(
     revision: $revision
   )
 }
+
+query PersonalTransferPreview($input: PersonalTransferInput!) {
+  personalTransferPreview(input: $input) {
+    version
+    destination
+    templateName
+    personalCredits
+    destinationCredits
+    personalExpiry
+    destinationExpiry
+    resultingExpiry
+    events {
+      id
+      title
+      date
+      endsAt
+      coverage
+    }
+  }
+}
+mutation ConfirmPersonalTransfer($input: PersonalTransferInput!, $version: String!, $requestId: ID!) {
+  confirmPersonalTransfer(input: $input, version: $version, requestId: $requestId)
+}

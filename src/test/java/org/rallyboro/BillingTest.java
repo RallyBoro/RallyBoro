@@ -2,6 +2,7 @@ package org.rallyboro;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.rallyboro.ConcurrentRequests.attempt;
 import static org.rallyboro.ConcurrentRequests.race;
 import static org.rallyboro.billing.BillingPolicy.Product.EVENT_CREDITS;
 import static org.rallyboro.billing.BillingPolicy.Product.PASS;
@@ -13,6 +14,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -31,10 +33,13 @@ import org.rallyboro.billing.PaymentProvider.CheckoutNotice;
 import org.rallyboro.billing.PaymentProvider.Paid;
 import org.rallyboro.billing.PaymentProvider.Reversed;
 import org.rallyboro.billing.Payments;
+import org.rallyboro.billing.PersonalTransfers;
+import org.rallyboro.billing.PersonalTransfers.Selection;
 import org.rallyboro.billing.Purchases;
 import org.rallyboro.billing.Purchases.CheckoutInput;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.OrganizationRepository;
+import org.rallyboro.persistence.WorkspaceTransferEntity.Kind;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.Cancellations;
 import org.rallyboro.staffing.DomainException;
@@ -274,6 +279,138 @@ class BillingTest extends PostgresIntegrationTest {
         owner,
         new EventInput(
             draft.id(), draft.organizationId(), "Party", "", "", date, "UTC", "PRIVATE", true, draft.revision()));
+  }
+
+  @Autowired PersonalTransfers transfers;
+
+  private EventData personalDraft(int days) {
+    return staffing.saveEvent(
+        owner,
+        new EventInput(
+            null,
+            null,
+            "Dinner",
+            "",
+            "",
+            LocalDate.now(ZoneOffset.UTC).plusDays(days).toString(),
+            "UTC",
+            "HIDDEN",
+            false,
+            null));
+  }
+
+  private EventData publishPersonal(EventData event) {
+    return staffing.saveEvent(
+        owner,
+        new EventInput(
+            event.id(),
+            event.organizationId(),
+            event.title(),
+            "",
+            "",
+            event.eventDate(),
+            "UTC",
+            "PRIVATE",
+            true,
+            event.revision()),
+        true);
+  }
+
+  private void payPersonal(CheckoutInput input) {
+    var attempt = payments.checkout(owner, input).attemptId();
+    purchases.settled(input.provider(), attempt, attempt.toString(), input.amountCents(), "USD");
+  }
+
+  @Test
+  void confirm_CreditMove_RejectsOverdraftDuplicateAndPartialLedgerWrites() throws Exception {
+    payPersonal(new CheckoutInput(null, EVENT_CREDITS, 10, 900, STRIPE, null, UUID.randomUUID()));
+    var request = new Selection(Kind.CREDITS, org, null, null, 4);
+    var preview = transfers.preview(owner, request);
+    var id = UUID.randomUUID();
+    db.execute("ALTER TABLE credit_ledger ADD CONSTRAINT fail_transfer CHECK(transfer_id IS NULL OR delta<>4)");
+    try {
+      assertThatThrownBy(() -> transfers.confirm(owner, request, preview.version(), id))
+          .isInstanceOf(DataIntegrityViolationException.class);
+    } finally {
+      db.execute("ALTER TABLE credit_ledger DROP CONSTRAINT fail_transfer");
+    }
+    assertThat(billing.account(owner, null, 0).balance().credits()).isEqualTo(10);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isZero();
+    var results =
+        race(
+            () -> attempt("CONFLICT", () -> transfers.confirm(owner, request, preview.version(), id)),
+            () -> attempt("CONFLICT", () -> transfers.confirm(owner, request, preview.version(), id)));
+    assertThat(results).containsExactlyInAnyOrder(true, false);
+    assertThat(billing.account(owner, null, 0).balance().credits()).isEqualTo(6);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(4);
+    assertThat(billing.account(owner, org, 0).purchases()).isEmpty();
+    assertThat(billing.account(owner, null, 0).purchases()).hasSize(1);
+    assertThat(db.queryForList("SELECT delta FROM credit_ledger WHERE transfer_id=?", Integer.class, id))
+        .containsExactlyInAnyOrder(-4, 4);
+    assertThatThrownBy(() -> transfers.preview(owner, new Selection(Kind.CREDITS, org, null, null, 7)))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void confirm_TransferredRedemption_RestoresOnlyAtDestination() {
+    payPersonal(new CheckoutInput(null, EVENT_CREDITS, 10, 900, STRIPE, null, UUID.randomUUID()));
+    var event = publishPersonal(personalDraft(10));
+    var move = new Selection(Kind.EVENT, org, event.id(), null, 0);
+    transfers.confirm(owner, move, transfers.preview(owner, move).version(), UUID.randomUUID());
+    var cancel = new Cancellations.Selection(List.of(event.id()), null);
+    cancellations.cancel(owner, cancel, cancellations.preview(owner, cancel).version(), null);
+    assertThat(billing.account(owner, null, 0).balance().credits()).isEqualTo(9);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(1);
+  }
+
+  @Test
+  void confirm_PassWithMixedSeries_MovesExactTimeAndRequiredDatesOnly() {
+    payPersonal(new CheckoutInput(null, EVENT_CREDITS, 10, 900, STRIPE, null, UUID.randomUUID()));
+    var credit = publishPersonal(personalDraft(5));
+    var next =
+        staffing
+            .addEventDates(
+                owner,
+                credit.id(),
+                credit.revision(),
+                List.of(LocalDate.parse(credit.eventDate()).plusDays(4).toString()))
+            .getFirst();
+    var other = personalDraft(6);
+    payPersonal(new CheckoutInput(null, PASS, 32, 499, STRIPE, null, UUID.randomUUID()));
+    var pass = publishPersonal(next);
+    var end = Instant.parse(pass.endsAt());
+    db.update(
+        "UPDATE organization SET event_credits=3, pass_expires_at=? WHERE id=?",
+        Timestamp.from(end.minusSeconds(60)),
+        org);
+    var move = new Selection(Kind.EVENT, org, credit.id(), null, 0);
+    var failed = transfers.preview(owner, move);
+    assertThatThrownBy(() -> transfers.confirm(owner, move, failed.version(), UUID.randomUUID()))
+        .isInstanceOf(DomainException.class);
+    assertThat(billing.account(owner, org, 0).balance().credits()).isEqualTo(3);
+    db.update("UPDATE organization SET pass_expires_at=? WHERE id=?", Timestamp.from(end), org);
+    assertThat(transfers.preview(owner, move).events().getLast().coverage()).isEqualTo(PersonalTransfers.Coverage.PASS);
+    var input = new Selection(Kind.PASS, org, null, null, 0);
+    var review = transfers.preview(owner, input);
+    var id = transfers.confirm(owner, input, review.version(), UUID.randomUUID());
+    assertThat(db.queryForObject("SELECT count(*) FROM pass_ledger WHERE transfer_id=?", Integer.class, id))
+        .isEqualTo(2);
+    assertThat(
+            db.queryForObject(
+                """
+                SELECT new_expiration = previous_expiration + (CAST(? AS timestamptz) - created_at)
+                FROM pass_ledger WHERE transfer_id=? AND organization_id=?
+                """,
+                Boolean.class,
+                review.personalExpiry(),
+                id,
+                org))
+        .isTrue();
+    assertThat(billing.account(owner, null, 0).balance().passExpiresAt()).isNull();
+    assertThat(staffing.event(owner, credit.id()).organizationId()).isEqualTo(org);
+    assertThat(staffing.event(owner, pass.id()).organizationId()).isEqualTo(org);
+    assertThat(staffing.event(owner, other.id()).organizationId()).isEqualTo(other.organizationId());
+    assertThatThrownBy(() -> transfers.preview(owner, input)).isInstanceOf(DomainException.class);
   }
 
   private CheckoutInput checkout(UUID purchase, Provider provider) {

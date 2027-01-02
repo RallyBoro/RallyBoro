@@ -145,12 +145,15 @@ export function Account({
 
 function DeleteAccount() {
   const [preview, setPreview] = useState<G.AccountDeletionPreviewQuery["accountDeletionPreview"]>();
+  const [acknowledgeBilling, setAcknowledgeBilling] = useState(false);
+  const billing = preview?.personalBilling;
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function review() {
     setBusy(true);
     setError("");
+    setAcknowledgeBilling(false);
     setConfirmation("");
     try {
       setPreview((await client.request(G.AccountDeletionPreviewDocument)).accountDeletionPreview);
@@ -167,7 +170,7 @@ function DeleteAccount() {
     }
     setBusy(true);
     try {
-      await client.request(G.DeleteAccountDocument, { version: preview.version, confirmation });
+      await client.request(G.DeleteAccountDocument, { version: preview.version, confirmation, acknowledgeBilling });
       void detachBrowser();
       window.location.replace("/login");
     } catch (failure) {
@@ -226,6 +229,34 @@ function DeleteAccount() {
               <p>Organizations keep their events, credits and passes.</p>
             </>
           )}
+          {billing && (
+            <section>
+              <h3>Personal purchases</h3>
+              <p>Available event credits · {billing.credits}</p>
+              {billing.creditsFromCancellation > 0 && (
+                <p>Credits returned by these cancellations · {billing.creditsFromCancellation}</p>
+              )}
+              {billing.passExpiresAt && <p>Pass expires {new Date(billing.passExpiresAt).toLocaleString()}</p>}
+              {billing.pendingPurchases > 0 && (
+                <p>
+                  Pending purchases · {billing.pendingPurchases}. Deleting your account won’t stop a payment. If you
+                  paid, wait for confirmation before deleting.
+                </p>
+              )}
+              {!blocked && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={acknowledgeBilling}
+                    onChange={(e) => setAcknowledgeBilling(e.target.checked)}
+                    required
+                  />
+                  I understand I’ll lose all personal credits and pass time without a refund, including purchases that
+                  complete after deletion.
+                </label>
+              )}
+            </section>
+          )}
           {preview.administrator && (
             <Alert>
               Ask the deployment operator to remove your account from the system administrator configuration before
@@ -246,7 +277,7 @@ function DeleteAccount() {
               Keep my account
             </button>
             {!blocked && (
-              <button disabled={busy || confirmation !== "DELETE"}>
+              <button disabled={busy || confirmation !== "DELETE" || (!!billing && !acknowledgeBilling)}>
                 {busy ? "Deleting…" : "Permanently delete account"}
               </button>
             )}

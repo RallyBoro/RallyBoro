@@ -6,6 +6,7 @@ import org.rallyboro.domain.DomainErrorCode;
 import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventManagerId;
 import org.rallyboro.persistence.MembershipId;
+import org.rallyboro.persistence.OrganizationEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.staffing.DomainException;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +14,7 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -71,6 +73,37 @@ public class Access {
 
   public boolean personalHosting(Actor actor) {
     return personalHosting && !actor.agent();
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public UUID personalWorkspace(Actor actor) {
+    if (!personalHosting(actor)) {
+      Access.denied();
+    }
+    var existing = data.organizations().findByPersonalOwnerId(actor.id());
+    if (existing.isPresent()) {
+      return existing.get().getId();
+    }
+    // Serialize first use with account deletion and other creation requests.
+    var owner = data.users().lockActive(actor.id());
+    return data.organizations()
+        .findByPersonalOwnerId(actor.id())
+        .orElseGet(() -> {
+          var created = data.organizations().persist(OrganizationEntity.personal(owner));
+          data.organizations().flush();
+          return created;
+        })
+        .getId();
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void lockActivePersonalOwner(Actor actor, OrganizationEntity lockedWorkspace) {
+    if (lockedWorkspace.getPersonalOwnerId() != null) {
+      if (!personalHosting(actor) || !actor.id().equals(lockedWorkspace.getPersonalOwnerId())) {
+        denied();
+      }
+      data.users().lockActive(actor.id());
+    }
   }
 
   public boolean personalOwner(Actor actor, UUID org) {
@@ -141,13 +174,6 @@ public class Access {
     return !actor.personalKey()
         && member(actor, org)
         && (organizer(actor, org) || data.managers().existsByIdUserIdAndEventOrganizationId(actor.id(), org));
-  }
-
-  public void requireOrganizationBuyer(Actor actor, UUID org) {
-    if (!member(actor, org)) {
-      denied();
-    }
-    requireOrganizer(actor, org);
   }
 
   public void requireOrganizer(Actor actor, UUID org) {

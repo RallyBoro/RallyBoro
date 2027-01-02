@@ -4,7 +4,7 @@ title: "Personal hosting and one-way transfers"
 
 # Personal hosting and one-way transfers
 
-**Accepted design · January 1, 2027 · Personal workspaces implemented · Billing and transfers planned**
+**Accepted design · January 1, 2027 · Personal hosting and billing implemented · Transfers planned**
 
 ## Hosting without creating an organization
 
@@ -18,7 +18,7 @@ Represent a personal workspace with the existing organization infrastructure, a 
 
 Use the same event IDs, services, templates, series, publication, signup, invitation links, guest access, schedules, supplies and billing rules in both workspace types. Keep one owner. Hide and reject membership management, organization invitations, member email campaigns, additional owners and ownership transfer. Allow event-specific co-hosts without granting workspace management or billing access. Enforce the distinction on the server and preserve the volunteer-only scope of existing personal API keys.
 
-Ordinary organizations retain their last-owner protection. Account deletion must retire the personal workspace without requiring a successor. Include upcoming personal event cancellations in the deletion review, preserve anonymized history and required financial records, and distinguish these events from ones already transferred. Resolve the handling of unused balances and in-flight purchases before enabling deletion with personal billing.
+Ordinary organizations retain their last-owner protection. Account deletion must retire the personal workspace without requiring a successor. Include upcoming personal event cancellations in the deletion review, preserve anonymized history and required financial records, and distinguish these events from ones already transferred. Require explicit acknowledgment when personal balances, cancellation credits or pending purchases are at stake. The retired workspace retains financial records. Any remaining or subsequently settled benefits become inaccessible.
 
 ## Moving personal work to an organization
 

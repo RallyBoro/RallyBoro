@@ -86,9 +86,15 @@ In a personal workspace the owner controls purchases and billing history. In a s
 
 Recurring billing is deferred. Revisit explicit opt-in and separate billing management permissions if customers request automatic renewal. Prepaid purchases need no dedicated billing role.
 
+## Personal checkout
+
+[Personal hosting](decisions/011-personal-hosting.md) uses the same catalog, pricing, pass durations and publication rules. **Purchasing for** identifies the receiving workspace before payment. A first checkout creates the personal workspace in the same transaction as the purchase and attempt. Only the personal owner can view its history or resume a pending purchase. Shared organizations keep their own balances.
+
+Deleting the host account retires its personal workspace. Review unused credits, credits due back from cancellation, active pass expiry and pending purchases. Require explicit acknowledgment of loss without refund, including payments confirmed later. Deletion cannot stop a checkout already with a processor. A verified late settlement is recorded against the retired workspace and grants no usable benefit to another account. A change in balances or pending purchases invalidates the review.
+
 ## Personal workspace transfers
 
-**Planned.** [Personal hosting](decisions/011-personal-hosting.md) uses the same catalog, pricing, pass durations and publication rules. Personal balances and organization balances are separate. Display the receiving workspace at checkout. Only the personal owner may transfer resources to an organization where they can create events. Transfers are permanent, one-way and confined to the same deployment.
+**Planned.** Only the personal owner may transfer resources to an organization where they can create events. Transfers are permanent, one-way and confined to the same deployment.
 
 ### Event eligibility
 

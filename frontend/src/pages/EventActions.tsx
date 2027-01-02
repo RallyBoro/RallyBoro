@@ -2,7 +2,7 @@ import { useContext, useState } from "react";
 import { Link } from "react-router-dom";
 import { client, errorCode, message } from "../api";
 import * as G from "../generated";
-import { Alert, dateLabel, Session, useSession } from "../ui";
+import { PERSONAL, Alert, dateLabel, Session, useSession } from "../ui";
 
 export function SeriesLinks({
   dates,
@@ -57,7 +57,8 @@ export async function saveWithFunding(input: G.EventInput) {
 
 export function FundingHelp({ organizationId }: { organizationId: string }) {
   const { viewer } = useSession();
-  return viewer.memberships.some((m) => m.organizationId === organizationId && m.canOrganize) ? (
+  return viewer.personalWorkspaceId === organizationId ||
+    viewer.memberships.some((m) => m.organizationId === organizationId && m.canOrganize) ? (
     <a href={"/organizations/billing?organization=" + organizationId} target="_blank" rel="noopener noreferrer">
       Buy credits or a pass in a new tab
     </a>
@@ -74,7 +75,10 @@ export function EvaluationNotice({ organizationId, compact }: { organizationId: 
   if (compact) {
     return <small>Free during evaluation. Future publications will require credits or a pass.</small>;
   }
-  const organizer = session.viewer.memberships.some((m) => m.organizationId === organizationId && m.canOrganize);
+  const organizer =
+    (organizationId === PERSONAL && session.viewer.personalHostingEnabled) ||
+    session.viewer.personalWorkspaceId === organizationId ||
+    session.viewer.memberships.some((m) => m.organizationId === organizationId && m.canOrganize);
   const single = session.viewer.evaluationPricing.find(
     (offer) => offer.product === "EVENT_CREDITS" && offer.quantity === 1,
   );

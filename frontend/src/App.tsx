@@ -115,10 +115,11 @@ export function App() {
     }
   }, [version]);
   const viewer = session.data?.viewer;
-  const billingOrg =
+  const billingTarget =
     location.pathname === "/organizations/billing" || location.pathname === "/organizations/pricing"
       ? new URLSearchParams(location.search).get("organization")
       : null;
+  const billingOrg = billingTarget && billingTarget === viewer?.personalWorkspaceId ? PERSONAL : billingTarget;
   const choices = viewer?.memberships.slice() ?? [];
   if (viewer?.personalHostingEnabled) {
     choices.push({
@@ -282,8 +283,8 @@ export function App() {
   }
 
   const billingMode = session.data.appInfo.billingMode;
-  const canBuy = !personal && billingMode === "ENABLED" && organization?.canOrganize;
-  const canPreview = !personal && billingMode === "EVALUATION" && organization?.canOrganize;
+  const canBuy = billingMode === "ENABLED" && organization?.canOrganize;
+  const canPreview = billingMode === "EVALUATION" && organization?.canOrganize;
   async function logout() {
     if (document.querySelector('[data-unsaved="true"]') && !confirm("Discard your changes and sign out?")) {
       return;

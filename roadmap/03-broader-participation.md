@@ -17,10 +17,11 @@ A signed-in user can create an organization without operator setup. Membership, 
 Implemented under [decision 011](../docs/decisions/011-personal-hosting.md). [Personal hosting](../docs/running.md#personal-hosting) defaults off.
 
 - [x] Offer **Personal**, **My events** and **Hosting as** without requiring organization membership. Keep shared workspaces available in the same selector.
-- [x] Create one account-bound workspace on the first personal draft, including concurrent first saves. Volunteering consumes no workspace or managed organization slot.
+- [x] Create one account-bound workspace on the first personal draft or checkout, including concurrent first saves. Volunteering consumes no workspace or managed organization slot.
 - [x] Start with closed drafts, publish privately by default and allow explicit public visibility. Support event invitations, event-only co-hosts and supply signups without shifts. Exclude membership controls, member email, ownership changes and API key hosting.
 - [x] Review and cancel unfinished published personal events on account deletion. Keep anonymized history and shared organization last-owner protection.
-- [ ] Add first-use purchases and balance handling with [personal billing](07-prepaid-billing.md#personal-balances-and-transfers). Verify transferred events remain with the destination when [transfers](05-templates-and-series.md#personal-event-transfers) ship.
+- [x] Include [personal billing](07-prepaid-billing.md#personal-balances-and-transfers) in deletion review, including unused balances, pending purchases and credits due back from cancellations.
+- [ ] Verify transferred events remain with the destination when [transfers](05-templates-and-series.md#personal-event-transfers) ship.
 
 ## Organization ownership
 

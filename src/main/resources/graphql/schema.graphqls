@@ -18,7 +18,7 @@ type SystemActivity { quantity: Int, reason: String, id: ID!, actorId: ID!, acti
 type SystemReview { organization: SystemOrganization!, activity: [SystemActivity!]! }
 enum PaymentProvider { STRIPE PAYPAL }
 input CheckoutInput {
-  organizationId: ID!, product: BillingProduct!, quantity: Int!, amountCents: Int!,
+  organizationId: ID, product: BillingProduct!, quantity: Int!, amountCents: Int!,
   provider: PaymentProvider!, purchaseId: ID, requestId: ID!
 }
 type HostedCheckout { purchaseId: ID!, redirect: String! }
@@ -52,8 +52,8 @@ type Query {
   cancellationInbox(returnKey: String, page: Int! = 0): CancellationInbox!
   shiftRequests(shiftId: ID!, page: Int! = 0): [ShiftRequest!]!
   myShiftRequests(returnKey: String, page: Int! = 0): [ShiftRequest!]!
-  "Organizer or system administrator session only. Up to 21 purchases for a 20-row page."
-  billingAccount(organizationId: ID!, offset: Int! = 0): BillingAccount!
+  "Omit organizationId for the personal owner. Shared accounts require an organizer or administrator session."
+  billingAccount(organizationId: ID, offset: Int! = 0): BillingAccount!
   "System administrator session only. Returns up to 21 matches for a 20-row page."
   systemOrganizations(query: String!, offset: Int! = 0): [SystemOrganization!]!
   eventTemplates(organizationId: ID!): [EventTemplate!]!
@@ -137,7 +137,7 @@ type Mutation {
   assignManagedGuest(input: ManagedAssignment!): ID!
   guestClaimLink(eventId: ID!, userId: ID!, revoke: Boolean! = false): String
   claimGuest(token: String!, returnKey: String!, email: String, verificationCode: String): Boolean!
-  deleteAccount(version: String!, confirmation: String!): Boolean!
+  deleteAccount(version: String!, confirmation: String!, acknowledgeBilling: Boolean! = false): Boolean!
   importGuestCommitments(returnKey: String!, version: String!, confirmed: Boolean!): Boolean!
   subscribePush(returnKey: String, endpoint: String!): Boolean!
   unsubscribePush(returnKey: String, endpoint: String, all: Boolean!): Boolean!
@@ -148,7 +148,7 @@ type Mutation {
   setCancellationEmail(returnKey: String, subscribed: Boolean!, guestEmail: String): Boolean!
   joinShiftQueue(shiftId: ID!, requestId: ID!, answers: [AnswerInput!], automatic: Boolean! = false, guestEmail: String, returnKey: String): ID!
   updateShiftRequest(id: ID!, action: QueueAction!, contacted: Boolean! = false, guestEmail: String, returnKey: String): Boolean!
-  "Organizer browser session only. Include a pending purchase ID to change payment methods."
+  "Omit organizationId for Personal. Include a pending purchase ID to change payment methods."
   startCheckout(input: CheckoutInput!): HostedCheckout!
   "Configured system administrator session only. Reuse the same request ID on retry."
   grantBilling(input: BillingGrantInput!): BillingGrant!
@@ -410,7 +410,9 @@ type PrintSupply { id: ID!, name: String!, durable: Boolean!, quantity: Int!, co
 type PrintContribution { contributor: PrintPerson!, quantity: Int! }
 type PushSettings { publicKey: String, subscribed: Boolean!, devices: Int! }
 
+type DeletionBilling { credits: Int!, passExpiresAt: String, pendingPurchases: Int!, creditsFromCancellation: Int! }
 type AccountDeletionPreview {
+  personalBilling: DeletionBilling
   personalEvents: Int!
   version: String!
   administrator: Boolean!

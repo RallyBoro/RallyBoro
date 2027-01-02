@@ -13,8 +13,10 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.rallyboro.billing.BillingService;
 import org.rallyboro.domain.AccessAuditAction;
 import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.domain.PurchaseStatus;
 import org.rallyboro.domain.RegistrationStatus;
 import org.rallyboro.persistence.AccessAuditEntity;
 import org.rallyboro.persistence.CancellationNoticeRepository;
@@ -24,6 +26,7 @@ import org.rallyboro.persistence.GuestConversionRepository;
 import org.rallyboro.persistence.MembershipEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.PromotionEmailRepository;
+import org.rallyboro.persistence.PurchaseRepository;
 import org.rallyboro.persistence.RegistrationEntity;
 import org.rallyboro.persistence.ShiftRequest;
 import org.rallyboro.persistence.ShiftRequestRepository;
@@ -43,11 +46,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountDeletion {
   public record DeletionMembership(UUID id, String name, boolean soleOwner) {}
 
+  public record PersonalBilling(int credits, String passExpiresAt, int pendingPurchases, int creditsFromCancellation) {}
+
   public record Preview(
       String version,
       boolean administrator,
       List<DeletionMembership> organizations,
       int personalEvents,
+      PersonalBilling personalBilling,
       int shifts,
       int requests,
       int supplies) {}
@@ -71,6 +77,7 @@ public class AccountDeletion {
   private final GuestConversionRepository conversions;
   private final CancellationNoticeRepository notices;
   private final PromotionEmailRepository promotions;
+  private final PurchaseRepository purchases;
   private final EntityManager entities;
 
   public AccountDeletion(
@@ -83,7 +90,9 @@ public class AccountDeletion {
       CancellationNoticeRepository notices,
       PromotionEmailRepository promotions,
       Cancellations cancellations,
+      PurchaseRepository purchases,
       EntityManager entities) {
+    this.purchases = purchases;
     this.cancellations = cancellations;
     this.access = access;
     this.administrators = administrators;
@@ -119,6 +128,8 @@ public class AccountDeletion {
     var events = new TreeSet<UUID>();
     var changes = new TreeSet<String>();
     int personalEvents = 0;
+    int restored = 0;
+    PersonalBilling personalBilling = null;
     var workspace = data.organizations().findByPersonalOwnerId(id);
     if (workspace.isPresent()) {
       var workspaceId = workspace.get().getId();
@@ -128,8 +139,19 @@ public class AccountDeletion {
         events.add(event.getId());
         if (Cancellations.eligible(event, now)) {
           personalEvents++;
+          if (BillingService.restorable(event, now)) {
+            restored++;
+          }
           changes.add("cancel:" + event.getId() + ":" + event.getRevision());
         }
+      }
+      int credits = workspace.get().getEventCredits();
+      var expiry = workspace.get().getPassExpiresAt();
+      int pending = purchases.countByOrganizationIdAndStatus(workspaceId, PurchaseStatus.PENDING);
+      String activePass = expiry != null && expiry.isAfter(now) ? expiry.toString() : null;
+      if (credits > 0 || activePass != null || pending > 0 || restored > 0) {
+        personalBilling = new PersonalBilling(credits, activePass, pending, restored);
+        changes.add("billing:" + personalBilling);
       }
     }
     var memberships = data.memberships().findByIdUserId(id);
@@ -183,7 +205,15 @@ public class AccountDeletion {
     }
     var version = SecurityConfig.digest(id + ":" + changes);
     var preview =
-        new Preview(version, administrators.allows(actor), groups, personalEvents, shifts, pending, supplies.size());
+        new Preview(
+            version,
+            administrators.allows(actor),
+            groups,
+            personalEvents,
+            personalBilling,
+            shifts,
+            pending,
+            supplies.size());
     return new Plan(preview, organizations, events, memberships, bookings, entries, supplies, now);
   }
 
@@ -203,7 +233,7 @@ public class AccountDeletion {
     require(
         preview.version().equals(version),
         DomainErrorCode.CONFLICT,
-        "Your commitments or access changed. Review account deletion again.");
+        "Your commitments, billing or access changed. Review account deletion again.");
   }
 
   @MutationMapping
@@ -212,12 +242,17 @@ public class AccountDeletion {
       Principal principal,
       @ContextValue("browserHash") String browserHash,
       @Argument String version,
-      @Argument String confirmation) {
+      @Argument String confirmation,
+      @Argument boolean acknowledgeBilling) {
     var actor = account(principal);
     require("DELETE".equals(confirmation), DomainErrorCode.INVALID_INPUT, "Type DELETE to confirm.");
     var id = actor.id();
     var initial = plan(actor);
     authorize(actor, browserHash, version, initial.preview());
+    require(
+        initial.preview().personalBilling() == null || acknowledgeBilling,
+        DomainErrorCode.INVALID_INPUT,
+        "Confirm the loss of personal credits, pass time and pending purchases before deleting your account.");
     initial
         .organizations()
         .forEach(org -> data.organizations().lockById(org).orElseThrow(StaffingService::unavailable));

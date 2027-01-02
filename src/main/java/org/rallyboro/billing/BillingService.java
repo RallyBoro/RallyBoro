@@ -111,17 +111,23 @@ public class BillingService {
   public Account account(Actor actor, UUID organizationId, int offset) {
     policy.requireEnabled();
     Access.requireSession(actor);
-    if (!admins.allows(actor)) {
-      access.requireOrganizer(actor, organizationId);
-    }
     if (!RequestPages.validOffset(offset)) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid purchase history offset.");
     }
-    var org =
-        data.organizations()
-            .findById(organizationId)
-            .filter(orgRow -> orgRow.getPersonalOwnerId() == null)
-            .orElseThrow(BillingService::missing);
+    if (organizationId == null) {
+      if (!access.personalHosting(actor)) {
+        Access.denied();
+      }
+      var workspace = data.organizations().findByPersonalOwnerId(actor.id());
+      if (workspace.isEmpty()) {
+        return new Account(new Balance(0, null), policy.catalog(), policy.activeProviders(), List.of());
+      }
+      organizationId = workspace.get().getId();
+    }
+    var org = data.organizations().findById(organizationId).orElseThrow(BillingService::missing);
+    if (org.getPersonalOwnerId() != null || !admins.allows(actor)) {
+      access.requireOrganizer(actor, organizationId);
+    }
     var history =
         purchases
             .findByOrganizationIdOrderByCreatedAtDescIdDesc(organizationId, new OffsetPage(21, offset, Sort.unsorted()))
@@ -283,7 +289,7 @@ public class BillingService {
     if (!confirmCredit) {
       throw new DomainException(
           DomainErrorCode.CREDIT_CONFIRMATION_REQUIRED,
-          "Use one organization event credit for this event? "
+          "Use one credit for this event? "
               + "Cancel at least 24 hours before both the original and current starts to recover this credit.");
     }
     org.setEventCredits(org.getEventCredits() - 1);

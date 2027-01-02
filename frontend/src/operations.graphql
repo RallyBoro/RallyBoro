@@ -860,7 +860,7 @@ mutation StartCheckout($input: CheckoutInput!) {
     redirect
   }
 }
-query BillingAccount($organizationId: ID!, $offset: Int!) {
+query BillingAccount($organizationId: ID, $offset: Int!) {
   billingAccount(organizationId: $organizationId, offset: $offset) {
     providers
     catalog {
@@ -1149,6 +1149,12 @@ mutation ClaimGuest($token: String!, $returnKey: String!, $email: String, $verif
 query AccountDeletionPreview {
   accountDeletionPreview {
     personalEvents
+    personalBilling {
+      credits
+      passExpiresAt
+      pendingPurchases
+      creditsFromCancellation
+    }
     version
     administrator
     organizations {
@@ -1161,8 +1167,8 @@ query AccountDeletionPreview {
     supplies
   }
 }
-mutation DeleteAccount($version: String!, $confirmation: String!) {
-  deleteAccount(version: $version, confirmation: $confirmation)
+mutation DeleteAccount($version: String!, $confirmation: String!, $acknowledgeBilling: Boolean!) {
+  deleteAccount(version: $version, confirmation: $confirmation, acknowledgeBilling: $acknowledgeBilling)
 }
 query MemberInvitationPreferences {
   memberInvitationPreferences {

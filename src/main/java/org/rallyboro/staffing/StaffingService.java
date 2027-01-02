@@ -172,7 +172,7 @@ public class StaffingService {
             ? data.organizations().findByPersonalOwnerId(actor.id()).map(OrganizationEntity::getId).orElse(null)
             : null,
         memberships,
-        !actor.agent() && memberships.stream().anyMatch(Membership::canOrganize)
+        !actor.agent() && (access.personalHosting(actor) || memberships.stream().anyMatch(Membership::canOrganize))
             ? billing.evaluationPricing()
             : List.of());
   }
@@ -468,33 +468,13 @@ public class StaffingService {
     return saveEvent(actor, input, false);
   }
 
-  private UUID personalWorkspace(Actor actor) {
-    if (!access.personalHosting(actor)) {
-      Access.denied();
-    }
-    var existing = data.organizations().findByPersonalOwnerId(actor.id());
-    if (existing.isPresent()) {
-      return existing.get().getId();
-    }
-    // Serialize first use with account deletion and other creation requests.
-    var owner = data.users().lockActive(actor.id());
-    return data.organizations()
-        .findByPersonalOwnerId(actor.id())
-        .orElseGet(() -> {
-          var created = data.organizations().persist(OrganizationEntity.personal(owner));
-          data.organizations().flush();
-          return created;
-        })
-        .getId();
-  }
-
   @Transactional
   public EventData saveEvent(Actor actor, EventInput input, boolean confirmCredit) {
     access.write(actor);
     UUID workspaceId = input.organizationId();
     if (workspaceId == null) {
       require(input.id() == null, DomainErrorCode.INVALID_INPUT, "Specify the existing event workspace.");
-      workspaceId = personalWorkspace(actor);
+      workspaceId = access.personalWorkspace(actor);
     }
     if (input.id() == null) {
       access.requireOrganizer(actor, workspaceId);
@@ -529,8 +509,8 @@ public class StaffingService {
     boolean publish = visibility != EventVisibility.HIDDEN;
     if (input.id() == null && access.personalOwner(actor, workspaceId)) {
       require(!publish, DomainErrorCode.INVALID_INPUT, "Create a personal draft before publishing.");
-      data.organizations().lockById(workspaceId).orElseThrow(StaffingService::unavailable);
-      data.users().lockActive(actor.id());
+      var workspace = data.organizations().lockById(workspaceId).orElseThrow(StaffingService::unavailable);
+      access.lockActivePersonalOwner(actor, workspace);
     }
     // Acquire locks in the same order as settlement. Never refresh the event after applying edits.
     var fundingOrg =

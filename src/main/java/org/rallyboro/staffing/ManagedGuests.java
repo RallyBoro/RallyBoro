@@ -15,6 +15,7 @@ import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.ReceiptId;
+import org.rallyboro.persistence.RsvpEntity;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.persistence.UserEntity_;
 import org.rallyboro.security.Access;
@@ -47,6 +48,7 @@ public class ManagedGuests {
 
   static final String CLAIM_PREFIX = "claim:";
   private static final Duration LIFETIME = Duration.ofDays(7);
+  private final Rsvps rsvps;
   private final PersistenceRepositories data;
   private final Access access;
   private final Guests guests;
@@ -55,12 +57,14 @@ public class ManagedGuests {
   private final Supplies supplies;
 
   public ManagedGuests(
+      Rsvps rsvps,
       PersistenceRepositories data,
       Access access,
       Guests guests,
       ManagedGuestPolicy policy,
       StaffingService staffing,
       Supplies supplies) {
+    this.rsvps = rsvps;
     this.data = data;
     this.access = access;
     this.guests = guests;
@@ -174,6 +178,38 @@ public class ManagedGuests {
       supplies.commit(new Actor(id, event.getOrganizationId(), false, true), List.of(input.supply()), input.quantity());
     }
     var receipt = new MutationReceiptEntity(receiptId, event.getId());
+    receipt.setFingerprint(fingerprint);
+    receipt.setResultId(id);
+    data.receipts().persist(receipt);
+    return id;
+  }
+
+  @Transactional
+  public UUID addRsvp(
+      Actor actor, UUID eventId, int revision, String name, RsvpEntity.Answer answer, int guestsCount, UUID requestId) {
+    var event = lock(actor, eventId);
+    String displayName = StaffingService.text(name, 80, true);
+    var receiptId = new ReceiptId(actor.id(), requestId);
+    var fingerprint =
+        SecurityConfig.digest(
+            "rsvp:" + eventId + ":" + revision + ":" + answer + ":" + guestsCount + ":" + displayName);
+    var previous = data.receipts().findById(receiptId);
+    if (previous.isPresent()) {
+      require(
+          previous.get().getFingerprint().equals(fingerprint),
+          DomainErrorCode.CONFLICT,
+          "This request ID was already used.");
+      return previous.get().getResultId();
+    }
+    boolean series = access.organizer(actor, event.getOrganizationId());
+    var guest = guests.createIdentity(event, displayName, SecurityConfig.digest(Accounts.secret()), series);
+    guest.manage(series);
+    data.users().flush();
+    var id = guest.getUserId();
+    audit(event, actor.id(), AccessAuditAction.MANAGED_GUEST_CREATED, id);
+    rsvps.respond(
+        actor, new Rsvps.Input(List.of(new Rsvps.Selection(eventId, revision, null)), answer, guestsCount, id));
+    var receipt = new MutationReceiptEntity(receiptId, eventId);
     receipt.setFingerprint(fingerprint);
     receipt.setResultId(id);
     data.receipts().persist(receipt);

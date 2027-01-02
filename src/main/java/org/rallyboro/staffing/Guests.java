@@ -18,6 +18,7 @@ import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.ParticipantEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.RsvpRules;
 import org.rallyboro.persistence.StaffingSpecifications;
 import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.security.Access;
@@ -84,6 +85,7 @@ public class Guests {
       boolean signupOpen,
       boolean canParticipate,
       boolean cancelled,
+      RsvpRules rsvpRules,
       List<JobData> jobs) {}
 
   public record GuestRegistration(UUID id, String status, ShiftData shift, BookedSchedule booked) {}
@@ -304,7 +306,7 @@ public class Guests {
             .findByParticipantUserIdAndStatusAndResponseIdIsNullAndBookedEndAfterOrderByBookedStartAscIdAsc(
                 guest.getUserId(), RegistrationStatus.CONFIRMED, Instant.now());
     if (registrationId == null) {
-      return RallyCalendar.render(bookings);
+      return RallyCalendar.render(bookings, staffing.upcomingAttendance(guest.getUserId()));
     }
     return RallyCalendar.render(
         List.of(
@@ -403,6 +405,7 @@ public class Guests {
         event.signupOpen(),
         event.canParticipate(),
         event.cancelled(),
+        event.rsvpRules(),
         event.jobs());
   }
 

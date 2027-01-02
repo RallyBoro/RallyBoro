@@ -23,6 +23,8 @@ import org.rallyboro.billing.PersonalTransfers;
 import org.rallyboro.billing.PersonalTransfers.Selection;
 import org.rallyboro.organization.Organizations;
 import org.rallyboro.persistence.PersistenceRepositories;
+import org.rallyboro.persistence.RsvpEntity.Answer;
+import org.rallyboro.persistence.RsvpRules;
 import org.rallyboro.persistence.WorkspaceTransferEntity.Kind;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
@@ -32,10 +34,13 @@ import org.rallyboro.security.SecurityConfig;
 import org.rallyboro.staffing.Calendars;
 import org.rallyboro.staffing.DomainException;
 import org.rallyboro.staffing.EventInvitations;
+import org.rallyboro.staffing.EventPrint;
+import org.rallyboro.staffing.ManagedGuests;
 import org.rallyboro.staffing.MemberInvitations;
 import org.rallyboro.staffing.Models.EventInput;
 import org.rallyboro.staffing.Models.JobInput;
 import org.rallyboro.staffing.Models.ShiftInput;
+import org.rallyboro.staffing.Rsvps;
 import org.rallyboro.staffing.StaffingService;
 import org.rallyboro.staffing.Supplies;
 import org.rallyboro.staffing.Supplies.SupplyInput;
@@ -53,6 +58,8 @@ import tools.jackson.databind.ObjectMapper;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "rallyboro.personal-hosting-enabled=true",
+      "rallyboro.rsvps-enabled=true",
+      "rallyboro.managed-guests-enabled=true",
       "rallyboro.templates-enabled=true",
       "rallyboro.account-attempts-per-minute=1000",
       "rallyboro.api-key-lifetimes=7,30,90,never",
@@ -60,6 +67,139 @@ import tools.jackson.databind.ObjectMapper;
     })
 class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
   @Autowired JdbcTemplate db;
+  @Autowired Rsvps rsvps;
+
+  private Rsvps.Input response(Person person, UUID eventId, Answer answer, int guests) {
+    var day = rsvps.summary(person.actor(), eventId).dates().getFirst();
+    return new Rsvps.Input(
+        List.of(new Rsvps.Selection(eventId, day.revision(), day.mine() == null ? null : day.mine().version())),
+        answer,
+        guests,
+        null);
+  }
+
+  private int openAttendance(Person host, UUID id, int capacity) {
+    var draft = staffing.event(host.actor(), id);
+    return staffing
+        .saveEvent(
+            host.actor(),
+            new EventInput(
+                id,
+                draft.organizationId(),
+                draft.title(),
+                "",
+                "",
+                draft.eventDate(),
+                "UTC",
+                "PRIVATE",
+                true,
+                draft.revision(),
+                null,
+                null,
+                false,
+                null,
+                null,
+                new RsvpRules(true, true, 3, capacity)))
+        .revision();
+  }
+
+  @Test
+  void signup_MultipleShifts_PreservesPartyAndRequiresDroppingEveryShiftBeforeDeclining(@Autowired EventPrint print) {
+    var host = registeredPerson();
+    var person = registeredPerson();
+    var id = event(host, null, "Dinner");
+    var date = staffing.event(host.actor(), id).eventDate();
+    var job = staffing.saveJob(host.actor(), new JobInput(null, id, "Setup", "", ""));
+    var first =
+        staffing.saveShift(host.actor(), new ShiftInput(null, job.id(), date + "T10:00:00Z", date + "T11:00:00Z", 2));
+    var second =
+        staffing.saveShift(host.actor(), new ShiftInput(null, job.id(), date + "T12:00:00Z", date + "T13:00:00Z", 2));
+    openAttendance(host, id, 4);
+    eventInvitations.accept(person.actor(), eventInvitations.create(host.actor(), id).token());
+    var maybe = response(person, id, Answer.MAYBE, 2);
+    rsvps.respond(person.actor(), maybe);
+    assertThat(rsvps.summary(host.actor(), id).remaining()).isEqualTo(4);
+    var one = staffing.signup(person.actor(), first.id(), person.id(), UUID.randomUUID(), false);
+    assertThat(rsvps.summary(person.actor(), id).mine().answer()).isEqualTo(Answer.ATTENDING);
+    assertThat(rsvps.summary(person.actor(), id).people()).isEmpty();
+    assertThat(rsvps.summary(host.actor(), id).attending()).isEqualTo(3);
+    assertThatThrownBy(() -> rsvps.respond(person.actor(), maybe)).isInstanceOf(DomainException.class);
+    rsvps.respond(person.actor(), response(person, id, Answer.ATTENDING, 3));
+    var two = staffing.signup(person.actor(), second.id(), person.id(), UUID.randomUUID(), false);
+    assertThat(rsvps.summary(host.actor(), id).remaining()).isZero();
+    assertThat(print.snapshot(host.actor(), id).rsvps()).hasSize(1);
+    assertThatThrownBy(() -> openAttendance(host, id, 3)).isInstanceOf(DomainException.class);
+    staffing.cancel(person.actor(), one.id(), false);
+    var decline = response(person, id, Answer.DECLINED, 0);
+    assertThatThrownBy(() -> rsvps.respond(person.actor(), decline)).hasMessageContaining("Drop confirmed shifts");
+    staffing.cancel(person.actor(), two.id(), false);
+    assertThat(calendars.download(person.actor(), null)).contains("SUMMARY:Dinner");
+    rsvps.respond(person.actor(), decline);
+    assertThat(rsvps.summary(host.actor(), id).remaining()).isEqualTo(4);
+    assertThat(calendars.download(person.actor(), null)).doesNotContain("SUMMARY:Dinner");
+  }
+
+  @Test
+  void respond_LastPlace_OnlyOnePartyCanReserveIt() throws Exception {
+    var host = registeredPerson();
+    var person = registeredPerson();
+    var id = event(host, organization(host), "Potluck");
+    openAttendance(host, id, 2);
+    assertThatThrownBy(() -> rsvps.summary(person.actor(), id)).isInstanceOf(DomainException.class);
+    eventInvitations.accept(person.actor(), eventInvitations.create(host.actor(), id).token());
+    var a = response(host, id, Answer.ATTENDING, 1);
+    var b = response(person, id, Answer.ATTENDING, 1);
+    assertThat(
+            race(
+                () -> attempt("FULL", () -> rsvps.respond(host.actor(), a)),
+                () -> attempt("FULL", () -> rsvps.respond(person.actor(), b))))
+        .containsExactlyInAnyOrder(true, false);
+    assertThat(rsvps.summary(host.actor(), id).attending()).isEqualTo(2);
+  }
+
+  @Test
+  void respond_SeriesSelection_ReservesAtomicallyAndFlagsOnlyMovedDate(@Autowired ManagedGuests managed) {
+    var host = registeredPerson();
+    var org = organization(host);
+    var id = event(host, org, "Picnic");
+    int revision = openAttendance(host, id, 4);
+    var copy =
+        staffing.addEventDates(host.actor(), id, revision, List.of(LocalDate.now().plusDays(17).toString())).getFirst();
+    assertThat(copy.rsvpRules().capacity()).isEqualTo(4);
+    int other = openAttendance(host, copy.id(), 2);
+    var request = UUID.randomUUID();
+    var guest = managed.addRsvp(host.actor(), copy.id(), other, "Alex", Answer.ATTENDING, 0, request);
+    assertThat(managed.addRsvp(host.actor(), copy.id(), other, "Alex", Answer.ATTENDING, 0, request)).isEqualTo(guest);
+    var dates =
+        rsvps.summary(host.actor(), id).dates().stream()
+            .map(d -> new Rsvps.Selection(d.eventId(), d.revision(), null))
+            .toList();
+    assertThat(dates).hasSize(2);
+    assertThatThrownBy(() -> rsvps.respond(host.actor(), new Rsvps.Input(dates, Answer.ATTENDING, 1, null)))
+        .isInstanceOf(DomainException.class);
+    assertThat(rsvps.summary(host.actor(), id).mine()).isNull();
+    rsvps.respond(host.actor(), new Rsvps.Input(dates, Answer.ATTENDING, 0, null));
+    var event = staffing.event(host.actor(), id);
+    staffing.saveEvent(
+        host.actor(),
+        new EventInput(
+            id,
+            org,
+            "Picnic",
+            "",
+            "",
+            LocalDate.now().plusDays(11).toString(),
+            "UTC",
+            "PRIVATE",
+            true,
+            event.revision()));
+    assertThat(rsvps.summary(host.actor(), id).mine().awaiting()).isTrue();
+    assertThat(rsvps.summary(host.actor(), copy.id()).mine().awaiting()).isFalse();
+    assertThat(rsvps.summary(host.actor(), id).remaining()).isEqualTo(3);
+    rsvps.respond(host.actor(), response(host, id, Answer.ATTENDING, 0));
+    assertThat(rsvps.summary(host.actor(), id).mine().awaiting()).isFalse();
+  }
+
   @Autowired PersistenceRepositories data;
   @Autowired Environment environment;
   @Autowired Accounts accounts;

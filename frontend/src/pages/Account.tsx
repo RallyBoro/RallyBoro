@@ -205,6 +205,7 @@ function DeleteAccount() {
             <li>Shifts: {preview.shifts}</li>
             <li>Applications and waitlist entries: {preview.requests}</li>
             <li>Supply commitments: {preview.supplies}</li>
+            {preview.rsvps > 0 && <li>RSVPs: {preview.rsvps}</li>}
           </ul>
           {preview.organizations.length > 0 && (
             <>

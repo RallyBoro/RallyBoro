@@ -28,6 +28,7 @@ import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.PromotionEmailRepository;
 import org.rallyboro.persistence.PurchaseRepository;
 import org.rallyboro.persistence.RegistrationEntity;
+import org.rallyboro.persistence.RsvpEntity;
 import org.rallyboro.persistence.ShiftRequest;
 import org.rallyboro.persistence.ShiftRequestRepository;
 import org.rallyboro.persistence.SupplyEntity;
@@ -56,7 +57,8 @@ public class AccountDeletion {
       PersonalBilling personalBilling,
       int shifts,
       int requests,
-      int supplies) {}
+      int supplies,
+      int rsvps) {}
 
   private record Plan(
       Preview preview,
@@ -66,6 +68,7 @@ public class AccountDeletion {
       List<RegistrationEntity> bookings,
       List<ShiftRequest> requests,
       List<CommitmentEntity> supplies,
+      List<RsvpEntity> rsvps,
       Instant now) {}
 
   private final Cancellations cancellations;
@@ -203,6 +206,14 @@ public class AccountDeletion {
         changes.add(commitment.getId() + ":" + commitment.getQuantity() + ":" + commitment.getResponseId());
       }
     }
+    var attendance =
+        data.rsvps().findByUserId(id).stream()
+            .filter(r -> r.getEvent().getEndsAt().isAfter(now) && !r.getEvent().isCancelled())
+            .toList();
+    for (var row : attendance) {
+      events.add(row.getEventId());
+      changes.add("rsvp" + row.getVersion());
+    }
     var version = SecurityConfig.digest(id + ":" + changes);
     var preview =
         new Preview(
@@ -213,8 +224,9 @@ public class AccountDeletion {
             personalBilling,
             shifts,
             pending,
-            supplies.size());
-    return new Plan(preview, organizations, events, memberships, bookings, entries, supplies, now);
+            supplies.size(),
+            attendance.size());
+    return new Plan(preview, organizations, events, memberships, bookings, entries, supplies, attendance, now);
   }
 
   private void authorize(Actor actor, String browserHash, String version, Preview preview) {
@@ -288,6 +300,7 @@ public class AccountDeletion {
     }
     promotions.deleteAllByIdInBatch(plan.requests().stream().map(ShiftRequest::getId).toList());
     data.commitments().deleteAll(plan.supplies());
+    data.rsvps().deleteAll(plan.rsvps());
     var released = new ArrayList<RegistrationEntity>();
     for (var booking : plan.bookings()) {
       booking.clearAnswers();

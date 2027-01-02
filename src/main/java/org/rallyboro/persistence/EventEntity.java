@@ -1,6 +1,7 @@
 package org.rallyboro.persistence;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -144,6 +145,16 @@ public class EventEntity {
 
   @Column(name = "signup_open")
   private boolean signupOpen;
+
+  @Embedded private RsvpRules rsvpRules = RsvpRules.OFF;
+
+  public RsvpRules getRsvpRules() {
+    return rsvpRules;
+  }
+
+  public void setRsvpRules(RsvpRules rules) {
+    rsvpRules = rules;
+  }
 
   @Column(name = "revision")
   private int revision;

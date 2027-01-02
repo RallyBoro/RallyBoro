@@ -376,7 +376,7 @@ Policy changes apply only to new keys. Non-expiring keys count toward the active
 
 ## Personal calendar subscriptions
 
-Account subscriptions cover upcoming confirmed shifts across all organizations and invited events. Guests can import a single date’s full schedule or their own upcoming bookings from the guest portal. Opening Google Calendar or Outlook sends the selected shift title, time and location to that provider.
+Account subscriptions cover upcoming confirmed shifts and Yes RSVPs across all organizations and invited events. Guests can import a single date’s full schedule or their own upcoming bookings from the guest portal. Opening Google Calendar or Outlook sends the selected shift title, time and location to that provider.
 
 Serve the calendar path over HTTPS. Exclude `/calendar/*` paths from proxy, access and analytics logs because they contain private bearer credentials. Never cache those responses. The application stores only a token hash and returns HTTP 404 for unknown or revoked links. External calendar providers need network access to the deployment to subscribe. A one-time .ics download also works on a private network.
 
@@ -398,6 +398,12 @@ Select **Personal**. Only organizations where you can create events appear as de
 - If any active date needs longer coverage, the review identifies it. No dates move and no credits are spent. Review the [funding policy](billing.md#personal-workspace-transfers) before confirming.
 
 Flyway V40 adds an append-only transfer history and references from both ledgers. Each transfer records the affected IDs. Existing purchases stay with the original buyer’s workspace.
+
+## Event RSVPs
+
+Set `RALLYBORO_RSVPS_ENABLED=true` and restart to offer **Collect RSVPs** in the event editor for both personal and organization hosts. V41 installs the tables on every deployment. The deployment switch and each event default to off. Enabling the switch alone changes no existing event.
+
+An organizer can open signups on a published event without creating shifts or supplies. Attendance capacity and a limit on additional guests per response are optional. Adding dates or applying a template copies the settings alone. Enabling RSVPs on an event with confirmed shifts includes those volunteers immediately. The organizer must leave room for them and for all reserved places when editing limits. Existing responses must be removed before turning off collection on that event. Close signup to stop new responses while preserving the list.
 
 ## Event and series templates
 

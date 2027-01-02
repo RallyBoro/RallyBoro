@@ -66,6 +66,13 @@ public interface GuestAccessRepository extends LockedRepository<GuestAccessEntit
                   request.get(ShiftRequest_.shift).get(ShiftEntity_.job).get(JobEntity_.event).get(EventEntity_.endsAt),
                   cutoff));
 
+      var attendance = query.subquery(Integer.class);
+      var response = attendance.from(RsvpEntity.class);
+      attendance
+          .select(builder.literal(1))
+          .where(
+              builder.equal(response.get(RsvpEntity_.userId), user),
+              builder.greaterThan(response.get(RsvpEntity_.event).get(EventEntity_.endsAt), cutoff));
       var supplies = query.subquery(Integer.class);
       var commitment = supplies.from(CommitmentEntity.class);
       var item = supplies.from(SupplyEntity.class);
@@ -84,6 +91,7 @@ public interface GuestAccessRepository extends LockedRepository<GuestAccessEntit
           builder.not(builder.exists(grants)),
           builder.not(builder.exists(bookings)),
           builder.not(builder.exists(requests)),
+          builder.not(builder.exists(attendance)),
           builder.not(builder.exists(supplies)));
     };
   }

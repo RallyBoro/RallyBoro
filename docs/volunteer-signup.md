@@ -70,11 +70,20 @@ Recorded 2026-11-19 for design discussion. This proposes revising the earlier ab
 
 Until this policy is settled, interpret older blanket privacy statements as the original baseline, with this scoped phone-sharing exception under discussion.
 
+## Responding to an event
+
+When a host collects RSVPs, accepting an invitation gives you access to the event. Choose **Yes**, **Maybe** or **No** on the event page. You can also leave the question unanswered. A Yes reserves one place for you plus any additional guests. Maybe shows the host a tentative headcount and reserves no places. Guests in your party need no names or accounts. Only managers see the response list.
+
+- Edit or remove your response while signup is open and before the event starts. You can select later dates in the same series and review existing responses before saving. If any selected date fails validation, none of the changes are saved. Future dates added later receive no response.
+- Confirming a shift automatically answers Yes, keeping any additional guests. Several shifts count you once. Drop all confirmed shifts before declining, changing to Maybe or removing your response. Dropping the last shift leaves the RSVP in place. Supply commitments, applications and waitlists leave it unchanged.
+- An event time change asks Yes and Maybe respondents to reconfirm. Reserved places remain held. Reconfirmation is available before the new start even if signup has closed. The existing change and cancellation channels combine your affected commitments. The upcoming calendar includes a separate whole-event entry for each confirmed Yes.
+- Organizers can filter and correct responses, remove them, or record a named guest when organizer-managed guests are enabled. The optional attendance sheet lists Yes and Maybe parties and marks pending reconfirmations. A response records intent only.
+
 ## Printing an event
 
-In **Organizer coverage**, select **Print event**. Choose **Preview and print** to send the entire event date to your browser’s print dialog. You can print or save a PDF. When shifts and supplies both exist, both sheets are selected and supplies start on a fresh page. Clear either checkbox to print only the other sheet. Reopen the dialog to get a fresh snapshot after changes.
+In **Organizer coverage**, select **Print event**. Choose **Preview and print** to send the entire event date to your browser’s print dialog. You can print or save a PDF. When shifts and supplies both exist, both sheets are selected and supplies start on a fresh page. Select **Attendance list** to include Yes and Maybe parties on a separate page. If attendance is the only available sheet, it starts selected. Clear any checkbox to omit that sheet. Reopen the dialog to get a fresh snapshot after changes.
 
-The roster groups volunteers by shift start time, then job, then name. To split the work across check-in desks, choose one or more start times, jobs or individual shifts. These filters leave the supply checklist intact. The roster shows held places, vacancies, guests and anyone awaiting reconfirmation. Use the blank columns for arrival, departure and notes, and the walk-in rows for additional volunteers.
+The roster groups volunteers by shift start time, then job, then name. To split the work across check-in desks, choose one or more start times, jobs or individual shifts. These filters leave the supply checklist and attendance list intact. The roster shows held places, vacancies, guests and anyone awaiting reconfirmation. Use the blank columns for arrival, departure and notes, and the walk-in rows for additional volunteers.
 
 For each supply request, compare the requested, committed and outstanding quantities. Record what each person brings and whether durable items are returned. Paper entries do not update RallyBoro. Keep copies private. The sheets include names and event references but omit contact information, account IDs and signup answers.
 

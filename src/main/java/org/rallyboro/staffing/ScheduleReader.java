@@ -24,10 +24,12 @@ import org.springframework.stereotype.Component;
 /** Assemble authorized schedules inside the calling service's transaction. */
 @Component
 class ScheduleReader {
+  private final Rsvps rsvps;
   private final PersistenceRepositories data;
   private final Access access;
 
-  ScheduleReader(PersistenceRepositories data, Access access) {
+  ScheduleReader(Rsvps rsvps, PersistenceRepositories data, Access access) {
+    this.rsvps = rsvps;
     this.data = data;
     this.access = access;
   }
@@ -60,6 +62,7 @@ class ScheduleReader {
         event.getFirstPublishedAt() == null ? null : event.getFirstPublishedAt().toString(),
         event.getPublishedAt() == null ? null : event.getPublishedAt().toString(),
         event.isCancelled(),
+        rsvps.settings(event),
         schedule(event.getId()));
   }
 

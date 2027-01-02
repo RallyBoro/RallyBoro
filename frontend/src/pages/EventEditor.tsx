@@ -64,13 +64,15 @@ function shiftDefaults(event: Event, job: Job, shift?: Shift) {
 }
 
 function DetailsFields({ event }: { event?: Event }) {
-  const { publicDiscoveryEnabled, organization, viewer } = useSession();
+  const { publicDiscoveryEnabled, organization, viewer, rsvpsEnabled } = useSession();
   const personal = event
     ? event.organizationId === viewer.personalWorkspaceId
     : organization.organizationId === PERSONAL;
   const [zone, setZone] = useState(event?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [visibility, setVisibility] = useState<string>(event?.visibility ?? "HIDDEN");
   const [discoverable, setDiscoverable] = useState(event?.discoverable ?? false);
+  const [rsvps, setRsvps] = useState(event?.rsvpRules?.enabled ?? false);
+  const [allowGuests, setAllowGuests] = useState(event?.rsvpRules?.allowGuests ?? false);
   const [open, setOpen] = useState(event?.signupOpen ?? false);
   const scheduled = !!event && !!event.firstPublishedAt && Date.parse(event.startsAt) <= Date.now();
   const [start, setStart] = useState(event ? localInput(event.startsAt, event.timezone).slice(11) : "00:00");
@@ -160,6 +162,51 @@ function DetailsFields({ event }: { event?: Event }) {
           placeholder="What should volunteers know before they arrive?"
         />
       </label>
+      {rsvpsEnabled && (
+        <fieldset>
+          <legend>Attendance</legend>
+          <label className="check">
+            <input type="checkbox" name="rsvps" checked={rsvps} onChange={(e) => setRsvps(e.target.checked)} /> Collect
+            RSVPs
+          </label>
+          {rsvps && (
+            <>
+              <p>Confirmed volunteers count as attending. Only Yes responses and their guests use places.</p>
+              <label>
+                Attendance limit (optional)
+                <input
+                  name="attendanceLimit"
+                  type="number"
+                  min={1}
+                  max={2147483647}
+                  defaultValue={event?.rsvpRules?.capacity ?? ""}
+                />
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  name="allowGuests"
+                  checked={allowGuests}
+                  onChange={(e) => setAllowGuests(e.target.checked)}
+                />{" "}
+                Allow additional guests
+              </label>
+              {allowGuests && (
+                <label>
+                  Extra guests per response (optional limit)
+                  <input
+                    name="guestLimit"
+                    type="number"
+                    min={1}
+                    max={2147483646}
+                    defaultValue={event?.rsvpRules?.guestLimit ?? ""}
+                  />
+                </label>
+              )}
+            </>
+          )}
+        </fieldset>
+      )}
       {(!personal || event) && (
         <label>
           Visibility
@@ -201,9 +248,11 @@ function DetailsFields({ event }: { event?: Event }) {
       )}
       {!event ? (
         <p className="small muted">
-          {personal
-            ? "Save a private draft, then add supplies or shifts before opening signup."
-            : "New events start with signup closed. Save the event, add jobs and shifts, then open signup."}
+          {rsvps
+            ? "Save the event, then open signup to collect RSVPs. Shifts and supplies are optional."
+            : personal
+              ? "Save a private draft, then add supplies or shifts before opening signup."
+              : "New events start with signup closed. Save the event, add jobs and shifts, then open signup."}
         </p>
       ) : (
         visibility === "HIDDEN" && (
@@ -422,7 +471,8 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
 
 export function EventEditor() {
   const { id } = useParams();
-  const { organization, viewer, reload, publicDiscoveryEnabled, approvalsEnabled, waitlistsEnabled } = useSession();
+  const { organization, viewer, reload, publicDiscoveryEnabled, rsvpsEnabled, approvalsEnabled, waitlistsEnabled } =
+    useSession();
   const navigate = useNavigate();
   const location = useLocation() as Location<{ from?: string } | null>;
   const load = useLoad(async () => (id ? client.request(G.EventDocument, { id }) : null), [id]);
@@ -568,6 +618,14 @@ export function EventEditor() {
       endsAt,
       timezone: zone,
       visibility,
+      rsvpRules: rsvpsEnabled
+        ? {
+            enabled: f.has("rsvps"),
+            allowGuests: f.has("allowGuests"),
+            capacity: f.get("attendanceLimit") ? Number(f.get("attendanceLimit")) : null,
+            guestLimit: f.get("guestLimit") ? Number(f.get("guestLimit")) : null,
+          }
+        : undefined,
       signupOpen: !!event && visibility !== "HIDDEN" && f.has("open"),
       revision: event?.revision ?? null,
     });

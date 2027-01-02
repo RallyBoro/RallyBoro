@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class ScheduleChanges {
   private static final DateTimeFormatter LOCAL = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm");
+  private final Rsvps rsvps;
   private final PersistenceRepositories data;
   private final ShiftRequestRepository requests;
   private final ShiftQueue queue;
@@ -40,12 +41,14 @@ public class ScheduleChanges {
   private final PushQueue push;
 
   public ScheduleChanges(
+      Rsvps rsvps,
       PushQueue push,
       PersistenceRepositories data,
       ShiftRequestRepository requests,
       ShiftQueue queue,
       CancellationInbox inbox,
       CancellationNoticeRepository notices) {
+    this.rsvps = rsvps;
     this.push = push;
     this.data = data;
     this.requests = requests;
@@ -108,6 +111,13 @@ public class ScheduleChanges {
       }
     }
     if (intervalChanged || locationChanged) {
+      for (var row : rsvps.participants(event)) {
+        var lines = messages.computeIfAbsent(row.getUserId(), key -> new ArrayList<>());
+        if (intervalChanged) {
+          row.reconfirm();
+          lines.add("Please reconfirm your RSVP.");
+        }
+      }
       var items =
           data.supplies().findByEventIdOrderByName(event.getId()).stream()
               .collect(Collectors.toMap(SupplyEntity::getId, Function.identity()));

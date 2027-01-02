@@ -63,6 +63,7 @@ public class Cancellations {
 
   private record Plan(List<Change> changes, Map<UUID, List<String>> messages, Set<UUID> reachable, Impact impact) {}
 
+  private final Rsvps rsvps;
   private final PersistenceRepositories data;
   private final Access access;
   private final BillingService billing;
@@ -74,6 +75,7 @@ public class Cancellations {
   private final PushQueue push;
 
   public Cancellations(
+      Rsvps rsvps,
       PushQueue push,
       PersistenceRepositories data,
       Access access,
@@ -81,6 +83,7 @@ public class Cancellations {
       ShiftRequestRepository requests,
       CancellationInbox inbox,
       CancellationNoticeRepository notices) {
+    this.rsvps = rsvps;
     this.push = push;
     this.data = data;
     this.access = access;
@@ -202,6 +205,12 @@ public class Cancellations {
       for (var item : change.supplies()) {
         affected.add(item.getUserId());
         fingerprint.add("item" + item.getId() + ":" + item.getQuantity());
+      }
+      if (shiftId == null) {
+        for (var row : rsvps.participants(event)) {
+          affected.add(row.getUserId());
+          fingerprint.add("rsvp" + row.getVersion());
+        }
       }
       committed.addAll(affected);
       for (UUID person : affected) {
@@ -339,6 +348,9 @@ public class Cancellations {
       UUID eventId = change.event().getId();
       change.registrations().forEach(row -> affected.put(row.getParticipant().getUserId(), eventId));
       change.supplies().forEach(row -> affected.put(row.getUserId(), eventId));
+      if (shiftId == null) {
+        rsvps.participants(change.event()).forEach(row -> affected.put(row.getUserId(), eventId));
+      }
     }
     push.enqueue(operation, affected);
     plan.messages()

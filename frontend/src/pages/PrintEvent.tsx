@@ -34,8 +34,8 @@ function LoadPrint({ eventId }: { eventId: string }) {
   if (!load.data) {
     return <Loader />;
   }
-  if (!load.data.shifts.length && !load.data.supplies.length) {
-    return <p>No shifts or supplies to print.</p>;
+  if (!load.data.shifts.length && !load.data.supplies.length && !load.data.rsvps.length) {
+    return <p>No shifts, supplies or RSVPs to print.</p>;
   }
   return <PrintOptions event={load.data} />;
 }
@@ -50,6 +50,9 @@ function compareShifts(a: Shift, b: Shift) {
 }
 
 function PrintOptions({ event }: { event: Snapshot }) {
+  const [attendance, setAttendance] = useState(
+    event.rsvps.length > 0 && !event.shifts.length && !event.supplies.length,
+  );
   const [roster, setRoster] = useState(event.shifts.length > 0);
   const [supplies, setSupplies] = useState(event.supplies.length > 0);
   const [scope, setScope] = useState<Scope>("all");
@@ -71,7 +74,7 @@ function PrintOptions({ event }: { event: Snapshot }) {
     }
   }
   const visible = shifts.filter((s) => scope === "all" || selected.includes(s[scope]));
-  const ready = (roster || supplies) && (!roster || visible.length > 0);
+  const ready = (roster || supplies || attendance) && (!roster || visible.length > 0);
   const stamp = time.format(new Date(event.generatedAt)) + " · " + zone;
   return (
     <div className="question-stack print-options">
@@ -79,6 +82,12 @@ function PrintOptions({ event }: { event: Snapshot }) {
         <label>
           <input type="checkbox" checked={roster} onChange={(e) => setRoster(e.target.checked)} /> Volunteer roster and
           check-in sheet
+        </label>
+      )}
+      {!!event.rsvps.length && (
+        <label>
+          <input type="checkbox" checked={attendance} onChange={(e) => setAttendance(e.target.checked)} /> Attendance
+          list
         </label>
       )}
       {!!event.supplies.length && (
@@ -163,6 +172,36 @@ function PrintOptions({ event }: { event: Snapshot }) {
                         <td aria-label="Time in" />
                         <td aria-label="Time out" />
                         <td aria-label="Notes" />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
+            {attendance && (
+              <section>
+                <SheetHeader event={event} title="Attendance list" stamp={stamp} />
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>RSVP</th>
+                      <th>Party size</th>
+                      <th>Arrived</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {event.rsvps.map(({ userId, name, reference, response }) => (
+                      <tr key={userId}>
+                        <td>
+                          {name} · {reference}
+                        </td>
+                        <td>
+                          {response.answer === "ATTENDING" ? "Yes" : "Maybe"}
+                          {response.awaiting ? " · Reconfirm" : ""}
+                        </td>
+                        <td>{1 + response.guests}</td>
+                        <td aria-label="Arrived" />
                       </tr>
                     ))}
                   </tbody>

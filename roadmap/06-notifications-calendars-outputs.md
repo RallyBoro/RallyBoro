@@ -14,6 +14,8 @@ Calendar tools, the organizer coverage view and [event printing](../docs/volunte
 
 ## Calendar support already delivered
 
+- A confirmed Yes RSVP adds a whole-event entry to the upcoming calendar alongside any shifts. Reconfirmation restores the same entry after a reschedule. Organizers can include an attendance sheet in the same print job as shifts and supplies.
+
 - Account holders can download one confirmed shift or all upcoming bookings as iCalendar files. They can also subscribe to one private, replaceable and revocable feed covering upcoming bookings across organizations and invited events.
 - Guests can download individual bookings, their upcoming bookings or a full authorized date's schedule. Guest bookings are outside the account feed.
 - Shift links open Google Calendar and Outlook. Apple Calendar can import the file. See the [calendar API](../docs/api.md#personal-calendars) and [hosting requirements](../docs/running.md#personal-calendar-subscriptions).

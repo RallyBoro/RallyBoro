@@ -35,6 +35,9 @@ fragment JobFields on Job {
   }
 }
 fragment EventFields on Event {
+  rsvpRules {
+    ...AttendanceRules
+  }
   cancelled
   startsAt
   endsAt
@@ -146,6 +149,14 @@ query Event($id: ID!) {
   }
 }
 query Registrations($offset: Int!, $past: Boolean!) {
+  myRsvps {
+    eventId
+    title
+    date
+    response {
+      ...Attendance
+    }
+  }
   myRegistrations(first: 26, past: $past, offset: $offset) {
     ...RegistrationFields
   }
@@ -454,6 +465,7 @@ query AppInfo {
   appInfo {
     billingMode
     templatesEnabled
+    rsvpsEnabled
     memberInvitationsEnabled
     managedGuestsEnabled
     approvalsEnabled
@@ -606,6 +618,9 @@ query GuestPortal($returnKey: String!, $eventId: ID) {
       eventDate
       timezone
       signupOpen
+      rsvpRules {
+        ...AttendanceRules
+      }
       canParticipate
       jobs {
         ...JobFields
@@ -1075,6 +1090,9 @@ query EventPrint($eventId: ID!) {
         ...PrintedPerson
       }
     }
+    rsvps {
+      ...RsvpRow
+    }
     supplies {
       id
       name
@@ -1164,6 +1182,7 @@ query AccountDeletionPreview {
     }
     shifts
     requests
+    rsvps
     supplies
   }
 }
@@ -1231,4 +1250,73 @@ query PersonalTransferPreview($input: PersonalTransferInput!) {
 }
 mutation ConfirmPersonalTransfer($input: PersonalTransferInput!, $version: String!, $requestId: ID!) {
   confirmPersonalTransfer(input: $input, version: $version, requestId: $requestId)
+}
+
+fragment AttendanceRules on RsvpRules {
+  enabled
+  allowGuests
+  guestLimit
+  capacity
+}
+fragment Attendance on RsvpResponse {
+  version
+  answer
+  guests
+  awaiting
+}
+fragment RsvpRow on RsvpPerson {
+  userId
+  name
+  reference
+  response {
+    ...Attendance
+  }
+}
+query EventRsvps($eventId: ID!, $returnKey: String) {
+  eventRsvps(eventId: $eventId, returnKey: $returnKey) {
+    attending
+    maybe
+    declined
+    remaining
+    holdsShift
+    mine {
+      ...Attendance
+    }
+    dates {
+      eventId
+      date
+      revision
+      mine {
+        ...Attendance
+      }
+      open
+      remaining
+      rules {
+        ...AttendanceRules
+      }
+    }
+    people {
+      ...RsvpRow
+    }
+  }
+}
+mutation RespondRsvp($input: RsvpInput!, $returnKey: String) {
+  respondRsvp(input: $input, returnKey: $returnKey)
+}
+mutation AddManagedRsvp(
+  $eventId: ID!
+  $revision: Int!
+  $name: String!
+  $answer: RsvpAnswer!
+  $guests: Int!
+  $requestId: ID!
+) {
+  addManagedRsvp(
+    eventId: $eventId
+    revision: $revision
+    name: $name
+    answer: $answer
+    guests: $guests
+    requestId: $requestId
+  )
 }

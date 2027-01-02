@@ -25,6 +25,7 @@ import org.rallyboro.persistence.EventTemplateRepository;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.QueueRules;
+import org.rallyboro.persistence.RsvpRules;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.persistence.SupplyEntity;
 import org.rallyboro.security.Access;
@@ -88,6 +89,7 @@ public class Templates {
       String timezone,
       Wall start,
       Wall end,
+      RsvpRules rsvpRules,
       List<Job> jobs,
       List<Item> supplies) {
     Occurrence summary() {
@@ -246,6 +248,7 @@ public class Templates {
         event.getTimezone(),
         Wall.from(event, event.getStartsAt()),
         Wall.from(event, event.getEndsAt()),
+        event.getRsvpRules(),
         jobs,
         items);
   }
@@ -291,6 +294,7 @@ public class Templates {
     event.setSeriesId(series);
     event.setTitle(plan.title() + (plan.dated() ? " · " + date : ""));
     event.setDescription(plan.description());
+    event.setRsvpRules(plan.rsvpRules() == null ? RsvpRules.OFF : plan.rsvpRules());
     event.setLocation(plan.location());
     event.setLatitude(plan.latitude());
     event.setLongitude(plan.longitude());

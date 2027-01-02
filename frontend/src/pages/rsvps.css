@@ -1,0 +1,27 @@
+.rsvp-panel {
+  margin-block: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.rsvp-panel fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.rsvp-panel details,
+.rsvp-person {
+  margin-block: 1rem;
+}
+.rsvp-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rsvp-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+}
+.rsvp-panel button {
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  white-space: normal;
+}

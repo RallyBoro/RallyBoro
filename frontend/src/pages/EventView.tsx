@@ -1,3 +1,4 @@
+import { Rsvps } from "./Rsvps";
 import { PersonalTransfer } from "./PersonalTransfer";
 import { InviteMembers } from "./MemberInvitations";
 import { PushSettings } from "./PushSettings";
@@ -211,6 +212,9 @@ function Schedule({ id }: { id: string }) {
         <Reconfirmations managedEvent={event.id} version={event} changed={refresh} />
       )}
       {event.description && <p className="event-intro">{event.description}</p>}
+      {!event.cancelled && (event.canParticipate || event.canManage) && event.rsvpRules?.enabled && (
+        <Rsvps event={event} manager={event.canManage} />
+      )}
       {!event.cancelled && (event.canParticipate || event.canManage) && (
         <Supplies
           key={event.id + String(event.signupOpen)}

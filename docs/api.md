@@ -293,9 +293,9 @@ Deletion removes memberships, event grants, login methods, contact data, calenda
 
 ## Personal calendars
 
-Under **My registrations → Calendar export & subscription**, download a one-time iCalendar file or subscribe for automatic refreshes. Each confirmed, unended shift has its own stable UID. Files include the booked job and UTC times, current event title and venue. No participant names, contact data, links or credentials are included.
+Under **My registrations → Calendar export & subscription**, download a one-time iCalendar file or subscribe for automatic refreshes. Each confirmed, unended shift and each confirmed Yes RSVP has its own stable UID. An RSVP covers the full event interval. Upcoming exports omit pending reconfirmations, declines and tentative responses. Files include the booked job and UTC times, current event title and venue. No participant names, contact data, links or credentials are included.
 
-- Browser sessions can query `personalCalendar` for all upcoming bookings or pass `registrationId` for one. `guestCalendar(returnKey, registrationId)` exports one upcoming booking or all upcoming confirmed shifts on the guest link when the ID is omitted. `guestEventCalendar(returnKey, eventId)` exports the entire authorized schedule for one date as free time. All return iCalendar text. API keys cannot access either.
+- Browser sessions can query `personalCalendar` for all upcoming bookings or pass `registrationId` for one. `guestCalendar(returnKey, registrationId)` exports one upcoming booking or all upcoming confirmed shifts and Yes RSVPs on the guest link when the ID is omitted. `guestEventCalendar(returnKey, eventId)` exports the entire authorized schedule for one date as free time. All return iCalendar text. API keys cannot access either.
 - A browser session can call `subscribeCalendar` to obtain a secret once. The feed URL is `/calendar/{secret}.ics` on this deployment. Use `calendarSubscriptionId` to get the current non-secret ID. Pass this ID as `replaceId` when replacing a link, or as `id` to `revokeCalendar`. One active link per account covers every organization and invited event. It excludes guest identities. Password changes and resets invalidate it.
 - The URL alone grants read access, including private event details. The calendar provider must be able to reach the HTTPS endpoint. Clients control refresh times, and revocation cannot erase previously saved entries.
 
@@ -357,3 +357,11 @@ Use the signed-in browser session or supply a private guest `returnKey`. Agent c
 - `unsubscribePush(returnKey, endpoint, all)` removes the matching device for the current identity or all its devices when `all` is true. Removing a device discards its queued work. Browser sign-out also removes the account device.
 
 [Deployment and delivery](running.md#web-push-and-installation) are independent of email and calendar subscriptions. Notification clicks open current registrations or guest access. A guest may need the private return link again. No private link is stored in the worker.
+
+## Event RSVPs
+
+Check `appInfo.rsvpsEnabled` and `event.rsvpRules`. Omit `EventInput.rsvpRules` to keep current settings. To configure attendance supply `enabled`, `allowGuests` and optional positive `guestLimit` and `capacity`. The guest limit excludes the respondent.
+
+Use `myRsvps` for upcoming responses on events you can still access. Query `eventRsvps(eventId, returnKey)` for counts, remaining capacity, your answer and eligible series dates. Only managers receive the named roster and decline count. Pass the guest return key only for guest sessions. Submit `respondRsvp(input, returnKey)` with `dates` containing each event ID, current revision and current response version (null for a first response). Use `ATTENDING`, `MAYBE`, `DECLINED` or null to withdraw. Provide a nonnegative guest count, zero when declining or withdrawing. Refresh before retrying a stale selection.
+
+Managers can supply a user ID to correct an existing response or record an eligible managed guest on one date. Use `addManagedRsvp` with a fresh request ID to create a named guest and response together. Reuse that same request ID for retries of that submission.

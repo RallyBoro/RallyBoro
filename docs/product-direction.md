@@ -28,6 +28,10 @@ Updated 2026-12-29 to combine approvals and waitlisting in one queue and define 
 
 The [shareable design brief](design-brief.md) consolidates these notes into principles, goals, requested feature support, a proposed delivery sequence, and broad architecture. The earlier 2026-11-09 position that no implementation technology was selected is superseded by the prototype direction below.
 
+## Personal hosting — January 1, 2027
+
+A registered user should be able to host a single potluck or birthday party without setting up a group. Reuse the event and billing model through a [personal workspace](decisions/011-personal-hosting.md). Make it easy to correct the hosting or purchase destination through one-way transfers to an organization. Treat attendance responses as a separate future capability for either kind of host.
+
 ## Prototype technology and hosting direction — 2026-11-25
 
 - Use Java and Spring Boot for the prototype, reflecting the maintainer's strong familiarity with both and preference for code they can understand and maintain.

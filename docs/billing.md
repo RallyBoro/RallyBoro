@@ -4,7 +4,7 @@ title: "Event credits and prepaid passes"
 
 # Event credits and prepaid passes
 
-RallyBoro's planned hosted service charges organizations to publish events. Volunteers always participate for free. Every paid event includes the same features, whether public or private. The goal is a profitable side business at a price community organizers can afford. Covering operating costs is an acceptable outcome.
+RallyBoro's planned hosted service charges hosts to publish events, whether they organize personally or for an organization. Volunteers always participate for free. Every paid event includes the same features, whether public or private. The goal is a profitable side business at a price community organizers can afford. Covering operating costs is an acceptable outcome.
 
 This is the design for [phase 7](../roadmap/07-prepaid-billing.md). The [billing foundation](running.md#billing-foundation) implements accounting and administration. Organizer checkout supports Stripe and PayPal. The event save transaction enforces occurrence funding when billing is enabled. Keep payment collection disabled until launch checks pass.
 
@@ -38,7 +38,7 @@ There is no processor-free credit mode. Event visibility, access permissions, si
 
 ## What organizers can buy
 
-Show **Buy event credits** and **Buy a prepaid pass** separately. Identify the receiving organization, total one-time price and resulting balance or coverage dates before checkout. All prices are in USD and include any applicable sales tax. A $1 purchase costs the organizer exactly $1. Price changes apply only to new purchases. Neither product renews automatically.
+Show **Buy event credits** and **Buy a prepaid pass** separately. Identify the receiving workspace, total one-time price and resulting balance or coverage dates before checkout. All prices are in USD and include any applicable sales tax. A $1 purchase costs the organizer exactly $1. Price changes apply only to new purchases. Neither product renews automatically.
 
 Show the following terms before payment.
 
@@ -82,9 +82,39 @@ For example, a 32-day pass starting January 31, 2027 at 15:00 UTC expires March 
 
 ### Ownership and access
 
-Any organization-level organizer can buy credits, purchase or extend a pass with their own funds, and view the organization's balance, coverage expiration and purchase history. Keep sensitive payment details private. Permission to publish includes permission to spend an available organization credit on that occurrence. An event-only manager can redeem a credit when authorized to publish, but cannot buy products or inspect organization purchase history. The organization retains its purchases when the payer leaves.
+In a personal workspace the owner controls purchases and billing history. In a shared organization, any organization-level organizer can buy credits, purchase or extend a pass with their own funds, and view the organization's balance, coverage expiration and purchase history. Keep sensitive payment details private. Permission to publish includes permission to spend an available organization credit on that occurrence. An event-only manager can redeem a credit when authorized to publish, but cannot buy products or inspect organization purchase history. The organization retains its purchases when the payer leaves.
 
 Recurring billing is deferred. Revisit explicit opt-in and separate billing management permissions if customers request automatic renewal. Prepaid purchases need no dedicated billing role.
+
+## Personal workspace transfers
+
+**Planned.** [Personal hosting](decisions/011-personal-hosting.md) uses the same catalog, pricing, pass durations and publication rules. Personal balances and organization balances are separate. Display the receiving workspace at checkout. Only the personal owner may transfer resources to an organization where they can create events. Transfers are permanent, one-way and confined to the same deployment.
+
+### Event eligibility
+
+In paid mode, apply this table to each occurrence. An active occurrence is published, uncancelled and ends after the confirmation instant. This includes events already underway. Use the stored redemption flag, including for events originally published free. No change to an untouched event triggers a retroactive charge.
+
+| Occurrence | Requirement for transfer |
+| --- | --- |
+| Draft, completed or cancelled | No destination funding check. Preserve status and any prior restoration. |
+| Active with a redeemed credit | The redemption follows the occurrence. No new debit. |
+| Active without a redeemed credit | The destination pass must cover the full interval under the ordinary coverage rule. Use its existing expiry or the resulting expiry in a simultaneous pass transfer. Ending exactly at expiry qualifies. |
+
+Move the complete series or none of it. If any required date lacks coverage, explain which date is uncovered and leave ownership and balances unchanged. Do not offer a credit conversion, automatically debit credits or move a subset. The organizer may recreate the event separately under normal publication rules.
+
+In `DISABLED` and `EVALUATION`, bypass transfer funding eligibility entirely. Keep permission and whole-series checks. Moving an event in either mode leaves financial balances and existing funding flags intact. No checkout or pass is required.
+
+### Credits and remaining pass time
+
+- **Available credits.** Move any positive whole quantity up to the personal balance. Debit the personal counter and credit the destination counter equally. Unused credits stay personal unless explicitly transferred. A qualifying later cancellation restores the redeemed credit once to the organization now hosting the event. Preserve the original and current start checks.
+- **Active pass.** Transfer all unexpired time. At one UTC instant, calculate `remaining = personalExpiry - now`. Require a positive duration. Set the destination expiry to `max(now, destinationExpiry) + remaining`, treating a missing expiry as now, and clear the personal expiry. Preserve fractional days. No splitting, rounding, new purchase or renewal.
+- **Outstanding events.** Before moving a pass, the owner can cancel blocking occurrences through the usual cancellation flow or move them to the destination. Include every still-active personal occurrence without a redeemed credit in the same transaction as the pass, expanding each to its entire series. Check the resulting expiry before committing. Independent credit-funded events can stay personal. Credit-funded dates in mixed series move with their series.
+
+For example, 32 days of destination coverage plus 287 days and six hours remaining on a personal pass gives 319 days and six hours. A series with a credit-funded date and an active non-credit date ending one minute beyond that expiry cannot move. No pass time or event changes hands.
+
+### Atomic confirmation
+
+Use the billing service and existing transactional locking conventions. Lock both workspaces in stable order and recheck permissions, balances, all affected dates and the confirmed scope. Reject stale previews and prevent duplicate effects on retry. Commit ownership changes, balance updates and audit entries together or roll them all back. Record paired transfer entries in the appropriate credit or pass ledgers with a common transfer reference. Keep the counters and expiry authoritative. Preserve original purchase, payer, processor and sales records. A transfer produces no revenue, refund or processor call.
 
 ## System administration
 
@@ -180,7 +210,7 @@ Use `credit_ledger` and `pass_ledger` only for audit, reporting and reconciliati
 
 Drafting, copying and previewing remain free. A new organization has zero credits. Each series occurrence is independent and copies inherit no funding or publication history.
 
-Check funding only on **first publication or a change to a published event's start or end instant**. Apply the same rule to private, public and unlisted events, including events with no shifts. Editing a draft defers the check until publication. Closing or reopening signup and editing descriptions, jobs, shifts, supplies or questions never trigger a billing check by themselves.
+For publication and scheduling, check funding only on **first publication or a change to a published event's start or end instant**. The planned [transfer check](#personal-workspace-transfers) only validates eligibility and cannot redeem a credit. Apply the same publication rule to private, public and unlisted events, including events with no shifts. Editing a draft defers the check until publication. Closing or reopening signup and editing descriptions, jobs, shifts, supplies or questions never trigger a billing check by themselves.
 
 1. In `DISABLED` or `EVALUATION`, skip funding entirely. If `credit_redeemed` is true, the occurrence is already covered, including after rescheduling.
 2. Otherwise use an active pass if it covers the entire event interval. An event may end exactly at expiration. There is no grace period or assumed renewal. Leave the credit counter and redemption flag unchanged.

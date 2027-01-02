@@ -28,6 +28,12 @@ Planning and signup share an event instance but remain separate sections. Keep p
 - Organizers can [print check-in rosters and supply checklists](#printing-an-event). Unfilled-shift reports, volunteer hours and CSV exports remain future work.
 - Earlier discussions assumed simultaneous operational instances of the same type were not expected. The new series requirement permits multiple occurrences to be created in advance; do not apply the deferred planning model's one-non-completed-instance-per-template restriction to block them. Whether open occurrences may overlap remains to be decided.
 
+## Personal hosting and participation
+
+Under the [planned personal workspace design](decisions/011-personal-hosting.md), a registered user can host directly and invite participants by event link. Keep supplies independent of shifts. Hide empty staffing sections for a supplies-only gathering. An event-specific co-host can help without becoming a workspace member.
+
+Moving an event or series from Personal to an organization changes who manages it. Keep existing invitations, access and commitments on the same event IDs. The move alone sends no notice and requests no reconfirmation. Membership and organization-wide sharing consent do not follow the event. See [transfer eligibility](billing.md#personal-workspace-transfers).
+
 ## Organization creation and scoped access
 
 Clarified November 28, 2026. Any signed-in user can create an organization and receives management/invitation permissions within it. They can invite others to organize events or participate as volunteers without an installation-wide administrator or operator-created organization. Access to an existing organization/event still requires its applicable grant or participation policy.

@@ -12,6 +12,15 @@ A signed-in user can create an organization without operator setup. Membership, 
 - Hosts can enable [Google, Microsoft and Facebook sign-in](../docs/running.md#optional-google-microsoft-and-facebook-sign-in). Users can explicitly link providers to an account. Matching names or email addresses never merge identities. Browser sign-ins persist across idle periods and restarts.
 - [Personal and organization API keys](../docs/running.md#api-keys) have scoped permissions and operator-configured lifetime choices. Non-expiring keys are available only when enabled. Browser-only operations such as contact lookup reject API keys.
 
+## Personal workspaces
+
+Planned under [decision 011](../docs/decisions/011-personal-hosting.md). Keep the hosting feature deployment-controlled and use one event workflow for both workspace types.
+
+- [ ] Show **Personal**, **My events** and an explicit hosting destination. Verify users with no memberships can host and users with multiple workspaces can switch deliberately. With the feature off, preserve existing organization workflows.
+- [ ] Create exactly one owner-bound workspace on first personal event creation or purchase, even under concurrent requests. Verify volunteering alone creates none and the workspace consumes no managed organization slot.
+- [ ] Verify private defaults, explicit public visibility, display-name attribution, event invitations and limited co-host grants. Reject membership administration, additional owners, member campaigns and ownership transfer through both UI and API. Preserve personal API key restrictions.
+- [ ] Include personal workspace retirement in account deletion. Review upcoming cancellations and preserve anonymized history. Verify transferred events remain with the receiving organization and existing shared organizations still require a successor for the last owner.
+
 ## Organization ownership
 
 The creator starts as the sole owner. In **Organization → Members**, an owner can promote an existing manager to equal owner for backup coverage or transfer their own role in one step. Choose a trusted manager. Every owner can act independently, including removing the original creator’s ownership. No approval from another owner or system administrator is needed.

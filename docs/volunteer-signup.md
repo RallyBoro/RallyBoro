@@ -30,9 +30,11 @@ Planning and signup share an event instance but remain separate sections. Keep p
 
 ## Personal hosting and participation
 
-Under the [planned personal workspace design](decisions/011-personal-hosting.md), a registered user can host directly and invite participants by event link. Keep supplies independent of shifts. Hide empty staffing sections for a supplies-only gathering. An event-specific co-host can help without becoming a workspace member.
+When [personal hosting](running.md#personal-hosting) is enabled, choose **Personal → My events → Create event**. Check **Hosting as** before saving. A new personal event starts as a hidden draft with signup closed. Add supplies, shifts or both. **Open signups** publishes privately by default. Share an event invitation and use **Make co-host** for a registered attendee who should help manage this date. Participants can commit supplies without seeing an empty shift schedule.
 
-Moving an event or series from Personal to an organization changes who manages it. Keep existing invitations, access and commitments on the same event IDs. The move alone sends no notice and requests no reconfirmation. Membership and organization-wide sharing consent do not follow the event. See [transfer eligibility](billing.md#personal-workspace-transfers).
+Deleting the host account cancels unfinished published personal events. The review shows how many will be cancelled. The usual cancellation notice preferences apply.
+
+**Planned transfers.** Moving an event or series from Personal to an organization changes who manages it. Keep existing invitations, access and commitments on the same event IDs. The move alone sends no notice and requests no reconfirmation. Membership and organization-wide sharing consent do not follow the event. See [transfer eligibility](billing.md#personal-workspace-transfers).
 
 ## Organization creation and scoped access
 

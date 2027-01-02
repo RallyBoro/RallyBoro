@@ -4,7 +4,7 @@ title: "Personal hosting and one-way transfers"
 
 # Personal hosting and one-way transfers
 
-**Accepted design · January 1, 2027 · Implementation planned**
+**Accepted design · January 1, 2027 · Personal workspaces implemented · Billing and transfers planned**
 
 ## Hosting without creating an organization
 
@@ -14,7 +14,7 @@ Gate personal hosting behind a deployment feature flag. When enabled, offer **Pe
 
 ## Reuse one hosting model
 
-Represent a personal workspace with the existing organization infrastructure, a workspace type and a unique, permanent binding to one account. Create it once on first personal event creation or purchase, including concurrent first use. Browsing, joining and volunteering alone create no workspace. Exclude it from the managed organization count and organization discovery.
+Represent a personal workspace with the existing organization infrastructure, a unique, permanent binding to one account. The presence of a personal owner distinguishes personal workspaces from shared organizations. Create it once on first personal event creation or purchase, including concurrent first use. Browsing, joining and volunteering alone create no workspace. Exclude it from the managed organization count and organization discovery.
 
 Use the same event IDs, services, templates, series, publication, signup, invitation links, guest access, schedules, supplies and billing rules in both workspace types. Keep one owner. Hide and reject membership management, organization invitations, member email campaigns, additional owners and ownership transfer. Allow event-specific co-hosts without granting workspace management or billing access. Enforce the distinction on the server and preserve the volunteer-only scope of existing personal API keys.
 

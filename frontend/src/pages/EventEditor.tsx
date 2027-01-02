@@ -12,7 +12,18 @@ import {
 import { ArrowLeft, CalendarDays, Check, Clock3, LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
 import { EvaluationNotice, FundingHelp, OpenSignups, saveWithFunding } from "./EventActions";
 import { client, errorCode, message } from "../api";
-import { BackLink, useSession, supportedZone, today, dateLabel, Alert, useLoad, Loader, LoadError } from "../ui";
+import {
+  PERSONAL,
+  BackLink,
+  useSession,
+  supportedZone,
+  today,
+  dateLabel,
+  Alert,
+  useLoad,
+  Loader,
+  LoadError,
+} from "../ui";
 import * as G from "../generated";
 import { QuestionEditor, readQuestions } from "./Questions";
 import "./editor.css";
@@ -53,7 +64,10 @@ function shiftDefaults(event: Event, job: Job, shift?: Shift) {
 }
 
 function DetailsFields({ event }: { event?: Event }) {
-  const { publicDiscoveryEnabled, organization } = useSession();
+  const { publicDiscoveryEnabled, organization, viewer } = useSession();
+  const personal = event
+    ? event.organizationId === viewer.personalWorkspaceId
+    : organization.organizationId === PERSONAL;
   const [zone, setZone] = useState(event?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [visibility, setVisibility] = useState<string>(event?.visibility ?? "HIDDEN");
   const [discoverable, setDiscoverable] = useState(event?.discoverable ?? false);
@@ -146,26 +160,30 @@ function DetailsFields({ event }: { event?: Event }) {
           placeholder="What should volunteers know before they arrive?"
         />
       </label>
-      <label>
-        Visibility
-        <select
-          name="visibility"
-          value={visibility}
-          onChange={(e) => {
-            setVisibility(e.target.value);
-            if (e.target.value !== "PUBLIC") {
-              setDiscoverable(false);
-            }
-            if (e.target.value === "HIDDEN") {
-              setOpen(false);
-            }
-          }}
-        >
-          {!event?.published && <option value="HIDDEN">Draft — organizers only</option>}
-          <option value="PRIVATE">Publish privately — members and invited attendees</option>
-          <option value="PUBLIC">Publish publicly — anyone with the link</option>
-        </select>
-      </label>
+      {(!personal || event) && (
+        <label>
+          Visibility
+          <select
+            name="visibility"
+            value={visibility}
+            onChange={(e) => {
+              setVisibility(e.target.value);
+              if (e.target.value !== "PUBLIC") {
+                setDiscoverable(false);
+              }
+              if (e.target.value === "HIDDEN") {
+                setOpen(false);
+              }
+            }}
+          >
+            {!event?.published && <option value="HIDDEN">Draft — organizers only</option>}
+            <option value="PRIVATE">
+              Publish privately — {personal ? "invited attendees" : "members and invited attendees"}
+            </option>
+            <option value="PUBLIC">Publish publicly — anyone with the link</option>
+          </select>
+        </label>
+      )}
       {(!event || event.visibility === "HIDDEN") && (
         <EvaluationNotice organizationId={event?.organizationId ?? organization.organizationId} />
       )}
@@ -183,7 +201,9 @@ function DetailsFields({ event }: { event?: Event }) {
       )}
       {!event ? (
         <p className="small muted">
-          New events start with signup closed. Save the event, add jobs and shifts, then open signup.
+          {personal
+            ? "Save a private draft, then add supplies or shifts before opening signup."
+            : "New events start with signup closed. Save the event, add jobs and shifts, then open signup."}
         </p>
       ) : (
         visibility === "HIDDEN" && (
@@ -402,7 +422,7 @@ async function saveShift(f: FormData, event: Event, job: Job, shift?: Shift) {
 
 export function EventEditor() {
   const { id } = useParams();
-  const { organization, publicDiscoveryEnabled, approvalsEnabled, waitlistsEnabled } = useSession();
+  const { organization, viewer, reload, publicDiscoveryEnabled, approvalsEnabled, waitlistsEnabled } = useSession();
   const navigate = useNavigate();
   const location = useLocation() as Location<{ from?: string } | null>;
   const load = useLoad(async () => (id ? client.request(G.EventDocument, { id }) : null), [id]);
@@ -481,7 +501,7 @@ export function EventEditor() {
     if (!supportedZone(zone) || (zone !== "UTC" && !zone.includes("/"))) {
       throw new Error("Choose a timezone such as America/Chicago or UTC.");
     }
-    const visibility = String(f.get("visibility")) as G.Visibility;
+    const visibility = String(f.get("visibility") ?? "HIDDEN") as G.Visibility;
     if (!!f.get("latitude") !== !!f.get("longitude")) {
       throw new Error("Enter both venue coordinates or leave both blank.");
     }
@@ -525,7 +545,9 @@ export function EventEditor() {
     }
     const result = await saveWithFunding({
       id: event?.id ?? null,
-      organizationId: event?.organizationId ?? organization.organizationId,
+      organizationId:
+        event?.organizationId ??
+        (organization.organizationId === PERSONAL ? (viewer.personalWorkspaceId ?? null) : organization.organizationId),
       title: String(f.get("title")),
       description: String(f.get("description")),
       location: String(f.get("location")),
@@ -652,6 +674,9 @@ export function EventEditor() {
         setEditing("");
         setSaved({ key, text: notice });
         if (!id) {
+          if (organization.organizationId === PERSONAL && !viewer.personalWorkspaceId) {
+            reload();
+          }
           void navigate("/events/" + key + "/edit", { replace: true, state: location.state });
         } else {
           load.refresh();
@@ -844,6 +869,15 @@ export function EventEditor() {
       </BackLink>
       <div className="page-heading">
         <h1>{event ? "Edit event" : "Create an event"}</h1>
+        {viewer.personalHostingEnabled && (
+          <p>
+            Hosting as{" "}
+            <strong>
+              {event?.organizationName ??
+                (organization.organizationId === PERSONAL ? viewer.displayName : organization.organizationName)}
+            </strong>
+          </p>
+        )}
       </div>
       <section className="panel editor-details">
         {event && editing !== "event" ? (

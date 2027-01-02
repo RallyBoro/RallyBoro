@@ -14,12 +14,13 @@ A signed-in user can create an organization without operator setup. Membership, 
 
 ## Personal workspaces
 
-Planned under [decision 011](../docs/decisions/011-personal-hosting.md). Keep the hosting feature deployment-controlled and use one event workflow for both workspace types.
+Implemented under [decision 011](../docs/decisions/011-personal-hosting.md). [Personal hosting](../docs/running.md#personal-hosting) defaults off.
 
-- [ ] Show **Personal**, **My events** and an explicit hosting destination. Verify users with no memberships can host and users with multiple workspaces can switch deliberately. With the feature off, preserve existing organization workflows.
-- [ ] Create exactly one owner-bound workspace on first personal event creation or purchase, even under concurrent requests. Verify volunteering alone creates none and the workspace consumes no managed organization slot.
-- [ ] Verify private defaults, explicit public visibility, display-name attribution, event invitations and limited co-host grants. Reject membership administration, additional owners, member campaigns and ownership transfer through both UI and API. Preserve personal API key restrictions.
-- [ ] Include personal workspace retirement in account deletion. Review upcoming cancellations and preserve anonymized history. Verify transferred events remain with the receiving organization and existing shared organizations still require a successor for the last owner.
+- [x] Offer **Personal**, **My events** and **Hosting as** without requiring organization membership. Keep shared workspaces available in the same selector.
+- [x] Create one account-bound workspace on the first personal draft, including concurrent first saves. Volunteering consumes no workspace or managed organization slot.
+- [x] Start with closed drafts, publish privately by default and allow explicit public visibility. Support event invitations, event-only co-hosts and supply signups without shifts. Exclude membership controls, member email, ownership changes and API key hosting.
+- [x] Review and cancel unfinished published personal events on account deletion. Keep anonymized history and shared organization last-owner protection.
+- [ ] Add first-use purchases and balance handling with [personal billing](07-prepaid-billing.md#personal-balances-and-transfers). Verify transferred events remain with the destination when [transfers](05-templates-and-series.md#personal-event-transfers) ship.
 
 ## Organization ownership
 

@@ -113,6 +113,7 @@ export function OpenSignups({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uncovered, setUncovered] = useState(false);
+  const viewer = useContext(Session)?.viewer;
   if (event.cancelled || !event.canManage || event.signupOpen || Date.parse(event.endsAt) <= Date.now()) {
     return null;
   }
@@ -121,7 +122,14 @@ export function OpenSignups({
     if (
       hidden &&
       !confirm(
-        "Make this event private and open signups? Members and invited volunteers will be able to see it and sign up.",
+        viewer?.personalHostingEnabled
+          ? "Hosting as " +
+              event.organizationName +
+              ". Publish privately and open signup to " +
+              (event.organizationId === viewer.personalWorkspaceId
+                ? "invited attendees?"
+                : "members and invited attendees?")
+          : "Make this event private and open signups? Members and invited volunteers will be able to see it and sign up.",
       )
     ) {
       return;

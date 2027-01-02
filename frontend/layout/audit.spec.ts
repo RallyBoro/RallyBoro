@@ -336,3 +336,23 @@ if (process.env.RALLYBORO_TEST_BILLING_MODE === "EVALUATION") {
     await volunteer.close();
   });
 }
+
+if (process.env.RALLYBORO_PERSONAL_HOSTING_ENABLED === "true") {
+  test("audit_PersonalWorkspace_CreatesClosedDraftWithoutOrganizationControls", async ({ page }) => {
+    await login(page, "volunteer");
+    await page.getByLabel("Switch workspace").selectOption({ label: "Personal" });
+    await button(page, "Switch").click();
+    await audit(page, "personal events", heading(page, "My events"));
+    await expect(page.getByRole("link", { name: "Manage organization" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Create event" }).click();
+    await expect(page.getByText(/Hosting as/)).toBeVisible();
+    await expect(page.getByLabel("Visibility")).toHaveCount(0);
+    await page.getByLabel("Event title").fill("Personal potluck");
+    await page
+      .getByLabel("Date", { exact: true })
+      .fill(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+    await button(page, "Save event").click();
+    await expect(heading(page, "Edit event")).toBeVisible();
+    await expect(button(page, "Open signups")).toBeVisible();
+  });
+}

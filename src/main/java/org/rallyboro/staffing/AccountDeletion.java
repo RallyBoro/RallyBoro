@@ -47,6 +47,7 @@ public class AccountDeletion {
       String version,
       boolean administrator,
       List<DeletionMembership> organizations,
+      int personalEvents,
       int shifts,
       int requests,
       int supplies) {}
@@ -61,6 +62,7 @@ public class AccountDeletion {
       List<CommitmentEntity> supplies,
       Instant now) {}
 
+  private final Cancellations cancellations;
   private final Access access;
   private final SystemAdministrators administrators;
   private final PersistenceRepositories data;
@@ -80,7 +82,9 @@ public class AccountDeletion {
       GuestConversionRepository conversions,
       CancellationNoticeRepository notices,
       PromotionEmailRepository promotions,
+      Cancellations cancellations,
       EntityManager entities) {
+    this.cancellations = cancellations;
     this.access = access;
     this.administrators = administrators;
     this.data = data;
@@ -114,6 +118,20 @@ public class AccountDeletion {
     var organizations = new TreeSet<UUID>();
     var events = new TreeSet<UUID>();
     var changes = new TreeSet<String>();
+    int personalEvents = 0;
+    var workspace = data.organizations().findByPersonalOwnerId(id);
+    if (workspace.isPresent()) {
+      var workspaceId = workspace.get().getId();
+      organizations.add(workspaceId);
+      changes.add("personal:" + workspaceId);
+      for (var event : data.events().findByOrganizationId(workspaceId)) {
+        events.add(event.getId());
+        if (Cancellations.eligible(event, now)) {
+          personalEvents++;
+          changes.add("cancel:" + event.getId() + ":" + event.getRevision());
+        }
+      }
+    }
     var memberships = data.memberships().findByIdUserId(id);
     var groups = new ArrayList<DeletionMembership>();
     for (var member : memberships) {
@@ -164,7 +182,8 @@ public class AccountDeletion {
       }
     }
     var version = SecurityConfig.digest(id + ":" + changes);
-    var preview = new Preview(version, administrators.allows(actor), groups, shifts, pending, supplies.size());
+    var preview =
+        new Preview(version, administrators.allows(actor), groups, personalEvents, shifts, pending, supplies.size());
     return new Plan(preview, organizations, events, memberships, bookings, entries, supplies, now);
   }
 
@@ -216,6 +235,7 @@ public class AccountDeletion {
         DomainErrorCode.CONFLICT,
         "Review account deletion again.");
 
+    cancellations.retirePersonalEvents(actor);
     withdraw(current);
     removeAccess(id, current.memberships());
     retireIdentity(id);

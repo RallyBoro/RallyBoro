@@ -219,50 +219,55 @@ function Schedule({ id }: { id: string }) {
           manager={event.canManage}
         />
       )}
-      <div className="schedule-toolbar">
-        <h2>Shifts</h2>
-        <button
-          className="refresh-event"
-          onClick={refresh}
-          disabled={load.refreshing || !!busy}
-          aria-label="Refresh availability"
-          title="Refresh availability"
-        >
-          <RefreshCw aria-hidden size={16} /> <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
-        </button>
-      </div>
-      {error && <Alert>{error}</Alert>}
-      {notice && (
-        <p className="success" role="status">
-          {notice}
-        </p>
-      )}
-      {feedback && !feedback.error && <PushSettings offer />}
-      {showCoverage && (
-        <Coverage
-          event={event}
-          now={now}
-          submit={submit}
-          guidance={guidance}
-          feedback={feedback}
-          onSignup={signup}
-          onCancel={cancel}
-          onChanged={refresh}
-          refreshing={load.refreshing || !!busy}
-        />
-      )}
-      {!showCoverage && (
-        <VolunteerSchedule
-          changed={refresh}
-          event={event}
-          guidance={load.data.signupGuidance}
-          now={now}
-          busy={busy}
-          refreshing={load.refreshing}
-          feedback={feedback}
-          onSignup={signup}
-          onCancel={cancel}
-        />
+      {(event.canManage || event.jobs.some((job) => job.shifts.length)) && (
+        <>
+          {" "}
+          <div className="schedule-toolbar">
+            <h2>Shifts</h2>
+            <button
+              className="refresh-event"
+              onClick={refresh}
+              disabled={load.refreshing || !!busy}
+              aria-label="Refresh availability"
+              title="Refresh availability"
+            >
+              <RefreshCw aria-hidden size={16} /> <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
+            </button>
+          </div>
+          {error && <Alert>{error}</Alert>}
+          {notice && (
+            <p className="success" role="status">
+              {notice}
+            </p>
+          )}
+          {feedback && !feedback.error && <PushSettings offer />}
+          {showCoverage && (
+            <Coverage
+              event={event}
+              now={now}
+              submit={submit}
+              guidance={guidance}
+              feedback={feedback}
+              onSignup={signup}
+              onCancel={cancel}
+              onChanged={refresh}
+              refreshing={load.refreshing || !!busy}
+            />
+          )}
+          {!showCoverage && (
+            <VolunteerSchedule
+              changed={refresh}
+              event={event}
+              guidance={load.data.signupGuidance}
+              now={now}
+              busy={busy}
+              refreshing={load.refreshing}
+              feedback={feedback}
+              onSignup={signup}
+              onCancel={cancel}
+            />
+          )}
+        </>
       )}
     </article>
   );

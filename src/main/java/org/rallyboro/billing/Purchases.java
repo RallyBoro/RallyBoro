@@ -69,7 +69,7 @@ public class Purchases {
   public UUID create(Actor actor, UUID org, Product product, int quantity, Integer taxCents) {
     policy.requireEnabled();
     Access.requireSession(actor);
-    access.requireOrganizer(actor, org);
+    access.requireOrganizationBuyer(actor, org);
     return newPurchase(actor, org, product, quantity, taxCents).getId();
   }
 
@@ -100,9 +100,9 @@ public class Purchases {
     Access.requireSession(actor);
     access.write(actor);
     UUID org = input.organizationId();
-    access.requireOrganizer(actor, org);
+    access.requireOrganizationBuyer(actor, org);
     organizations.lockById(org).orElseThrow(Purchases::missing);
-    access.requireOrganizer(actor, org);
+    access.requireOrganizationBuyer(actor, org);
     var receiptId = new ReceiptId(actor.id(), input.requestId());
     if (receipts.existsById(receiptId)) {
       throw new DomainException(DomainErrorCode.CONFLICT, "Checkout already requested. Check purchase history.");
@@ -134,7 +134,7 @@ public class Purchases {
     if (!actor.id().equals(purchase.getPurchaserId())) {
       throw missing();
     }
-    access.requireOrganizer(actor, purchase.getOrganizationId());
+    access.requireOrganizationBuyer(actor, purchase.getOrganizationId());
     return recordAttempt(purchase, provider);
   }
 

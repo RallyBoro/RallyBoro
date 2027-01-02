@@ -117,7 +117,11 @@ public class BillingService {
     if (!RequestPages.validOffset(offset)) {
       throw new DomainException(DomainErrorCode.INVALID_INPUT, "Invalid purchase history offset.");
     }
-    var org = data.organizations().findById(organizationId).orElseThrow(BillingService::missing);
+    var org =
+        data.organizations()
+            .findById(organizationId)
+            .filter(orgRow -> orgRow.getPersonalOwnerId() == null)
+            .orElseThrow(BillingService::missing);
     var history =
         purchases
             .findByOrganizationIdOrderByCreatedAtDescIdDesc(organizationId, new OffsetPage(21, offset, Sort.unsorted()))
@@ -148,7 +152,11 @@ public class BillingService {
       throw new DomainException(
           DomainErrorCode.INVALID_INPUT, "Enter a positive quantity and a reason up to 500 characters.");
     }
-    var org = data.organizations().lockById(input.organizationId()).orElseThrow(BillingService::missing);
+    var org =
+        data.organizations()
+            .lockById(input.organizationId())
+            .filter(orgRow -> orgRow.getPersonalOwnerId() == null)
+            .orElseThrow(BillingService::missing);
     var receiptId = new ReceiptId(actor.id(), input.requestId());
     var fingerprint =
         SecurityConfig.digest("grant:" + org.getId() + ":" + input.product() + ":" + input.quantity() + ":" + reason);

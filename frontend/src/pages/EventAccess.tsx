@@ -3,7 +3,7 @@ import { GroupLink, invitationUrl, signupSummary } from "./GroupLink";
 import { Activity, useId, useState } from "react";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { CopyButton, Alert, useLoad, Loader, LoadError, dateLabel } from "../ui";
+import { useSession, CopyButton, Alert, useLoad, Loader, LoadError, dateLabel } from "../ui";
 import { Link, useParams } from "react-router-dom";
 
 export function EventInvite({ onAccepted }: { onAccepted: (id: string) => void }) {
@@ -336,6 +336,7 @@ function IndividualInvites({
   );
 }
 function Attendees({ event, onChanged }: EventProps) {
+  const owner = useSession().viewer.personalWorkspaceId === event.organizationId;
   const [attendeeOffset, setAttendeeOffset] = useState(0);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -347,6 +348,25 @@ function Attendees({ event, onChanged }: EventProps) {
       }),
     [event.id, attendeeOffset],
   );
+  async function changeCohost(userId: string, name: string, enabled: boolean) {
+    if (
+      !confirm(
+        enabled ? "Allow " + name + " to manage this event only?" : "Remove " + name + " as co-host of this event?",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await client.request(G.SetPersonalCohostDocument, { eventId: event.id, userId, enabled });
+      people.refresh();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function remove(userId: string, reference: string) {
     if (
       !confirm(
@@ -391,9 +411,17 @@ function Attendees({ event, onChanged }: EventProps) {
               <small>Event reference · {person.reference}</small>
               {person.guest && <span>{person.managed ? "Managed guest" : "Guest"}</span>}
               {person.canIssueClaim && <ClaimLink eventId={event.id} userId={person.id} />}
-              <button disabled={busy} onClick={() => remove(person.id, person.reference)}>
-                Remove event access
-              </button>
+              {person.cohost && <span>Co-host</span>}
+              {owner && !person.guest && (
+                <button disabled={busy} onClick={() => changeCohost(person.id, person.displayName, !person.cohost)}>
+                  {person.cohost ? "Remove co-host" : "Make co-host"}
+                </button>
+              )}
+              {!person.cohost && (
+                <button disabled={busy} onClick={() => remove(person.id, person.reference)}>
+                  Remove event access
+                </button>
+              )}
             </div>
           ))}
           {(attendeeOffset > 0 || people.data?.eventAttendees.length === 25) && (

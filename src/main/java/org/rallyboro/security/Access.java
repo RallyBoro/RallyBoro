@@ -8,6 +8,7 @@ import org.rallyboro.persistence.EventManagerId;
 import org.rallyboro.persistence.MembershipId;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.staffing.DomainException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -19,7 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class Access {
   private final PersistenceRepositories data;
 
-  public Access(PersistenceRepositories data) {
+  private final boolean personalHosting;
+
+  public Access(
+      PersistenceRepositories data, @Value("${rallyboro.personal-hosting-enabled:false}") boolean personalHosting) {
+    this.personalHosting = personalHosting;
     this.data = data;
   }
 
@@ -64,6 +69,19 @@ public class Access {
     throw new DomainException(DomainErrorCode.UNAUTHENTICATED, "Please sign in.");
   }
 
+  public boolean personalHosting(Actor actor) {
+    return personalHosting && !actor.agent();
+  }
+
+  public boolean personalOwner(Actor actor, UUID org) {
+    return personalHosting(actor)
+        && data.organizations()
+            .findById(org)
+            .map(workspace -> actor.id().equals(workspace.getPersonalOwnerId()))
+            .orElse(false)
+        && data.users().findById(actor.id()).filter(user -> !user.isDeleted()).isPresent();
+  }
+
   public boolean member(Actor actor, UUID org) {
     return (actor.organizationId() == null || actor.organizationId().equals(org))
         && data.memberships().existsById(new MembershipId(actor.id(), org));
@@ -71,12 +89,14 @@ public class Access {
 
   public boolean participate(Actor actor, UUID event, UUID org) {
     return (actor.organizationId() == null || actor.organizationId().equals(org))
-        && (member(actor, org) || data.attendees().existsById(new EventAttendeeId(event, actor.id())));
+        && (member(actor, org)
+            || personalOwner(actor, org)
+            || data.attendees().existsById(new EventAttendeeId(event, actor.id())));
   }
 
   public boolean organizer(Actor actor, UUID org) {
     if (actor.personalKey() || !member(actor, org)) {
-      return false;
+      return personalOwner(actor, org);
     }
     var membership = data.memberships().findById(new MembershipId(actor.id(), org)).orElseThrow();
     return membership.isCanManage() || membership.isCanOrganize();
@@ -96,9 +116,19 @@ public class Access {
   }
 
   public boolean manageEvent(Actor actor, UUID event, UUID org) {
-    return !actor.personalKey()
-        && member(actor, org)
-        && (organizer(actor, org) || data.managers().existsById(new EventManagerId(event, actor.id())));
+    if (actor.personalKey()) {
+      return false;
+    }
+    if (organizer(actor, org)) {
+      return true;
+    }
+    if (!data.managers().existsById(new EventManagerId(event, actor.id()))) {
+      return false;
+    }
+    return member(actor, org)
+        || (personalHosting(actor)
+            && data.organizations().findById(org).map(workspace -> workspace.getPersonalOwnerId() != null).orElse(false)
+            && data.attendees().existsById(new EventAttendeeId(event, actor.id())));
   }
 
   public void requireEvent(Actor actor, UUID event, UUID org) {
@@ -111,6 +141,13 @@ public class Access {
     return !actor.personalKey()
         && member(actor, org)
         && (organizer(actor, org) || data.managers().existsByIdUserIdAndEventOrganizationId(actor.id(), org));
+  }
+
+  public void requireOrganizationBuyer(Actor actor, UUID org) {
+    if (!member(actor, org)) {
+      denied();
+    }
+    requireOrganizer(actor, org);
   }
 
   public void requireOrganizer(Actor actor, UUID org) {

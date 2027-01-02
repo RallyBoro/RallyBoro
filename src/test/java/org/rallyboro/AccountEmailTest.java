@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -649,7 +650,16 @@ class AccountEmailTest extends PostgresIntegrationTest {
     return staffing.saveEvent(
         manager,
         new EventInput(
-            null, org, "Garden", "", "", LocalDate.now().plusDays(days).toString(), "UTC", "PRIVATE", false, null));
+            null,
+            org,
+            "Garden",
+            "",
+            "",
+            LocalDate.now(ZoneOffset.UTC).plusDays(days).toString(),
+            "UTC",
+            "PRIVATE",
+            false,
+            null));
   }
 
   @Test
@@ -674,7 +684,9 @@ class AccountEmailTest extends PostgresIntegrationTest {
             owner,
             source.id(),
             source.revision(),
-            List.of(LocalDate.now().plusDays(11).toString(), LocalDate.now().plusDays(12).toString()));
+            List.of(
+                LocalDate.now(ZoneOffset.UTC).plusDays(11).toString(),
+                LocalDate.now(ZoneOffset.UTC).plusDays(12).toString()));
     var second = copies.getFirst();
     staffing.saveEvent(
         owner,

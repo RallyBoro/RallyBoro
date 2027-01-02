@@ -14,6 +14,7 @@ import org.springframework.stereotype.Controller;
 
 @Controller
 public class PublicDiscoveryController {
+  private final Rsvps rsvps;
   private final PublicDiscovery discovery;
 
   private final ShiftQueue queue;
@@ -25,6 +26,7 @@ public class PublicDiscoveryController {
   private final ApiKeyPolicy policy;
 
   public PublicDiscoveryController(
+      Rsvps rsvps,
       PublicDiscovery discovery,
       Accounts accounts,
       Guests guests,
@@ -33,6 +35,7 @@ public class PublicDiscoveryController {
       Templates templates,
       BillingPolicy billing,
       ShiftQueue queue) {
+    this.rsvps = rsvps;
     this.queue = queue;
     this.billing = billing;
     this.templates = templates;
@@ -50,6 +53,7 @@ public class PublicDiscoveryController {
         "staffing-pilot",
         discovery.enabled(),
         templates.enabled(),
+        rsvps.enabled(),
         managed.enabled(),
         billing.mode(),
         accounts.emailEnabled(),

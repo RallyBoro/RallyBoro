@@ -1,3 +1,4 @@
+import { describeRsvp } from "./Rsvps";
 import { Reconfirmations } from "./Reconfirmations";
 import { CancellationInbox } from "./Cancellations";
 import { Requests } from "./ShiftQueue";
@@ -6,7 +7,18 @@ import { CalendarTools, ShiftCalendar } from "./Calendar";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { client, message } from "../api";
-import { ActionResult, Empty, useLoad, Loader, LoadError, BookingTime, shiftRange, useNow, shiftOpen } from "../ui";
+import {
+  ActionResult,
+  Empty,
+  useLoad,
+  Loader,
+  LoadError,
+  BookingTime,
+  dateLabel,
+  shiftRange,
+  useNow,
+  shiftOpen,
+} from "../ui";
 import * as G from "../generated";
 import { useListing } from "./EventList";
 
@@ -57,6 +69,21 @@ export function Registrations() {
       <CalendarTools />
       <Reconfirmations version={load.data} changed={load.refresh} />
       <CancellationInbox />
+      {!!load.data?.myRsvps.length && (
+        <section>
+          <h2>My RSVPs</h2>
+          <ul>
+            {load.data.myRsvps.map((r) => (
+              <li key={r.eventId}>
+                <Link to={"/events/" + r.eventId} state={{ from: "/my-registrations" }}>
+                  {r.title} · {dateLabel(r.date)}
+                </Link>{" "}
+                · {describeRsvp(r.response)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <MySupplies version={load.data} changed={load.refresh} />
       <Requests changed={load.refresh} />
       <ActionResult notice={notice} error={error} />

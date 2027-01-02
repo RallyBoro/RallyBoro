@@ -66,6 +66,7 @@ import org.rallyboro.staffing.Models.ShiftRevision;
 import org.rallyboro.staffing.PublicDiscovery;
 import org.rallyboro.staffing.Reconfirmations;
 import org.rallyboro.staffing.Reconfirmations.Pending;
+import org.rallyboro.staffing.Rsvps;
 import org.rallyboro.staffing.ShiftQueue;
 import org.rallyboro.staffing.ShiftQueue.Action;
 import org.rallyboro.staffing.StaffingAdjustments;
@@ -126,6 +127,14 @@ class StaffingTest extends PostgresIntegrationTest {
   @Autowired Calendars calendars;
   @Autowired CancellationInbox notices;
   @Autowired StaffingService service;
+
+  @Test
+  void eventRsvps_DisabledDeployment_HidesSettingsAndRejectsQueries(@Autowired Rsvps rsvps) {
+    var event = eventForShift(fixture(2, 10));
+    assertThat(service.event(actor(OWNER), event).rsvpRules()).isNull();
+    assertThatThrownBy(() -> rsvps.summary(actor(OWNER), event)).hasMessageContaining("RSVPs are disabled");
+  }
+
   @Autowired Guests guests;
   @Autowired EventInvitations invitations;
   @Autowired EventPrint print;

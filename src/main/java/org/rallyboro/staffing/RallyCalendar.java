@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.rallyboro.persistence.RegistrationEntity;
+import org.rallyboro.persistence.RsvpEntity;
 
 /** RFC 5545 text, UTC times and UTF-8 line folding. Never include participant or access details. */
 final class RallyCalendar {
@@ -47,7 +48,26 @@ final class RallyCalendar {
   }
 
   static String render(List<RegistrationEntity> registrations) {
+    return render(registrations, List.of());
+  }
+
+  static String render(List<RegistrationEntity> registrations, List<RsvpEntity> attendance) {
     var out = header();
+    for (var row : attendance) {
+      var event = row.getEvent();
+      line(out, "BEGIN:VEVENT");
+      line(out, "UID:" + row.getId() + "@rallyboro.org");
+      line(out, "DTSTAMP:" + UTC.format(row.getUpdatedAt()));
+      line(out, "DTSTART:" + UTC.format(event.getStartsAt()));
+      line(out, "DTEND:" + UTC.format(event.getEndsAt()));
+      line(out, "SUMMARY:" + escape(event.getTitle()));
+      if (!event.getLocation().isBlank()) {
+        line(out, "LOCATION:" + escape(event.getLocation()));
+      }
+      line(out, "CLASS:PRIVATE");
+      line(out, "STATUS:CONFIRMED");
+      line(out, "END:VEVENT");
+    }
     for (var booking : registrations) {
       var event = booking.getShift().getJob().getEvent();
       line(out, "BEGIN:VEVENT");

@@ -830,6 +830,14 @@ test("printEvent_CombinedSheets_FiltersOnlyRosterAndPrintsOnce", async ({ page }
             eventDate: "2030-01-02",
             timezone: "UTC",
             generatedAt: "2030-01-01T12:00:00Z",
+            rsvps: [
+              {
+                userId: "attendee",
+                name: "Taylor",
+                reference: "ghi789",
+                response: { version: "v1", answer: "ATTENDING", guests: 2, awaiting: true },
+              },
+            ],
             shifts: [
               { ...shift, id: "a", jobId: "x", job: "Welcome" },
               { ...shift, id: "b", jobId: "y", job: "Cleanup" },
@@ -853,10 +861,17 @@ test("printEvent_CombinedSheets_FiltersOnlyRosterAndPrintsOnce", async ({ page }
   const dialog = page.getByRole("dialog", { name: "Print event" });
   const roster = dialog.getByLabel(/Volunteer roster/);
   const supplies = dialog.getByLabel("Supply checklist");
+  const attendance = dialog.getByLabel("Attendance list");
   await expect(roster).toBeChecked();
   await expect(supplies).toBeChecked();
+  await expect(attendance).not.toBeChecked();
   const sheets = page.locator(".event-print section");
   await expect(sheets).toHaveCount(2);
+  await attendance.check();
+  await expect(sheets).toHaveCount(3);
+  await expect(sheets.nth(1)).toContainText("Taylor · ghi789");
+  await expect(sheets.nth(1)).toContainText("Yes · Reconfirm");
+  await expect(sheets.nth(1).locator("tbody td").nth(2)).toHaveText("3");
   await expect(sheets.first().locator("h3")).toHaveCount(2);
   await expect(sheets.first()).toContainText(/Welcome.*Cleanup.*Welcome/s);
   await expect(sheets.first()).toContainText(/Alex.*Sam · Guest.*Awaiting reconfirmation/s);
@@ -875,7 +890,7 @@ test("printEvent_CombinedSheets_FiltersOnlyRosterAndPrintsOnce", async ({ page }
   if (info.project.name === "desktop") {
     for (const format of ["A4", "Letter"]) {
       const pdf = await page.pdf({ format });
-      expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length).toBeGreaterThanOrEqual(2);
+      expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length).toBeGreaterThanOrEqual(3);
     }
   }
   await page.emulateMedia({ media: "screen" });
@@ -889,8 +904,10 @@ test("printEvent_CombinedSheets_FiltersOnlyRosterAndPrintsOnce", async ({ page }
     const options = dialog.locator("fieldset input");
     await (value === "startsAt" ? options.last() : options.first()).check();
     await expect(sheets.first().locator("table")).toHaveCount(expected + 1);
+    await expect(sheets.nth(1)).toContainText("Taylor · ghi789");
     await expect(sheets.last()).toContainText("Water");
   }
+  await attendance.uncheck();
   await roster.uncheck();
   await expect(sheets).toHaveCount(1);
   await expect(sheets.first()).toContainText("Supply checklist");

@@ -8,7 +8,7 @@ title: "Personal hosting and one-way transfers"
 
 ## Hosting without creating an organization
 
-A registered user can host a birthday party, potluck or recurring gathering on their own behalf. A potluck can open supply signup without a single job or shift. Keep empty staffing controls out of the participant view. Accepting an invitation grants access. A separate RSVP feature can follow later.
+A registered user can host a birthday party, potluck or recurring gathering on their own behalf. A potluck can open supply signup without a single job or shift. Keep empty staffing controls out of the participant view. Accepting an invitation grants access. Hosts can separately [collect RSVPs](../volunteer-signup.md#responding-to-an-event).
 
 Gate personal hosting behind a deployment feature flag. When enabled, offer **Personal** alongside organizations in the workspace selector. Show **My events** and **Create event** even to someone with no organization memberships. Keep organization setup optional. Show **Hosting as** before creation and publication and **Purchasing for** before checkout. Participants see the host's display name. Start personal events as hidden drafts with signup closed. Default to private publication and require an explicit choice for public visibility and discovery under the deployment's existing rules.
 

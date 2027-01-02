@@ -17,6 +17,7 @@ import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.RegistrationEntity;
+import org.rallyboro.persistence.RsvpEntity;
 import org.rallyboro.persistence.ShiftRequest;
 import org.rallyboro.persistence.ShiftRequestRepository;
 import org.rallyboro.persistence.UserEntity;
@@ -29,6 +30,8 @@ final class GuestImportPlan {
   private final List<RegistrationEntity> bookings;
   private final List<ShiftRequest> requests;
   private final List<CommitmentEntity> supplies;
+  private final List<RsvpEntity> attendance;
+  private final Map<UUID, RsvpEntity> existingResponses = new HashMap<>();
   private final Map<UUID, CommitmentEntity> combined = new HashMap<>();
   private final Set<UUID> historicalDuplicates = new HashSet<>();
   private final List<String> items = new ArrayList<>();
@@ -53,6 +56,23 @@ final class GuestImportPlan {
     }
     reviewShifts(data.registrations().findByParticipantUserId(accountId), queue.findByUserId(accountId));
     reviewSupplies(data);
+    attendance = data.rsvps().findByUserId(guestId);
+    for (var row : attendance) {
+      revisions.add(row.getVersion().toString());
+      var other = data.rsvps().findByEventIdAndUserId(row.getEventId(), accountId).orElse(null);
+      String description =
+          label(row.getEvent()) + " · RSVP " + row.getAnswer() + " · Additional guests " + row.getGuests();
+      if (other != null) {
+        revisions.add(other.getVersion().toString());
+        existingResponses.put(row.getEventId(), other);
+        if (other.getAnswer() != row.getAnswer() || other.getGuests() != row.getGuests()) {
+          conflicts.add("Review different account and guest RSVPs before combining · " + label(row.getEvent()));
+        }
+        description += " (counted once)";
+      }
+      items.add(
+          description + (row.isAwaiting() || other != null && other.isAwaiting() ? " · Awaiting reconfirmation" : ""));
+    }
     dates.sort(null);
     items.sort(null);
     revisions.addAll(items);
@@ -182,6 +202,17 @@ final class GuestImportPlan {
   }
 
   void transfer(PersistenceRepositories data) {
+    for (var row : attendance) {
+      var other = existingResponses.get(row.getEventId());
+      if (other == null) {
+        row.transfer(account.getId());
+      } else {
+        if (row.isAwaiting()) {
+          other.reconfirm();
+        }
+        data.rsvps().delete(row);
+      }
+    }
     var participant = data.participants().findByUserId(account.getId()).orElseThrow();
     for (var booking : bookings) {
       booking.transfer(participant.getId(), historicalDuplicates.contains(booking.getId()));

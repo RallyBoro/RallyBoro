@@ -38,6 +38,7 @@ import org.rallyboro.persistence.OrganizationEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.ReceiptId;
 import org.rallyboro.persistence.RegistrationEntity;
+import org.rallyboro.persistence.RsvpEntity;
 import org.rallyboro.persistence.ShiftEntity;
 import org.rallyboro.persistence.UserEntity;
 import org.rallyboro.push.PushQueue;
@@ -74,6 +75,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class StaffingService {
   private static final Set<String> ZONES = ZoneId.getAvailableZoneIds();
+  private final Rsvps rsvps;
+
+  List<RsvpEntity> upcomingAttendance(UUID user) {
+    return rsvps.upcoming(user);
+  }
+
   private final PersistenceRepositories data;
   private final Access access;
   private final ShiftQueue queue;
@@ -90,6 +97,7 @@ public class StaffingService {
   private final EventCreationLimit creationLimit;
 
   public StaffingService(
+      Rsvps rsvps,
       EventCreationLimit creationLimit,
       ManagedGuestPolicy managed,
       PushQueue push,
@@ -100,6 +108,7 @@ public class StaffingService {
       BillingService billing,
       ShiftQueue queue,
       ScheduleChanges changes) {
+    this.rsvps = rsvps;
     this.push = push;
     this.managed = managed;
     this.changes = changes;
@@ -581,6 +590,7 @@ public class StaffingService {
     event.setTimezone(input.timezone());
     event.setVisibility(visibility);
     event.setSignupOpen(input.signupOpen());
+    rsvps.configure(event, input.rsvpRules(), input.id() == null);
     if (input.id() == null) {
       data.events().persist(event);
     } else if (event.isPublished()) {
@@ -651,6 +661,7 @@ public class StaffingService {
       }
       event.setTitle(base.substring(0, titleEnd).stripTrailing() + suffix);
       event.setDescription(source.getDescription());
+      event.setRsvpRules(source.getRsvpRules());
       event.setLocation(source.getLocation());
       event.setLatitude(source.getLatitude());
       event.setLongitude(source.getLongitude());

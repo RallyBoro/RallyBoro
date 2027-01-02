@@ -29,7 +29,8 @@ public class EventPrint {
       String timezone,
       String generatedAt,
       List<Shift> shifts,
-      List<Item> supplies) {}
+      List<Item> supplies,
+      List<Rsvps.Person> rsvps) {}
 
   public record Shift(
       UUID id, UUID jobId, String job, String startsAt, String endsAt, int capacity, List<Person> volunteers) {}
@@ -40,11 +41,13 @@ public class EventPrint {
 
   public record Contribution(Person contributor, int quantity) {}
 
+  private final Rsvps rsvps;
   private final PersistenceRepositories data;
   private final Access access;
   private final StaffingService staffing;
 
-  public EventPrint(PersistenceRepositories data, Access access, StaffingService staffing) {
+  public EventPrint(Rsvps rsvps, PersistenceRepositories data, Access access, StaffingService staffing) {
+    this.rsvps = rsvps;
     this.data = data;
     this.access = access;
     this.staffing = staffing;
@@ -136,6 +139,7 @@ public class EventPrint {
         event.getTimezone(),
         generatedAt,
         shifts,
-        supplies);
+        supplies,
+        rsvps.roster(event, rsvps.participants(event)));
   }
 }

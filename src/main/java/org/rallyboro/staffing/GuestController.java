@@ -4,6 +4,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 import org.rallyboro.domain.DomainErrorCode;
+import org.rallyboro.persistence.RsvpEntity;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
 import org.rallyboro.staffing.EventInvitations.Invitation;
@@ -41,6 +42,18 @@ public class GuestController {
   public Invitation guestInvitation(Principal principal, @Argument String token) {
     separateAgentCredentials(principal);
     return invitations.guestPreview(token);
+  }
+
+  @MutationMapping
+  public UUID addManagedRsvp(
+      Principal principal,
+      @Argument UUID eventId,
+      @Argument int revision,
+      @Argument String name,
+      @Argument RsvpEntity.Answer answer,
+      @Argument int guests,
+      @Argument UUID requestId) {
+    return managed.addRsvp(access.actor(principal), eventId, revision, name, answer, guests, requestId);
   }
 
   @MutationMapping

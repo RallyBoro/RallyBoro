@@ -1,3 +1,4 @@
+import { Rsvps } from "./Rsvps";
 import { remember, remembered, parseGuestKey } from "./guestKey";
 import { detachBrowser, PushSettings } from "./PushSettings";
 import { Reconfirmations } from "./Reconfirmations";
@@ -591,6 +592,9 @@ function GuestPortal({
           confirmed bookings across dates on this link.
         </p>
       </details>
+      {!event.cancelled && event.canParticipate && event.rsvpRules?.enabled && (
+        <Rsvps event={event} returnKey={returnKey} />
+      )}
       {!event.cancelled && event.canParticipate && (
         <Supplies
           version={portal}

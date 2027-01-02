@@ -532,6 +532,7 @@ export function App() {
         organization,
         billingMode,
         templatesEnabled: session.data?.appInfo.templatesEnabled ?? false,
+        rsvpsEnabled: session.data?.appInfo.rsvpsEnabled ?? false,
         memberInvitationsEnabled: session.data?.appInfo.memberInvitationsEnabled ?? false,
         managedGuestsEnabled: session.data?.appInfo.managedGuestsEnabled ?? false,
         approvalsEnabled: session.data?.appInfo.approvalsEnabled ?? false,

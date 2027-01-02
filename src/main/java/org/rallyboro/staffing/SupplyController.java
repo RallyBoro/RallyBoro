@@ -17,11 +17,13 @@ import org.springframework.stereotype.Controller;
 
 @Controller
 public class SupplyController {
+  private final Rsvps rsvps;
   private final Supplies supplies;
   private final Access access;
   private final Guests guests;
 
-  public SupplyController(Supplies supplies, Access access, Guests guests) {
+  public SupplyController(Rsvps rsvps, Supplies supplies, Access access, Guests guests) {
+    this.rsvps = rsvps;
     this.supplies = supplies;
     this.access = access;
     this.guests = guests;
@@ -35,6 +37,24 @@ public class SupplyController {
       Access.denied();
     }
     return guests.supplyActor(returnKey);
+  }
+
+  @QueryMapping
+  public List<Rsvps.Upcoming> myRsvps(Principal principal) {
+    return rsvps.mine(access.actor(principal));
+  }
+
+  @QueryMapping
+  public Rsvps.Summary eventRsvps(Principal principal, @Argument UUID eventId, @Argument String returnKey) {
+    return rsvps.summary(participant(principal, returnKey), eventId);
+  }
+
+  @MutationMapping
+  public boolean respondRsvp(Principal principal, @Argument Rsvps.Input input, @Argument String returnKey) {
+    if (returnKey != null && input.userId() != null) {
+      Access.denied();
+    }
+    return rsvps.respond(participant(principal, returnKey), input);
   }
 
   @QueryMapping

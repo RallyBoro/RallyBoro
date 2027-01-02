@@ -35,7 +35,7 @@ The [accepted design](../docs/decisions/011-personal-hosting.md) reuses the exis
 1. [x] [Personal workspaces](03-broader-participation.md#personal-workspaces) — let a registered host create a private event, invite participants and collect supplies without organization setup or shifts.
 2. [x] [Personal billing](07-prepaid-billing.md#personal-balances-and-transfers) — show the purchase destination and support separate credits and passes at the same prices. Use disposable billing fixtures while live payment collection is deferred.
 3. [x] [One-way transfers](05-templates-and-series.md#personal-event-transfers) — move complete events or series, available credits and remaining pass time to eligible organizations. Move all required series with a pass in one transaction.
-4. [ ] Consider optional RSVPs for both host types separately. Invitation acceptance, shift registrations and supply commitments remain distinct from attendance responses.
+4. [x] [Optional event RSVPs](03-broader-participation.md#event-rsvps) — collect a headcount for personal and organization events, including gatherings without shifts. Confirming a shift sets the volunteer’s answer to Yes.
 
 ### Organization links and event emails
 

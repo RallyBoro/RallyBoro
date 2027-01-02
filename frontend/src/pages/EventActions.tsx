@@ -171,6 +171,7 @@ export function OpenSignups({
         discoverable,
         visibility: hidden ? "PRIVATE" : event.visibility,
         signupOpen: true,
+        rsvpRules: undefined,
       });
       if (result) {
         onChanged();

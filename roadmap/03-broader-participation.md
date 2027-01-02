@@ -23,6 +23,14 @@ Implemented under [decision 011](../docs/decisions/011-personal-hosting.md). [Pe
 - [x] Include [personal billing](07-prepaid-billing.md#personal-balances-and-transfers) in deletion review, including unused balances, pending purchases and credits due back from cancellations.
 - [x] Keep [transferred events](05-templates-and-series.md#personal-event-transfers) with their destination. The former host’s personal cancellation review only covers dates they still host.
 
+## Event RSVPs
+
+- [x] Let either host type [enable responses](../docs/running.md#event-rsvps) per event. Support RSVP-only gatherings, optional party sizes, capacity and explicit selection of later series dates.
+- [x] Count confirmed volunteers once, preserve their guests and require dropping all confirmed shifts before declining. Keep invitations, supply commitments and pending requests independent.
+- [x] Give organizers a private response list, corrections, managed guests and printable attendance. Include responses in guest conversion, account deletion, calendar downloads, cancellations and schedule changes.
+
+See [responding to an event](../docs/volunteer-signup.md#responding-to-an-event) for timing, privacy and headcount rules.
+
 ## Organization ownership
 
 The creator starts as the sole owner. In **Organization → Members**, an owner can promote an existing manager to equal owner for backup coverage or transfer their own role in one step. Choose a trusted manager. Every owner can act independently, including removing the original creator’s ownership. No approval from another owner or system administrator is needed.

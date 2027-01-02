@@ -413,3 +413,31 @@ if (
     expect(new URL(page.url()).pathname).toBe(path);
   });
 }
+
+if (process.env.RALLYBORO_RSVPS_ENABLED === "true") {
+  test("audit_RsvpOnlyEvent_RecordsPartyAndShowsOrganizerHeadcount", async ({ page }) => {
+    await login(page, "organizer");
+    await page.goto("/events/new");
+    await page.getByLabel("Event title").fill("Community potluck");
+    await page
+      .getByLabel("Date", { exact: true })
+      .fill(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+    await page.getByLabel("Collect RSVPs").check();
+    await page.getByLabel("Allow additional guests").check();
+    await page.getByLabel("Attendance limit").fill("8");
+    await button(page, "Save event").click();
+    await expect(button(page, "Open signups")).toBeVisible();
+    page.once("dialog", (dialog) => dialog.accept());
+    await button(page, "Open signups").click();
+    await expect(button(page, "Open signups")).toHaveCount(0);
+    await page.getByRole("link", { name: "View event", exact: true }).first().click();
+    await page.getByLabel("Will you attend?").selectOption("ATTENDING");
+    await page.getByLabel("Additional guests").fill("2");
+    await button(page, "Save RSVP").click();
+    await expect(text(page, "3 attending")).toBeVisible();
+    await page.getByText("Manage responses (1)").click();
+    await audit(page, "attendance roster", text(page, "3 attending"));
+    await button(page, "Remove RSVP for this date").click();
+    await expect(text(page, "0 attending")).toBeVisible();
+  });
+}

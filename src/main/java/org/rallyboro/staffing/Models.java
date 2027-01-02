@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import org.rallyboro.billing.BillingPolicy;
 import org.rallyboro.persistence.QueueRules;
+import org.rallyboro.persistence.RsvpRules;
 
 public final class Models {
   private Models() {}
@@ -23,7 +24,43 @@ public final class Models {
       Double longitude,
       boolean discoverable,
       String startsAt,
-      String endsAt) {
+      String endsAt,
+      RsvpRules rsvpRules) {
+    public EventInput(
+        UUID id,
+        UUID organizationId,
+        String title,
+        String description,
+        String location,
+        String eventDate,
+        String timezone,
+        String visibility,
+        boolean signupOpen,
+        Integer revision,
+        Double latitude,
+        Double longitude,
+        boolean discoverable,
+        String startsAt,
+        String endsAt) {
+      this(
+          id,
+          organizationId,
+          title,
+          description,
+          location,
+          eventDate,
+          timezone,
+          visibility,
+          signupOpen,
+          revision,
+          latitude,
+          longitude,
+          discoverable,
+          startsAt,
+          endsAt,
+          null);
+    }
+
     public EventInput(
         UUID id,
         UUID organizationId,
@@ -159,6 +196,7 @@ public final class Models {
       String stage,
       boolean publicDiscoveryEnabled,
       boolean templatesEnabled,
+      boolean rsvpsEnabled,
       boolean managedGuestsEnabled,
       BillingPolicy.Mode billingMode,
       boolean emailEnabled,
@@ -234,6 +272,7 @@ public final class Models {
       String firstPublishedAt,
       String publishedAt,
       boolean cancelled,
+      RsvpRules rsvpRules,
       List<JobData> jobs) {}
 
   public record PublicSearchInput(

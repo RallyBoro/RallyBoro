@@ -29,6 +29,8 @@ public interface RegistrationRepository extends LockedRepository<RegistrationEnt
 
   boolean existsByParticipantIdAndShiftJobEventIdAndStatus(UUID participant, UUID event, RegistrationStatus status);
 
+  boolean existsByParticipantUserIdAndShiftJobEventIdAndStatus(UUID user, UUID event, RegistrationStatus status);
+
   boolean existsByParticipantUserIdAndShiftJobEventId(UUID user, UUID event);
 
   boolean existsByShiftJobIdAndStatus(UUID job, RegistrationStatus status);

@@ -78,6 +78,7 @@ public class ShiftQueue {
 
   private static final List<QueueStatus> ACTIVE = List.of(QueueStatus.PENDING, QueueStatus.WAITLISTED);
   private static final String RESOLVE = "Resolve outstanding requests before moving or deleting this schedule.";
+  private final Rsvps rsvps;
   private final MinuteLimit applications = new MinuteLimit();
   private final PersistenceRepositories data;
   private final Access access;
@@ -93,6 +94,7 @@ public class ShiftQueue {
   private final PushQueue push;
 
   public ShiftQueue(
+      Rsvps rsvps,
       ManagedGuestPolicy managed,
       PushQueue push,
       PersistenceRepositories data,
@@ -104,6 +106,7 @@ public class ShiftQueue {
       @Value("${rallyboro.approvals-enabled}") boolean approvals,
       @Value("${rallyboro.waitlists-enabled}") boolean waitlists,
       @Value("${rallyboro.auto-promotion-cutoff-hours}") int cutoff) {
+    this.rsvps = rsvps;
     if (cutoff < 0) {
       throw new IllegalArgumentException("Promotion cutoff must be nonnegative.");
     }
@@ -206,6 +209,7 @@ public class ShiftQueue {
         assignment
             ? "This participant already has a shift at that time."
             : "You already have a shift at this time. View My registrations to review your bookings.");
+    rsvps.register(shift.getJob().getEvent(), participant.getUserId());
     var registration = new RegistrationEntity(UUID.randomUUID());
     registration.setParticipantId(participant.getId());
     registration.setShiftId(shift.getId());
@@ -440,6 +444,7 @@ public class ShiftQueue {
       var person = participant(row.getUser().getId());
       if (!eligible(person.getUserId(), shift.getJob().getEvent())
           || conflict(shift, person.getId())
+          || !rsvps.canRegister(shift.getJob().getEvent(), person.getUserId())
           || recipient(row) == null
           || !timely(shift)) {
         continue;

@@ -157,12 +157,12 @@ function CalendarSettings() {
     <>
       <p>
         Downloads and subscriptions include your upcoming confirmed shifts across all organizations and invited events.
-        Guest bookings are separate.
+        Confirmed Yes RSVPs appear as whole events. Guest bookings are separate.
       </p>
       <CalendarDownload />
       <h2>Subscribe for updates</h2>
       <p>
-        Anyone with this private link can see your upcoming shifts and locations, including private events. Your
+        Anyone with this private link can see your upcoming shifts, RSVPs and locations, including private events. Your
         calendar app decides how often to refresh.
       </p>
       {url && (

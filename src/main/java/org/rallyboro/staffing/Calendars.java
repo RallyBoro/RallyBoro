@@ -20,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class Calendars {
+  private final Rsvps rsvps;
   private final PersistenceRepositories data;
 
-  public Calendars(PersistenceRepositories data) {
+  public Calendars(Rsvps rsvps, PersistenceRepositories data) {
+    this.rsvps = rsvps;
     this.data = data;
   }
 
@@ -73,7 +75,8 @@ public class Calendars {
     return RallyCalendar.render(
         data.registrations()
             .findByParticipantUserIdAndStatusAndResponseIdIsNullAndBookedEndAfterOrderByBookedStartAscIdAsc(
-                owner, RegistrationStatus.CONFIRMED, Instant.now()));
+                owner, RegistrationStatus.CONFIRMED, Instant.now()),
+        rsvps.upcoming(owner));
   }
 
   private String single(UUID owner, UUID id) {

@@ -52,10 +52,14 @@ public class SystemAdministration {
       if (offset != 0) {
         return List.of();
       }
-      return organizations.findById(UUID.fromString(term)).stream().map(OrganizationSummary::new).toList();
+      return organizations.findById(UUID.fromString(term)).filter(o -> o.getPersonalOwnerId() == null).stream()
+          .map(OrganizationSummary::new)
+          .toList();
     }
     var page = new OffsetPage(21, offset, Sort.by("name", "id"));
-    return organizations.findByNameContainingIgnoreCase(term, page).stream().map(OrganizationSummary::new).toList();
+    return organizations.findByPersonalOwnerIdIsNullAndNameContainingIgnoreCase(term, page).stream()
+        .map(OrganizationSummary::new)
+        .toList();
   }
 
   @Transactional
@@ -64,6 +68,7 @@ public class SystemAdministration {
     var org =
         organizations
             .findById(organizationId)
+            .filter(o -> o.getPersonalOwnerId() == null)
             .orElseThrow(() -> new DomainException(DomainErrorCode.NOT_FOUND, "Organization unavailable."));
     audit.save(new SystemAdminAuditEntity(org.getId(), actor.id()));
     return new Review(new OrganizationSummary(org), recent(actor, organizationId));

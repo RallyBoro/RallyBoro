@@ -44,6 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+      "rallyboro.personal-hosting-enabled=true",
       "rallyboro.account-attempts-per-minute=1000",
       "rallyboro.api-key-lifetimes=7,30,90,never",
       "rallyboro.api-key-default-lifetime=never"
@@ -149,6 +150,94 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
             new EventInput(
                 null, org, title, "", "", LocalDate.now().plusDays(10).toString(), "UTC", "HIDDEN", false, null))
         .id();
+  }
+
+  @Test
+  void saveEvent_ConcurrentFirstPersonalDrafts_ShareOneWorkspaceWithoutMembership() throws Exception {
+    var host = registeredPerson();
+    assertThat(staffing.viewer(host.actor()).personalWorkspaceId()).isNull();
+    var ids = race(() -> event(host, null, "Lunch"), () -> event(host, null, "Dinner"));
+    var workspace = staffing.viewer(host.actor()).personalWorkspaceId();
+    assertThat(workspace).isNotNull();
+    assertThat(staffing.viewer(host.actor()).memberships()).isEmpty();
+    assertThat(staffing.events(host.actor(), workspace, 10, 0).items())
+        .allSatisfy(row -> {
+          assertThat(row.organizationName()).isEqualTo("Synthetic member");
+          assertThat(row.signupOpen()).isFalse();
+          assertThat(row.visibility()).isEqualTo("HIDDEN");
+        })
+        .extracting(row -> row.id())
+        .containsExactlyInAnyOrderElementsOf(ids);
+    assertThatThrownBy(() -> organizations.invite(host.actor(), workspace, false, false, null))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> staffing.members(host.actor(), workspace, 10, 0)).isInstanceOf(DomainException.class);
+    var key = new Actor(host.id(), null, true, true);
+    assertThat(staffing.viewer(key).personalHostingEnabled()).isFalse();
+    assertThatThrownBy(() -> staffing.events(key, workspace, 10, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() ->
+            staffing.saveEvent(
+                host.actor(),
+                new EventInput(null, workspace, "Party", "", "", "2030-01-01", "UTC", "PUBLIC", false, null)))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void setPersonalCohost_InvitedAccount_GrantsOnlyOneEventAndRevokesIssuedLinks() {
+    var host = registeredPerson();
+    var helper = registeredPerson();
+    var id = event(host, null, "Potluck");
+    var other = event(host, null, "Dinner");
+    var draft = staffing.event(host.actor(), id);
+    var workspace = draft.organizationId();
+    staffing.saveEvent(
+        host.actor(),
+        new EventInput(
+            id, workspace, draft.title(), "", "", draft.eventDate(), "UTC", "PRIVATE", true, draft.revision()));
+    assertThatThrownBy(() -> eventInvitations.cohost(host.actor(), id, helper.id(), true))
+        .isInstanceOf(DomainException.class);
+    eventInvitations.accept(helper.actor(), eventInvitations.create(host.actor(), id).token());
+    eventInvitations.cohost(host.actor(), id, helper.id(), true);
+    assertThat(staffing.event(helper.actor(), id).canManage()).isTrue();
+    assertThat(access.manageEvent(helper.actor(), other, workspace)).isFalse();
+    assertThat(access.organizer(helper.actor(), workspace)).isFalse();
+    assertThatThrownBy(() -> eventInvitations.cohost(helper.actor(), id, helper.id(), false))
+        .isInstanceOf(DomainException.class);
+    var issued = eventInvitations.create(helper.actor(), id);
+    eventInvitations.cohost(host.actor(), id, helper.id(), false);
+    assertThat(staffing.event(helper.actor(), id).canManage()).isFalse();
+    eventInvitations.cohost(host.actor(), id, helper.id(), true);
+    assertThatThrownBy(() -> eventInvitations.accept(registeredPerson().actor(), issued.token()))
+        .isInstanceOf(DomainException.class);
+  }
+
+  @Test
+  void deleteAccount_PersonalHost_ReviewsAndCancelsUpcomingEvents() throws Exception {
+    var host = person();
+    var id = event(host, null, "Dinner");
+    var draft = staffing.event(host.actor(), id);
+    var stale = deletionVersion(host);
+    staffing.saveEvent(
+        host.actor(),
+        new EventInput(
+            id,
+            draft.organizationId(),
+            draft.title(),
+            "",
+            "",
+            draft.eventDate(),
+            "UTC",
+            "PRIVATE",
+            true,
+            draft.revision()));
+    assertThat(deleteAccount(host, stale, "DELETE").at("/data/deleteAccount").asBoolean(false)).isFalse();
+    assertThat(
+            gql(host.browser(), "{accountDeletionPreview{personalEvents}}", Map.of())
+                .at("/data/accountDeletionPreview/personalEvents")
+                .asInt())
+        .isEqualTo(1);
+    assertThat(deleteAccount(host, deletionVersion(host), "DELETE").at("/data/deleteAccount").asBoolean()).isTrue();
+    assertThat(data.events().findById(id).orElseThrow().isCancelled()).isTrue();
+    assertThat(data.organizations().findById(draft.organizationId()).orElseThrow().getName()).isEqualTo("Former host");
   }
 
   private JsonNode accept(Browser browser, String token) throws Exception {

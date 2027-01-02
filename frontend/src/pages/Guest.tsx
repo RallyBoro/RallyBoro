@@ -563,9 +563,11 @@ function GuestPortal({
         </div>
       </details>
       <div className="schedule-links">
-        <a href="#guest-shifts">
-          <ArrowDown size={15} aria-hidden /> View shifts
-        </a>
+        {event.jobs.some((job) => job.shifts.length) && (
+          <a href="#guest-shifts">
+            <ArrowDown size={15} aria-hidden /> View shifts
+          </a>
+        )}
         <details>
           <summary>Event reference</summary>
           <span>{portal.reference}</span>
@@ -614,7 +616,9 @@ function GuestPortal({
           {error || notice}
         </p>
       )}
-      {!active.length && <p className="muted">No upcoming shifts booked.</p>}
+      {event.jobs.some((job) => job.shifts.length) && !active.length && (
+        <p className="muted">No upcoming shifts booked.</p>
+      )}
       {active.map(({ id, job, shift }) => {
         const range = shiftRange(shift, event.timezone);
         return (
@@ -649,34 +653,39 @@ function GuestPortal({
           </article>
         );
       })}
-      <div className="schedule-toolbar">
-        <h2 id="guest-shifts" tabIndex={-1}>
-          Shifts
-        </h2>
-        <button
-          className="refresh-event"
-          onClick={refresh}
-          disabled={load.refreshing || !!busy}
-          aria-label="Refresh availability"
-          title="Refresh availability"
-        >
-          <RefreshCw size={16} aria-hidden />
-          <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
-        </button>
-      </div>
-      <VolunteerSchedule
-        changed={refresh}
-        returnKey={returnKey}
-        event={event}
-        guidance={portal.signupGuidance}
-        now={now}
-        busy={busy}
-        refreshing={load.refreshing}
-        feedback={feedback}
-        onSignup={signup}
-        onCancel={cancel}
-        guest
-      />
+      {event.jobs.some((job) => job.shifts.length) && (
+        <>
+          {" "}
+          <div className="schedule-toolbar">
+            <h2 id="guest-shifts" tabIndex={-1}>
+              Shifts
+            </h2>
+            <button
+              className="refresh-event"
+              onClick={refresh}
+              disabled={load.refreshing || !!busy}
+              aria-label="Refresh availability"
+              title="Refresh availability"
+            >
+              <RefreshCw size={16} aria-hidden />
+              <span>{load.refreshing ? "Updating…" : "Refresh"}</span>
+            </button>
+          </div>
+          <VolunteerSchedule
+            changed={refresh}
+            returnKey={returnKey}
+            event={event}
+            guidance={portal.signupGuidance}
+            now={now}
+            busy={busy}
+            refreshing={load.refreshing}
+            feedback={feedback}
+            onSignup={signup}
+            onCancel={cancel}
+            guest
+          />
+        </>
+      )}
     </article>
   );
 }

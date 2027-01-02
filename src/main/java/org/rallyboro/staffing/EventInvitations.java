@@ -16,6 +16,8 @@ import org.rallyboro.persistence.EventAttendeeId;
 import org.rallyboro.persistence.EventEntity;
 import org.rallyboro.persistence.EventInvitationEntity;
 import org.rallyboro.persistence.EventLinkClaimEntity;
+import org.rallyboro.persistence.EventManagerEntity;
+import org.rallyboro.persistence.EventManagerId;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.security.Access;
 import org.rallyboro.security.Access.Actor;
@@ -225,7 +227,7 @@ public class EventInvitations {
     usable(actor, invitation, event);
     if (!claimed(invitation, actor.id())) {
       var key = new EventAttendeeId(event.getId(), actor.id());
-      if (!access.member(actor, event.getOrganizationId()) && !data.attendees().existsById(key)) {
+      if (!access.participate(actor, event.getId(), event.getOrganizationId())) {
         data.attendees().persist(new EventAttendeeEntity(key));
       }
       claim(invitation, actor.id());
@@ -272,9 +274,40 @@ public class EventInvitations {
   }
 
   @Transactional
+  public boolean cohost(Actor actor, UUID eventId, UUID userId, boolean enabled) {
+    var event = lockEvent(eventId);
+    manager(actor, event);
+    if (!access.personalOwner(actor, event.getOrganizationId())
+        || userId.equals(actor.id())
+        || !data.attendees().existsById(new EventAttendeeId(eventId, userId))
+        || data.guests().existsById(userId)
+        || data.users().findById(userId).filter(user -> !user.isDeleted()).isEmpty()) {
+      Access.denied();
+    }
+    var key = new EventManagerId(eventId, userId);
+    if (enabled != data.managers().existsById(key)) {
+      if (enabled) {
+        data.managers().persist(new EventManagerEntity(key));
+      } else {
+        data.managers().deleteById(key);
+        invalidateIssuer(event.getOrganizationId(), userId);
+      }
+      audit(
+          actor,
+          event,
+          enabled ? AccessAuditAction.EVENT_MANAGER_GRANTED : AccessAuditAction.EVENT_MANAGER_REMOVED,
+          userId);
+    }
+    return true;
+  }
+
+  @Transactional
   public boolean remove(Actor actor, UUID eventId, UUID userId) {
     var event = lockEvent(eventId);
     manager(actor, event);
+    if (data.managers().existsById(new EventManagerId(eventId, userId))) {
+      Access.denied();
+    }
     var key = new EventAttendeeId(eventId, userId);
     data.attendees()
         .findById(key)

@@ -25,6 +25,15 @@ Organization organizers save a past or upcoming event or series as a snapshot. T
 - **[Supply signups](../docs/volunteer-signup.md#supply-signups).** Volunteers and guests can commit quantities independently of shifts. Consumables apply to one date. Durable items default to one date and can cover selected or all remaining eligible dates. Commitments cannot exceed the remaining quantity on any selected date. Volunteers can withdraw from future dates. New dates require new consent. Requirements belong in the item description.
 - **[Qualification questions](../docs/api.md#templates-and-signup-questions).** Shifts inherit job questions and can add their own. Participants can review and reuse previous answers for unchanged questions in the series. Answers are optional and informational. [Approval review](04-staffing-controls.md) remains separate.
 
+## Personal event transfers
+
+Planned under [decision 011](../docs/decisions/011-personal-hosting.md) and the [transfer funding rules](../docs/billing.md#personal-workspace-transfers).
+
+- [ ] Exercise a supply-only gathering, a standalone event and a mixed-funding series. Support independent personal template copies. Verify changes to a copy do not alter the source or existing events.
+- [ ] Preview the destination, complete series and eligibility before irreversible confirmation. Require the personal owner to have organization-wide event creation permission at confirmation. Reject a revoked grant, an event-only grant, reverse moves and organization-to-organization moves.
+- [ ] Preserve event IDs, URLs, original publication and funding information, invitations, guest access, bookings, pending requests, waitlists and supply commitments. Verify destination management access without membership enrollment, new contact consent, transfer notices or reconfirmation.
+- [ ] Reject the entire move on one uncovered active date. Verify draft, cancelled and completed dates do not block it. Exercise both free modes and the [combined pass transfer](07-prepaid-billing.md#personal-balances-and-transfers).
+
 ## Remaining scope
 
 Automatic recurrence and batch signup require separate decisions. Revisit copying approval settings when phase 4 defines those settings.

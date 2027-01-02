@@ -234,6 +234,15 @@ class StaffingTest extends PostgresIntegrationTest {
     return json.readTree(response.body());
   }
 
+  @Test
+  void saveEvent_PersonalHostingDisabled_RejectsMissingWorkspace() {
+    assertThat(service.viewer(actor(OWNER)).personalHostingEnabled()).isFalse();
+    assertThatThrownBy(() ->
+            service.saveEvent(
+                actor(OWNER), new EventInput(null, null, "Party", "", "", "2030-01-01", "UTC", "HIDDEN", false, null)))
+        .isInstanceOf(DomainException.class);
+  }
+
   private Actor actor(UUID user) {
     return new Actor(user, null, false, true);
   }

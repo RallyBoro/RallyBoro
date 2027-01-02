@@ -175,6 +175,8 @@ public final class Models {
       UUID id,
       String displayName,
       boolean systemAdministrator,
+      boolean personalHostingEnabled,
+      UUID personalWorkspaceId,
       List<Membership> memberships,
       List<BillingPolicy.Offer> evaluationPricing) {}
 
@@ -192,7 +194,13 @@ public final class Models {
       Integer eventGrantCount) {}
 
   public record AssignmentCandidate(
-      UUID id, String displayName, String reference, boolean guest, boolean managed, boolean canIssueClaim) {}
+      UUID id,
+      String displayName,
+      String reference,
+      boolean guest,
+      boolean managed,
+      boolean canIssueClaim,
+      boolean cohost) {}
 
   public record SeriesDate(UUID id, String eventDate) {}
 

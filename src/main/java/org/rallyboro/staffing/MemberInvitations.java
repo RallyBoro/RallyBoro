@@ -191,6 +191,9 @@ public class MemberInvitations {
     var source = data.events().findById(event).orElseThrow(StaffingService::unavailable);
     UUID org = source.getOrganizationId();
     access.requireOrganizer(actor, org);
+    if (!access.member(actor, org)) {
+      Access.denied();
+    }
     if (writing) {
       // Serialize reservations for the same organization, including overlapping series selections.
       data.organizations().lockById(org).orElseThrow(StaffingService::unavailable);

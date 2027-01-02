@@ -17,7 +17,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useLocation, type Location } from "react-router-dom";
 import { client, csrf, errorCode } from "./api";
 import * as G from "./generated";
-import { Session, useLoad, Loader, Empty, Brand, Alert } from "./ui";
+import { PERSONAL, Session, useLoad, Loader, Empty, Brand, Alert } from "./ui";
 import { EventList } from "./pages/EventList";
 
 import { Registrations } from "./pages/Registrations";
@@ -119,8 +119,18 @@ export function App() {
     location.pathname === "/organizations/billing" || location.pathname === "/organizations/pricing"
       ? new URLSearchParams(location.search).get("organization")
       : null;
-  const organization =
-    viewer?.memberships.find((m) => m.organizationId === (billingOrg ?? workspace)) ?? viewer?.memberships[0];
+  const choices = viewer?.memberships.slice() ?? [];
+  if (viewer?.personalHostingEnabled) {
+    choices.push({
+      organizationId: PERSONAL,
+      organizationName: "Personal",
+      reference: "",
+      canOrganize: true,
+      canManage: false,
+    });
+  }
+  const organization = choices.find((m) => m.organizationId === (billingOrg ?? workspace)) ?? choices[0];
+  const personal = organization?.organizationId === PERSONAL;
   const currentId = organization?.organizationId;
   const discoveryEnabled = session.data?.appInfo.publicDiscoveryEnabled ?? false;
   useEffect(() => {
@@ -272,8 +282,8 @@ export function App() {
   }
 
   const billingMode = session.data.appInfo.billingMode;
-  const canBuy = billingMode === "ENABLED" && organization?.canOrganize;
-  const canPreview = billingMode === "EVALUATION" && organization?.canOrganize;
+  const canBuy = !personal && billingMode === "ENABLED" && organization?.canOrganize;
+  const canPreview = !personal && billingMode === "EVALUATION" && organization?.canOrganize;
   async function logout() {
     if (document.querySelector('[data-unsaved="true"]') && !confirm("Discard your changes and sign out?")) {
       return;
@@ -345,7 +355,13 @@ export function App() {
               <strong>{viewer.displayName}</strong>
               {organization && (
                 <small>
-                  {organization.canOrganize ? "Event organizer" : "Volunteer"} · {organization.reference}
+                  {personal ? (
+                    "Personal workspace"
+                  ) : (
+                    <>
+                      {organization.canOrganize ? "Event organizer" : "Volunteer"} · {organization.reference}
+                    </>
+                  )}
                 </small>
               )}
               <Link to="/account">
@@ -381,12 +397,12 @@ export function App() {
           <div className="organization-bar">
             <div className="organization-switcher">
               <UsersRound size={18} aria-hidden />
-              {viewer.memberships.length > 1 ? (
+              {choices.length > 1 ? (
                 <form
                   className="org-switch"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const target = viewer.memberships.find((m) => m.organizationId === pending);
+                    const target = choices.find((m) => m.organizationId === pending);
                     if (!target || target.organizationId === currentId) {
                       return;
                     }
@@ -397,7 +413,7 @@ export function App() {
                   }}
                 >
                   <label className="org-label" htmlFor="organization-picker">
-                    Switch organization
+                    {viewer.personalHostingEnabled ? "Switch workspace" : "Switch organization"}
                   </label>
                   <select
                     id="organization-picker"
@@ -405,7 +421,7 @@ export function App() {
                     value={pending || currentId}
                     onChange={(e) => setPending(e.target.value)}
                   >
-                    {viewer.memberships.map((m) => (
+                    {choices.map((m) => (
                       <option key={m.organizationId} value={m.organizationId}>
                         {m.organizationName}
                       </option>
@@ -415,7 +431,7 @@ export function App() {
                 </form>
               ) : (
                 <>
-                  <span className="org-label">Current organization</span>
+                  <span className="org-label">{personal ? "Workspace" : "Current organization"}</span>
                   <span className="organization-name">{organization.organizationName}</span>
                 </>
               )}
@@ -490,7 +506,9 @@ export function App() {
                     element={<OrganizerBilling key={organization.organizationId} />}
                   />
                 )}
-                <Route path="/organizations" element={<Organization key={organization.organizationId} />} />
+                {!personal && (
+                  <Route path="/organizations" element={<Organization key={organization.organizationId} />} />
+                )}
               </>
             )}
             <Route

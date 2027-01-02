@@ -17,6 +17,20 @@ public class OrganizationEntity {
   @Column(name = "name", length = 120)
   private String name;
 
+  @Column(updatable = false)
+  private UUID personalOwnerId;
+
+  public static OrganizationEntity personal(UserEntity owner) {
+    var workspace = new OrganizationEntity(UUID.randomUUID());
+    workspace.personalOwnerId = owner.getId();
+    workspace.setName(owner.getDisplayName());
+    return workspace;
+  }
+
+  public UUID getPersonalOwnerId() {
+    return personalOwnerId;
+  }
+
   private int eventCredits;
   private Instant passExpiresAt;
 

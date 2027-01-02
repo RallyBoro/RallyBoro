@@ -34,6 +34,7 @@ import org.rallyboro.persistence.EventSeriesEntity;
 import org.rallyboro.persistence.GuestAccessEntity;
 import org.rallyboro.persistence.JobEntity;
 import org.rallyboro.persistence.MutationReceiptEntity;
+import org.rallyboro.persistence.OrganizationEntity;
 import org.rallyboro.persistence.PersistenceRepositories;
 import org.rallyboro.persistence.ReceiptId;
 import org.rallyboro.persistence.RegistrationEntity;
@@ -63,6 +64,7 @@ import org.rallyboro.staffing.Models.ShiftRevision;
 import org.rallyboro.staffing.Models.SignupGuidance;
 import org.rallyboro.staffing.Models.Viewer;
 import org.rallyboro.staffing.ScheduleReader.Schedule;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -165,6 +167,10 @@ public class StaffingService {
         user.getId(),
         user.getDisplayName(),
         administrators.allows(actor),
+        access.personalHosting(actor),
+        access.personalHosting(actor)
+            ? data.organizations().findByPersonalOwnerId(actor.id()).map(OrganizationEntity::getId).orElse(null)
+            : null,
         memberships,
         !actor.agent() && memberships.stream().anyMatch(Membership::canOrganize)
             ? billing.evaluationPricing()
@@ -181,7 +187,7 @@ public class StaffingService {
 
   public EventPage events(
       Actor actor, UUID org, int first, int offset, Boolean past, boolean groupSeries, UUID seriesId) {
-    if (!access.member(actor, org)) {
+    if (!access.member(actor, org) && !access.personalOwner(actor, org)) {
       Access.denied();
     }
     var filter = visibleEvents(org, actor.personalKey() ? null : actor.id(), access.organizer(actor, org));
@@ -264,6 +270,12 @@ public class StaffingService {
     var guests =
         data.guests().findAllById(users.stream().map(UserEntity::getId).toList()).stream()
             .collect(Collectors.toMap(GuestAccessEntity::getUserId, g -> g));
+    var cohosts =
+        access.personalOwner(actor, event.getOrganizationId())
+            ? data.managers().findByIdEventId(event.getId(), Pageable.unpaged()).stream()
+                .map(grant -> grant.getId().getUserId())
+                .collect(Collectors.toSet())
+            : Set.<UUID>of();
     return users.stream()
         .map(user -> {
           var guest = guests.get(user.getId());
@@ -273,7 +285,8 @@ public class StaffingService {
               Access.reference(event.getId(), user.getId()),
               guest != null,
               guest != null && guest.isManaged(),
-              managed.canIssue(actor, guest, event.getId(), event.getOrganizationId()));
+              managed.canIssue(actor, guest, event.getId(), event.getOrganizationId()),
+              cohosts.contains(user.getId()));
         })
         .toList();
   }
@@ -289,7 +302,7 @@ public class StaffingService {
     visible(actor, source);
     var org = source.getOrganizationId();
     var allowed =
-        access.member(actor, org)
+        access.member(actor, org) || access.personalOwner(actor, org)
             ? visibleEvents(org, actor.personalKey() ? null : actor.id(), access.organizer(actor, org))
             : invitedEventFilter(actor.id(), org);
     return data
@@ -455,13 +468,38 @@ public class StaffingService {
     return saveEvent(actor, input, false);
   }
 
+  private UUID personalWorkspace(Actor actor) {
+    if (!access.personalHosting(actor)) {
+      Access.denied();
+    }
+    var existing = data.organizations().findByPersonalOwnerId(actor.id());
+    if (existing.isPresent()) {
+      return existing.get().getId();
+    }
+    // Serialize first use with account deletion and other creation requests.
+    var owner = data.users().lockActive(actor.id());
+    return data.organizations()
+        .findByPersonalOwnerId(actor.id())
+        .orElseGet(() -> {
+          var created = data.organizations().persist(OrganizationEntity.personal(owner));
+          data.organizations().flush();
+          return created;
+        })
+        .getId();
+  }
+
   @Transactional
   public EventData saveEvent(Actor actor, EventInput input, boolean confirmCredit) {
     access.write(actor);
+    UUID workspaceId = input.organizationId();
+    if (workspaceId == null) {
+      require(input.id() == null, DomainErrorCode.INVALID_INPUT, "Specify the existing event workspace.");
+      workspaceId = personalWorkspace(actor);
+    }
     if (input.id() == null) {
-      access.requireOrganizer(actor, input.organizationId());
+      access.requireOrganizer(actor, workspaceId);
     } else {
-      access.requireEvent(actor, input.id(), input.organizationId());
+      access.requireEvent(actor, input.id(), workspaceId);
     }
     String title = text(input.title(), 120, true),
         description = text(input.description(), 2000, false),
@@ -489,20 +527,25 @@ public class StaffingService {
         DomainErrorCode.INVALID_INPUT,
         "Only public events can be listed in discovery.");
     boolean publish = visibility != EventVisibility.HIDDEN;
+    if (input.id() == null && access.personalOwner(actor, workspaceId)) {
+      require(!publish, DomainErrorCode.INVALID_INPUT, "Create a personal draft before publishing.");
+      data.organizations().lockById(workspaceId).orElseThrow(StaffingService::unavailable);
+      data.users().lockActive(actor.id());
+    }
     // Acquire locks in the same order as settlement. Never refresh the event after applying edits.
     var fundingOrg =
         publish && billing.enabled()
-            ? data.organizations().lockById(input.organizationId()).orElseThrow(StaffingService::unavailable)
+            ? data.organizations().lockById(workspaceId).orElseThrow(StaffingService::unavailable)
             : null;
     EventEntity event;
     if (input.id() == null) {
-      access.requireOrganizer(actor, input.organizationId());
+      access.requireOrganizer(actor, workspaceId);
       requireCurrentDate(date, input.timezone());
       require(!input.signupOpen(), DomainErrorCode.INVALID_INPUT, "New events start with signup closed.");
       creationLimit.reserve(actor.id(), 1);
       event = new EventEntity(UUID.randomUUID());
-      event.setOrganizationId(input.organizationId());
-      var series = data.series().persist(new EventSeriesEntity(input.organizationId()));
+      event.setOrganizationId(workspaceId);
+      var series = data.series().persist(new EventSeriesEntity(workspaceId));
       event.setSeriesId(series.getId());
     } else {
       event = editable(actor, input.id());
@@ -511,7 +554,7 @@ public class StaffingService {
           DomainErrorCode.CONFLICT,
           "Published events cannot return to draft. Close signup or cancel instead.");
       require(
-          event.getOrganizationId().equals(input.organizationId()),
+          event.getOrganizationId().equals(workspaceId),
           DomainErrorCode.INVALID_INPUT,
           "An event cannot change organizations.");
       require(

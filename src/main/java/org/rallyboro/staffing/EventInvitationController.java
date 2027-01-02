@@ -75,6 +75,12 @@ public class EventInvitationController {
   }
 
   @MutationMapping
+  public boolean setPersonalCohost(
+      Principal principal, @Argument UUID eventId, @Argument UUID userId, @Argument boolean enabled) {
+    return invitations.cohost(access.actor(principal), eventId, userId, enabled);
+  }
+
+  @MutationMapping
   public boolean removeEventAttendee(Principal principal, @Argument UUID eventId, @Argument UUID userId) {
     return invitations.remove(access.actor(principal), eventId, userId);
   }

@@ -380,6 +380,12 @@ Account subscriptions cover upcoming confirmed shifts across all organizations a
 
 Serve the calendar path over HTTPS. Exclude `/calendar/*` paths from proxy, access and analytics logs because they contain private bearer credentials. Never cache those responses. The application stores only a token hash and returns HTTP 404 for unknown or revoked links. External calendar providers need network access to the deployment to subscribe. A one-time .ics download also works on a private network.
 
+## Personal hosting
+
+Set `RALLYBORO_PERSONAL_HOSTING_ENABLED=true` and restart the app or recreate the Compose container. The default is off. Signed-in users can select **Personal** and save their first draft without creating or joining an organization. The first save creates the workspace. The account display name appears as the host, including on public listings if the host explicitly enables discovery.
+
+Use this feature with billing disabled or in evaluation mode for now. Personal checkout is pending. A deployment that requires payment still checks funding on publication. Disabling personal hosting hides the workspace and suspends host and co-host access. It does not cancel events or remove participant commitments. Account deletion still cancels unfinished published personal events.
+
 ## Event and series templates
 
 Templates are off by default. Set `RALLYBORO_TEMPLATES_ENABLED=true` in the application environment and restart the app (recreate the container for Compose). Set it to `false` to hide the controls and block all template queries and mutations. Saved templates stay in the database. Existing events, adding dates to a series and optional signup questions work either way.

@@ -5,6 +5,8 @@ import { useCallback, createContext, useContext, useEffect, useRef, useState, ty
 import type * as G from "./generated";
 type Viewer = G.ViewerQuery["viewer"];
 type Membership = Viewer["memberships"][number];
+// Stable selection before and after the first personal event materializes the workspace.
+export const PERSONAL = "personal";
 export const Session = createContext<{
   viewer: Viewer;
   billingMode: G.BillingMode;

@@ -5,6 +5,7 @@ import { ArrowRight, CalendarCheck, Clock3, MapPin, Plus } from "lucide-react";
 import { client } from "../api";
 import {
   BackLink,
+  PERSONAL,
   Session,
   Empty,
   useLoad,
@@ -83,19 +84,23 @@ export function EventList({ invited = false }: { invited?: boolean }) {
   const options = { offset, past, seriesId, group: !seriesId };
   const session = useContext(Session);
   const organization = session?.organization;
+  const personal = organization?.organizationId === PERSONAL;
+  const workspaceId = personal ? session?.viewer.personalWorkspaceId : organization?.organizationId;
   const now = useNow();
   const location = useLocation() as Location<{ from?: string } | null>;
   const load = useLoad(
     async () =>
       invited
         ? (await client.request(G.InvitedEventsDocument, options)).invitedEvents
-        : (
-            await client.request(G.EventsDocument, {
-              organizationId: organization!.organizationId,
-              ...options,
-            })
-          ).events,
-    [organization?.organizationId, offset, past, invited, seriesId],
+        : !workspaceId
+          ? { items: [], total: 0, series: [] }
+          : (
+              await client.request(G.EventsDocument, {
+                organizationId: workspaceId,
+                ...options,
+              })
+            ).events,
+    [workspaceId, offset, past, invited, seriesId],
     true,
     !past,
   );
@@ -110,11 +115,19 @@ export function EventList({ invited = false }: { invited?: boolean }) {
       )}
       <div className="page-heading">
         <h1>
-          {seriesId ? "Series dates" : invited ? "Invited events" : organizer ? "Your events" : "Find your next shift"}
+          {seriesId
+            ? "Series dates"
+            : invited
+              ? "Invited events"
+              : personal
+                ? "My events"
+                : organizer
+                  ? "Your events"
+                  : "Find your next shift"}
         </h1>
         {organizer && !seriesId && (
           <div className="action-row">
-            {session?.templatesEnabled && <Templates organizationId={organization.organizationId} />}
+            {session?.templatesEnabled && workspaceId && <Templates organizationId={workspaceId} />}
             <Link className="button primary" to="/events/new" state={{ from: source, previous: source }}>
               <Plus size={18} />
               Create event
@@ -160,7 +173,11 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                 ) : invited ? (
                   "Open the invitation link from your organizer to join an event. Events you accept will appear here."
                 ) : organizer ? (
-                  "Create an event, then add jobs and shifts."
+                  personal ? (
+                    "Create an event, then add supplies or shifts."
+                  ) : (
+                    "Create an event, then add jobs and shifts."
+                  )
                 ) : (
                   "Check back when your organization adds an event."
                 )}
@@ -234,11 +251,13 @@ export function EventList({ invited = false }: { invited?: boolean }) {
                             <progress aria-label={event.title + " staffing coverage"} value={filled} max={capacity} />
                           </>
                         ) : (
-                          open && <strong>{count(openings, "place")} open</strong>
+                          open && shifts.length > 0 && <strong>{count(openings, "place")} open</strong>
                         )}
-                        <small>
-                          {count(event.jobs.length, "job")} · {count(shifts.length, "shift")}
-                        </small>
+                        {shifts.length > 0 && (
+                          <small>
+                            {count(event.jobs.length, "job")} · {count(shifts.length, "shift")}
+                          </small>
+                        )}
                         {!multiple && !past && <OpenSignups compact event={event} onChanged={load.refresh} />}
                       </div>
                       <ArrowRight className="card-action" size={20} aria-hidden />

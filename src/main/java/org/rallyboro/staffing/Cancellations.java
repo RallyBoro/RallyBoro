@@ -90,7 +90,7 @@ public class Cancellations {
     this.notices = notices;
   }
 
-  private boolean eligible(EventEntity event, Instant now) {
+  static boolean eligible(EventEntity event, Instant now) {
     return event.isPublished() && !event.isCancelled() && event.getEndsAt().isAfter(now);
   }
 
@@ -161,6 +161,10 @@ public class Cancellations {
       }
       events.add(event);
     }
+    return calculate(events, input.shiftId());
+  }
+
+  private Plan calculate(List<EventEntity> events, UUID shiftId) {
     Instant now = Instant.now();
     events.sort(Comparator.comparing(EventEntity::getEventDate));
     var changes = new ArrayList<Change>();
@@ -170,11 +174,11 @@ public class Cancellations {
     int slots = 0, bookings = 0, pending = 0, waiting = 0, items = 0, credits = 0;
     for (var event : events) {
       require(eligible(event, now), DomainErrorCode.CLOSED, "Only published, unfinished events can be cancelled.");
-      var change = change(event, input.shiftId(), now);
+      var change = change(event, shiftId, now);
       changes.add(change);
       fingerprint.add("event" + event.getId() + ":" + event.getRevision() + ":" + change.restore());
       String description = event.getTitle() + " · " + event.getEventDate();
-      if (input.shiftId() != null) {
+      if (shiftId != null) {
         var shift = change.shifts().getFirst();
         var start = shift.getStartsAt().atZone(ZoneId.of(event.getTimezone()));
         description =
@@ -229,7 +233,7 @@ public class Cancellations {
         fingerprint.add("email" + user.getId());
       }
     }
-    fingerprint.add("target" + input.shiftId());
+    fingerprint.add("target" + shiftId);
     var impact =
         new Impact(
             slots,
@@ -275,6 +279,30 @@ public class Cancellations {
         plan.impact().version().equals(version),
         DomainErrorCode.CONFLICT,
         "The schedule or cancellation impact changed. Review it again.");
+    return apply(actor, plan, selection.shiftId(), reason);
+  }
+
+  // Account deletion already holds the workspace and event locks, even when hosting is disabled.
+  void retirePersonalEvents(Actor actor) {
+    data.organizations()
+        .findByPersonalOwnerId(actor.id())
+        .ifPresent(workspace -> {
+          workspace.setName("Former host");
+          var active = new ArrayList<EventEntity>();
+          Instant now = Instant.now();
+          for (var event : data.events().findByOrganizationId(workspace.getId())) {
+            data.managers().deleteByIdEventId(event.getId());
+            if (eligible(event, now)) {
+              active.add(event);
+            }
+          }
+          if (!active.isEmpty()) {
+            apply(actor, calculate(active, null), null, "Host account deleted.");
+          }
+        });
+  }
+
+  private Impact apply(Actor actor, Plan plan, UUID shiftId, String reason) {
     var org = data.organizations().getReferenceById(plan.changes().getFirst().event().getOrganizationId());
     Instant now = Instant.now();
     for (var change : plan.changes()) {
@@ -283,7 +311,7 @@ public class Cancellations {
       if (change.restore()) {
         billing.restore(actor, org, event, now);
       }
-      if (selection.shiftId() == null) {
+      if (shiftId == null) {
         event.cancel(actor.id(), now, reason);
       }
       for (var shift : change.shifts()) {

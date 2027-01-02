@@ -34,6 +34,16 @@ The administrator and [billing foundation](../docs/running.md#billing-foundation
 
 Before launch, rehearse payment recovery, disputes, duplicate-charge correction and provider replacement. Verify tax-inclusive reporting and reconciliation against processor exports. Exercise abuse protections without introducing feature tiers or commercial staffing limits. Defer cross-deployment transfers to phase 8.
 
+## Personal balances and transfers
+
+Planned under the [personal transfer policy](../docs/billing.md#personal-workspace-transfers). Exercise these checks with local fixtures independently of provider onboarding.
+
+- [ ] Show **Purchasing for** and the resulting balance or expiry. Keep the catalog identical and personal and organization balances independent. Verify only the personal owner can transfer to an organization they can organize for.
+- [ ] Move a positive quantity of available credits once. Reject overdrafts and duplicate effects on retry. Preserve the original purchase and record paired ledger entries. Verify a qualifying cancellation after event transfer returns one credit to the destination, even after rescheduling.
+- [ ] Require existing or simultaneous destination pass coverage for each active non-credit occurrence, including an event underway. Accept an end exactly at expiry and reject one beyond it even with available credits. Never spend a credit during transfer.
+- [ ] Extend active destination coverage or start from now using the exact remaining duration. Reject an expired source pass. Require prior cancellation or transfer of all active non-credit dates. Move any remaining required series with the pass, including their credit-funded dates. Leave unrelated events and credits in place.
+- [ ] Race confirmation against publication, cancellation and permission changes. Force an audit write failure. Verify no partial move, duplicated time, changed purchase history or processor activity. In disabled and evaluation modes, move events without checking or changing balances.
+
 ## Acceptance checks
 
 ### Permissions and operational state

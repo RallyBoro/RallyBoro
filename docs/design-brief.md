@@ -4,7 +4,7 @@ title: "RallyBoro \u2014 Product and Architecture Design Brief"
 
 # RallyBoro — Product and Architecture Design Brief
 
-**Working draft 0.8 · December 29, 2026 · For discussion**
+**Working draft 0.9 · January 1, 2027 · For discussion**
 
 RallyBoro helps organizers staff community events and helps volunteers find and manage shifts, with equal importance given to mobile and desktop experiences. It is designed for occasional use, low operating cost, private contact information, and deployment in infrastructure chosen by the operator.
 
@@ -46,8 +46,11 @@ These are qualitative acceptance goals, not yet a complete test plan or quantifi
 
 ## 4. Core concepts
 
+[Personal hosting](decisions/011-personal-hosting.md) extends event coordination to individuals. A host can organize a potluck with supplies alone, staff an event with shifts or use both. The same event and billing services support personal and organization workspaces. The host can hand a whole event or series and eligible prepaid resources to an organization they organize for. These changes are planned.
+
 | Concept | Meaning |
 | --- | --- |
+| Personal workspace | A single account’s hosting context, created on first use and backed by the organization infrastructure. |
 | Organization | A context for membership, invitations, event management, and shared access. An organization is distinct from the deployment hosting it. |
 | Event template | A reusable blueprint for event details and staffing structure; it is not a dated signup opportunity. |
 | Event series | Related events whose local start dates fit in a [12-month window](volunteer-signup.md#planned-series-duration-limit) from the earliest occurrence. A new series can reuse a template. |

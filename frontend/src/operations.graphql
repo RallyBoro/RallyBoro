@@ -87,6 +87,8 @@ fragment RegistrationFields on Registration {
 }
 query Viewer {
   viewer {
+    personalHostingEnabled
+    personalWorkspaceId
     evaluationPricing {
       product
       quantity
@@ -510,6 +512,7 @@ mutation RevokeEventInvitation($eventId: ID!, $id: ID!) {
 }
 query EventAttendees($eventId: ID!, $offset: Int!) {
   eventAttendees(eventId: $eventId, first: 25, offset: $offset) {
+    cohost
     managed
     canIssueClaim
     id
@@ -517,6 +520,9 @@ query EventAttendees($eventId: ID!, $offset: Int!) {
     reference
     guest
   }
+}
+mutation SetPersonalCohost($eventId: ID!, $userId: ID!, $enabled: Boolean!) {
+  setPersonalCohost(eventId: $eventId, userId: $userId, enabled: $enabled)
 }
 mutation RemoveEventAttendee($eventId: ID!, $userId: ID!) {
   removeEventAttendee(eventId: $eventId, userId: $userId)
@@ -1142,6 +1148,7 @@ mutation ClaimGuest($token: String!, $returnKey: String!, $email: String, $verif
 
 query AccountDeletionPreview {
   accountDeletionPreview {
+    personalEvents
     version
     administrator
     organizations {

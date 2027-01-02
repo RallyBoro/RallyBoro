@@ -36,9 +36,10 @@ public class Payments {
   public HostedCheckout checkout(Actor actor, CheckoutInput input) {
     Provider provider = input.provider();
     var adapter = policy.requireProvider(provider, true);
-    UUID id = purchases.begin(actor, input);
+    var checkout = purchases.begin(actor, input);
+    UUID id = checkout.id();
     var attempt = purchases.snapshot(provider, id);
-    var session = adapter.checkout(attempt, input.organizationId());
+    var session = adapter.checkout(attempt, checkout.organizationId());
     purchases.attach(provider, id, session.checkoutId());
     return new HostedCheckout(attempt.purchaseId(), id, session.redirect());
   }

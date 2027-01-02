@@ -356,3 +356,27 @@ if (process.env.RALLYBORO_PERSONAL_HOSTING_ENABLED === "true") {
     await expect(button(page, "Open signups")).toBeVisible();
   });
 }
+
+if (process.env.RALLYBORO_PERSONAL_HOSTING_ENABLED === "true" && !email) {
+  test("audit_PersonalCheckout_ReturnsToPersonalHistory", async ({ page }) => {
+    await login(page, "organizer");
+    const billing = page.getByRole("link", { name: "Billing", exact: true });
+    await billing.click();
+    await expect(page.getByRole("heading", { name: /Purchasing for Organization/ })).toBeVisible();
+    await page.getByLabel("Switch workspace").selectOption({ label: "Personal" });
+    await button(page, "Switch").click();
+    await expect(heading(page, "My events")).toBeVisible();
+    await billing.click();
+    await expect(page.getByRole("heading", { name: /Purchasing for Personal/ })).toBeVisible();
+    await page.getByRole("button", { name: /10 event credits/ }).click();
+    await audit(page, "personal checkout", text(page, "New credit balance · 10"));
+    const origin = new URL(page.url()).origin;
+    await page.route("https://checkout.invalid/**", async (route) => {
+      const target = new URL(route.request().url());
+      await route.fulfill({ status: 302, headers: { location: origin + target.pathname + target.search } });
+    });
+    await button(page, "Pay with card").click();
+    await expect(page.getByRole("status").filter({ hasText: "Payment not confirmed yet" })).toBeVisible();
+    await expect(page.getByLabel("Switch workspace")).toHaveValue("personal");
+  });
+}

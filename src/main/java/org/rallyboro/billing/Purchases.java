@@ -37,6 +37,8 @@ public class Purchases {
       UUID purchaseId,
       UUID requestId) {}
 
+  public record CheckoutAttempt(UUID id, UUID organizationId) {}
+
   private final MutationReceiptRepository receipts;
   private final BillingPolicy policy;
   private final BillingService billing;
@@ -69,7 +71,7 @@ public class Purchases {
   public UUID create(Actor actor, UUID org, Product product, int quantity, Integer taxCents) {
     policy.requireEnabled();
     Access.requireSession(actor);
-    access.requireOrganizationBuyer(actor, org);
+    access.requireOrganizer(actor, org);
     return newPurchase(actor, org, product, quantity, taxCents).getId();
   }
 
@@ -95,14 +97,15 @@ public class Purchases {
   }
 
   /** Serialize repeated submissions before contacting the processor. An explicit retry uses a fresh request ID. */
-  public UUID begin(Actor actor, CheckoutInput input) {
+  public CheckoutAttempt begin(Actor actor, CheckoutInput input) {
     policy.requireProvider(input.provider(), true);
     Access.requireSession(actor);
     access.write(actor);
-    UUID org = input.organizationId();
-    access.requireOrganizationBuyer(actor, org);
-    organizations.lockById(org).orElseThrow(Purchases::missing);
-    access.requireOrganizationBuyer(actor, org);
+    UUID org = input.organizationId() == null ? access.personalWorkspace(actor) : input.organizationId();
+    access.requireOrganizer(actor, org);
+    var workspace = organizations.lockById(org).orElseThrow(Purchases::missing);
+    access.lockActivePersonalOwner(actor, workspace);
+    access.requireOrganizer(actor, org);
     var receiptId = new ReceiptId(actor.id(), input.requestId());
     if (receipts.existsById(receiptId)) {
       throw new DomainException(DomainErrorCode.CONFLICT, "Checkout already requested. Check purchase history.");
@@ -124,7 +127,7 @@ public class Purchases {
     receipt.setResultId(attemptId);
     receipt.setFingerprint(SecurityConfig.digest("checkout:" + input));
     receipts.persist(receipt);
-    return attemptId;
+    return new CheckoutAttempt(attemptId, org);
   }
 
   public UUID attempt(Actor actor, UUID purchaseId, Provider provider) {
@@ -134,7 +137,7 @@ public class Purchases {
     if (!actor.id().equals(purchase.getPurchaserId())) {
       throw missing();
     }
-    access.requireOrganizationBuyer(actor, purchase.getOrganizationId());
+    access.requireOrganizer(actor, purchase.getOrganizationId());
     return recordAttempt(purchase, provider);
   }
 

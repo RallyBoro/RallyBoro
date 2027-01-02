@@ -67,7 +67,7 @@ run_host() (
 )
 
 if [ "$#" -eq 0 ] && [ "${RALLYBORO_TEST_PUBLIC_DISCOVERY:-true}" = true ] && [ -z "${RALLYBORO_TEST_SMTP:-}" ]; then
-    RALLYBORO_LAYOUT_STRICT=true run_host --config=layout.config.ts
+    RALLYBORO_LAYOUT_STRICT=true RALLYBORO_PERSONAL_HOSTING_ENABLED=true run_host --config=layout.config.ts
     RALLYBORO_LAYOUT_STRICT=true RALLYBORO_PERSONAL_HOSTING_ENABLED=true RALLYBORO_TEST_BILLING_MODE=EVALUATION RALLYBORO_TEST_PUBLIC_DISCOVERY=false RALLYBORO_TEST_TEMPLATES=false RALLYBORO_GUEST_EMAIL_ENABLED=true RALLYBORO_TEST_SMTP=17999 \
         run_host --config=layout.config.ts
 fi

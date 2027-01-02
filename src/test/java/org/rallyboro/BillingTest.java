@@ -54,6 +54,7 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
+      "rallyboro.personal-hosting-enabled=true",
       "rallyboro.billing-mode=ENABLED",
       "rallyboro.stripe-status=ACTIVE",
       "rallyboro.paypal-status=ACTIVE",
@@ -205,6 +206,74 @@ class BillingTest extends PostgresIntegrationTest {
     try (var client = HttpClient.newHttpClient()) {
       return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
+  }
+
+  @Test
+  void checkout_FirstPersonalPurchase_SeparatesBalancesHistoryAndProviderReturn() {
+    var empty = billing.account(owner, null, 0);
+    assertThat(empty.balance().credits()).isZero();
+    assertThat(empty.catalog()).isEqualTo(billing.account(owner, org, 0).catalog());
+    assertThat(organizations.findByPersonalOwnerId(owner.id())).isEmpty();
+    var badPrice = new CheckoutInput(null, EVENT_CREDITS, 10, 1, STRIPE, null, UUID.randomUUID());
+    assertThatThrownBy(() -> payments.checkout(owner, badPrice)).isInstanceOf(DomainException.class);
+    assertThat(organizations.findByPersonalOwnerId(owner.id())).isEmpty();
+    var input = new CheckoutInput(null, EVENT_CREDITS, 10, 900, STRIPE, null, UUID.randomUUID());
+    var key = new Actor(owner.id(), null, true, true);
+    assertThatThrownBy(() -> payments.checkout(key, input)).isInstanceOf(DomainException.class);
+    var card = payments.checkout(owner, input);
+    var personal = staffing.viewer(owner).personalWorkspaceId();
+    assertThat(card.redirect().getQuery()).contains("organization=" + personal);
+    assertThatThrownBy(() -> payments.checkout(owner, input)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> payments.checkout(owner, checkout(card.purchaseId(), PAYPAL)))
+        .isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> billing.account(ADMIN, personal, 0)).isInstanceOf(DomainException.class);
+    assertThatThrownBy(() -> billing.account(key, personal, 0)).isInstanceOf(DomainException.class);
+    var retry =
+        payments.checkout(
+            owner, new CheckoutInput(null, EVENT_CREDITS, 10, 900, PAYPAL, card.purchaseId(), UUID.randomUUID()));
+    var reference = retry.attemptId().toString();
+    purchases.settled(PAYPAL, retry.attemptId(), reference, 900, "USD");
+    purchases.settled(PAYPAL, retry.attemptId(), reference, 900, "USD");
+    assertThat(billing.account(owner, null, 0).purchases()).hasSize(1);
+    assertThat(billing.account(owner, personal, 0).balance().credits()).isEqualTo(10);
+    assertThat(billing.account(owner, org, 0).purchases()).isEmpty();
+    assertThat(billing.account(owner, org, 0).balance().credits()).isZero();
+    String date = LocalDate.now(ZoneOffset.UTC).plusDays(10).toString();
+    var draft =
+        staffing.saveEvent(owner, new EventInput(null, null, "Party", "", "", date, "UTC", "HIDDEN", false, null));
+    var publish = new EventInput(draft.id(), personal, "Party", "", "", date, "UTC", "PRIVATE", true, draft.revision());
+    assertThatThrownBy(() -> staffing.saveEvent(owner, publish)).isInstanceOf(DomainException.class);
+    staffing.saveEvent(owner, publish, true);
+    assertThat(billing.account(owner, null, 0).balance().credits()).isEqualTo(9);
+    var selection = new Cancellations.Selection(List.of(draft.id()), null);
+    cancellations.cancel(owner, selection, cancellations.preview(owner, selection).version(), null);
+    assertThat(billing.account(owner, null, 0).balance().credits()).isEqualTo(10);
+  }
+
+  @Test
+  void checkout_ConcurrentFirstPassAndDraft_ReusesWorkspaceAndExtendsOnlyPersonalCoverage() throws Exception {
+    String date = LocalDate.now(ZoneOffset.UTC).plusDays(10).toString();
+    var input = new CheckoutInput(null, PASS, 32, 499, STRIPE, null, UUID.randomUUID());
+    var ids =
+        race(
+            () -> payments.checkout(owner, input).attemptId(),
+            () ->
+                staffing
+                    .saveEvent(owner, new EventInput(null, null, "Party", "", "", date, "UTC", "HIDDEN", false, null))
+                    .id());
+    var draft = staffing.event(owner, ids.getLast());
+    assertThat(draft.organizationId()).isEqualTo(staffing.viewer(owner).personalWorkspaceId());
+    purchases.settled(STRIPE, ids.getFirst(), ids.getFirst().toString(), 499, "USD");
+    var before = Instant.parse(billing.account(owner, null, 0).balance().passExpiresAt());
+    var next = payments.checkout(owner, new CheckoutInput(null, PASS, 32, 499, PAYPAL, null, UUID.randomUUID()));
+    purchases.settled(PAYPAL, next.attemptId(), next.attemptId().toString(), 499, "USD");
+    assertThat(Instant.parse(billing.account(owner, null, 0).balance().passExpiresAt()))
+        .isEqualTo(before.plus(Duration.ofDays(32)));
+    assertThat(billing.account(owner, org, 0).balance().passExpiresAt()).isNull();
+    staffing.saveEvent(
+        owner,
+        new EventInput(
+            draft.id(), draft.organizationId(), "Party", "", "", date, "UTC", "PRIVATE", true, draft.revision()));
   }
 
   private CheckoutInput checkout(UUID purchase, Provider provider) {

@@ -382,9 +382,11 @@ Serve the calendar path over HTTPS. Exclude `/calendar/*` paths from proxy, acce
 
 ## Personal hosting
 
-Set `RALLYBORO_PERSONAL_HOSTING_ENABLED=true` and restart the app or recreate the Compose container. The default is off. Signed-in users can select **Personal** and save their first draft without creating or joining an organization. The first save creates the workspace. The account display name appears as the host, including on public listings if the host explicitly enables discovery.
+Set `RALLYBORO_PERSONAL_HOSTING_ENABLED=true` and restart the app or recreate the Compose container. The default is off. Signed-in users can select **Personal** and save their first draft without creating or joining an organization. The first draft or checkout creates the workspace. The account display name appears as the host, including on public listings if the host explicitly enables discovery.
 
-Use this feature with billing disabled or in evaluation mode for now. Personal checkout is pending. A deployment that requires payment still checks funding on publication. Disabling personal hosting hides the workspace and suspends host and co-host access. It does not cancel events or remove participant commitments. Account deletion still cancels unfinished published personal events.
+In evaluation mode, select **Personal → Pricing** to view the planned catalog. In paid mode, choose **Personal → Billing**. Check **Purchasing for** before paying. The personal account has its own credits, pass and history. Viewing prices or an empty balance creates no workspace. Organization checkout remains separate.
+
+Disabling personal hosting hides the workspace and suspends host and co-host access. It does not cancel events or remove participant commitments. Account deletion still cancels unfinished published personal events.
 
 ## Event and series templates
 
@@ -429,7 +431,7 @@ Use `RALLYBORO_BILLING_MODE=DISABLED` for a free deployment without billing mess
 
 This setting replaces the previous boolean switch. Update the environment and recreate the app container. To enforce paid publication, explicitly select `ENABLED`. Events published before the switch can stay published without charge. Changing a published interval triggers the usual funding check.
 
-Keep payment collection disabled in production until launch checks pass. The Stripe and PayPal adapters are available for integration testing. Organizer checkout is available for sandbox testing. Enabling billing also enforces coverage for publication and published schedule changes. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
+Keep payment collection disabled in production until launch checks pass. The Stripe and PayPal adapters are available for integration testing. Personal and organization checkout are available for sandbox testing. Enabling billing also enforces coverage for publication and published schedule changes. Enabling billing requires at least one active provider with valid configuration. The synthetic payment adapter used by the integration and browser tests is excluded from the application JAR.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
@@ -441,13 +443,13 @@ Keep payment collection disabled in production until launch checks pass. The Str
 
 Use comma-separated pairs of positive integers with unique quantities per product. For example, `10:900` buys ten credits for $9. Each pass day is 86,400 seconds. A pass extends from the later of its existing expiration and the time the purchase or grant takes effect. Changes to the catalog do not change existing purchase amounts or quantities.
 
-For either adapter, set `RALLYBORO_PUBLIC_URL` to the public HTTPS origin without a trailing slash. Both browser redirects return to `/organizations/billing` with the organization and purchase IDs. Only a processor confirmation can fulfill a purchase.
+For either adapter, set `RALLYBORO_PUBLIC_URL` to the public HTTPS origin without a trailing slash. Both browser redirects return to `/organizations/billing` with the receiving workspace and purchase IDs. Only a processor confirmation can fulfill a purchase.
 
 For Stripe, supply `RALLYBORO_STRIPE_SECRET_KEY` and `RALLYBORO_STRIPE_WEBHOOK_SECRET` through deployment secrets. Use test mode for verification. Deliver snapshot events for `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `refund.created` and `refund.updated` to `/billing/webhooks/stripe`.
 
 For PayPal, supply `RALLYBORO_PAYPAL_CLIENT_ID`, `RALLYBORO_PAYPAL_CLIENT_SECRET` and `RALLYBORO_PAYPAL_WEBHOOK_ID` for the same app. Leave `RALLYBORO_PAYPAL_ENVIRONMENT=SANDBOX` during testing. The only other setting is `LIVE`. Deliver `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DECLINED` and `PAYMENT.CAPTURE.REFUNDED` to `/billing/webhooks/paypal`. The approval notification triggers order lookup and capture. PayPal must be reachable for signature verification.
 
-With billing enabled, organizers can open **Billing** next to the organization selector. Pick a credit pack or prepaid pass and review the recipient, resulting balance or estimated expiration and total. To switch methods after abandoning checkout, use **Review pending purchase** in purchase history. If payment may have succeeded, refresh history and wait for confirmation before retrying.
+With billing enabled, personal hosts and organization organizers can open **Billing** next to the workspace selector. Pick a credit pack or prepaid pass and review the recipient, resulting balance or estimated expiration and total. To switch methods after abandoning checkout, use **Review pending purchase** in purchase history. If payment may have succeeded, refresh history and wait for confirmation before retrying.
 
 Publishing private or public events and moving a published interval require coverage. The editor and **Open signups** ask before using a credit. Without coverage, keep the editor open and use the billing link in a new tab. Retry the save after payment is confirmed. Existing published events remain usable without retroactive charges.
 

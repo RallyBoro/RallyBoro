@@ -711,7 +711,7 @@ test("saveEvent_OutsidePass_OnlyConfirmedPublicationSpendsOneCredit", async ({ p
       await dialog.dismiss();
     }
     await click;
-    expect(question).toContain("one organization event credit");
+    expect(question).toContain("Use one credit for this event?");
     if (!accept) {
       await expect(page.getByLabel("Event title")).toHaveValue("Beyond the current pass");
     }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { client, message } from "../api";
 import * as G from "../generated";
-import { Alert, Loader, useLoad, useSession } from "../ui";
+import { PERSONAL, Alert, Loader, useLoad, useSession } from "../ui";
 
 type Account = G.BillingAccountQuery["billingAccount"];
 type Offer = Account["catalog"][number];
@@ -95,8 +95,10 @@ function projection(offer: Offer, balance: Account["balance"]) {
 }
 
 export function OrganizerBilling() {
-  const { organization } = useSession();
-  const { organizationId, organizationName } = organization;
+  const { organization, viewer } = useSession();
+  const personal = organization.organizationId === PERSONAL;
+  const organizationId = personal ? null : organization.organizationId;
+  const destination = personal ? "Personal · " + viewer.displayName : "Organization · " + organization.organizationName;
   const [params] = useSearchParams();
   const returned = params.get("purchase");
   const review = useRef<HTMLHeadingElement>(null);
@@ -167,7 +169,9 @@ export function OrganizerBilling() {
     <div className="organizer-billing">
       <h1>Billing</h1>
       <section className="panel">
-        <h2>{organizationName}</h2>
+        <h2>
+          Purchasing for <strong>{destination}</strong>
+        </h2>
         <div className="action-row">
           <strong>Event credits · {balance.credits}</strong>
           <span>
@@ -192,8 +196,9 @@ export function OrganizerBilling() {
             Review purchase
           </h2>
           <p>
-            {label(selection)} for <strong>{organizationName}</strong>
+            Purchasing for <strong>{destination}</strong>
           </p>
+          <p>{label(selection)}</p>
           <p>{projection(selection, balance)}</p>
           <p>
             <strong>Total · {price.format(selection.amountCents / 100)} USD</strong> including any applicable tax

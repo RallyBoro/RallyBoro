@@ -36,9 +36,12 @@ Before launch, rehearse payment recovery, disputes, duplicate-charge correction 
 
 ## Personal balances and transfers
 
-Planned under the [personal transfer policy](../docs/billing.md#personal-workspace-transfers). Exercise these checks with local fixtures independently of provider onboarding.
+Personal checkout uses the existing providers and catalog. Exercise it with disposable fixtures while provider onboarding is deferred. The [personal transfer policy](../docs/billing.md#personal-workspace-transfers) applies to the next implementation.
 
-- [ ] Show **Purchasing for** and the resulting balance or expiry. Keep the catalog identical and personal and organization balances independent. Verify only the personal owner can transfer to an organization they can organize for.
+- [x] Show **Purchasing for** and the resulting balance or expiry. Keep personal and organization balances and purchase history separate. Route provider returns to the purchasing workspace.
+- [x] Allow only the personal owner to buy and review purchases. Create the workspace once on first checkout or draft, never on a price lookup.
+- [x] Review credits, active pass expiry, pending purchases and cancellation returns before deletion. Require explicit acknowledgment and a fresh review after changes.
+- [ ] Verify only the personal owner can transfer to an organization they can organize for.
 - [ ] Move a positive quantity of available credits once. Reject overdrafts and duplicate effects on retry. Preserve the original purchase and record paired ledger entries. Verify a qualifying cancellation after event transfer returns one credit to the destination, even after rescheduling.
 - [ ] Require existing or simultaneous destination pass coverage for each active non-credit occurrence, including an event underway. Accept an end exactly at expiry and reject one beyond it even with available credits. Never spend a credit during transfer.
 - [ ] Extend active destination coverage or start from now using the exact remaining duration. Reject an expired source pass. Require prior cancellation or transfer of all active non-credit dates. Move any remaining required series with the pass, including their credit-funded dates. Leave unrelated events and credits in place.

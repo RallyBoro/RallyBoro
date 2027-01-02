@@ -240,6 +240,42 @@ class AccountsAndOrganizationsTest extends PostgresIntegrationTest {
     assertThat(data.organizations().findById(draft.organizationId()).orElseThrow().getName()).isEqualTo("Former host");
   }
 
+  @Test
+  void deleteAccount_PersonalPurchases_RequiresCurrentAcknowledgedReview() throws Exception {
+    var host = person();
+    event(host, null, "Dinner");
+    var workspace = staffing.viewer(host.actor()).personalWorkspaceId();
+    var stale = deletionVersion(host);
+    db.update("UPDATE organization SET event_credits=2, pass_expires_at=now()+interval '1 day' WHERE id=?", workspace);
+    db.update(
+        """
+        INSERT INTO purchase(id, organization_id, purchaser_id, product_type, quantity,
+                             amount_cents, currency, status, created_at)
+        VALUES(?,?,?,'EVENT_CREDITS',1,100,'USD','PENDING',now())
+        """,
+        UUID.randomUUID(),
+        workspace,
+        host.id());
+    var review =
+        gql(
+                host.browser(),
+                "{accountDeletionPreview{version personalBilling{credits passExpiresAt pendingPurchases}}}",
+                Map.of())
+            .at("/data/accountDeletionPreview");
+    assertThat(review.at("/personalBilling/credits").asInt()).isEqualTo(2);
+    assertThat(review.at("/personalBilling/passExpiresAt").asText()).isNotBlank();
+    assertThat(review.at("/personalBilling/pendingPurchases").asInt()).isEqualTo(1);
+    var version = review.get("version").asText();
+    assertThat(deleteAccount(host, version, "DELETE").toString()).contains("INVALID_INPUT");
+    String confirm =
+        """
+        mutation($version:String!){deleteAccount(version:$version,confirmation:"DELETE",acknowledgeBilling:true)}
+        """;
+    assertThat(gql(host.browser(), confirm, Map.of("version", stale)).toString()).contains("CONFLICT");
+    assertThat(gql(host.browser(), confirm, Map.of("version", version)).at("/data/deleteAccount").asBoolean()).isTrue();
+    assertThat(data.organizations().findById(workspace).orElseThrow().getName()).isEqualTo("Former host");
+  }
+
   private JsonNode accept(Browser browser, String token) throws Exception {
     return gql(browser, "mutation($token:String!){acceptInvitation(token:$token){id}}", Map.of("token", token));
   }

@@ -4,7 +4,7 @@ title: "RallyBoro implementation roadmap"
 
 # RallyBoro implementation roadmap
 
-Updated January 1, 2027 · Personal hosting is available behind a deployment flag.
+Updated January 1, 2027 · Personal hosting and checkout are available behind deployment flags.
 
 **The hosted application is live.** The deployment uses the intended feature settings without payment processors. The public website is maintained in a separate repository. Evaluate [personal hosting](#personal-hosting) alongside [manual accessibility checks](#accessibility) and feedback from real events. Revisit deployment safeguards as traffic grows.
 
@@ -20,7 +20,7 @@ Updated January 1, 2027 · Personal hosting is available behind a deployment fla
 | [4 · Staffing controls](04-staffing-controls.md) | Capacity and overlap checks, approvals, waitlists, manual and automatic promotion, cancellation of shifts and selected event dates, reconfirmation of shifts and supplies, private notices, opt-in schedule email, reassignment, explicit shift and supply reductions and [answer retention](../docs/running.md#data-retention) | [Deployment procedure documented](04-staffing-controls.md#deployment-settings). No further work planned |
 | [5 · Event lifecycle and reuse](05-templates-and-series.md) | Publication history, event intervals, independent series dates, optional templates, supply signups and informational questions | [Personal event and series transfers](05-templates-and-series.md#personal-event-transfers). Automatic recurrence and batch signup remain separate |
 | [6 · Calendars and outputs](06-notifications-calendars-outputs.md) | Calendar downloads, account feeds, calendar links, live coverage, printable check-in rosters, supply checklists, PWA installation, opt-in Web Push and [member event email delivery](06-notifications-calendars-outputs.md#invitation-delivery) | Real-device verification and deferred reporting |
-| [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organizer checkout, evaluation notices, publication enforcement and eligible credit returns | [Personal balances and transfers](07-prepaid-billing.md#personal-balances-and-transfers). Sandbox verification and commercial launch work deferred |
+| [7 · Optional billing](07-prepaid-billing.md) | Administration, grants, accounting, Stripe and PayPal adapters, organization and personal checkout, evaluation notices, publication enforcement and eligible credit returns | [One-way transfers](07-prepaid-billing.md#personal-balances-and-transfers). Sandbox verification and commercial launch work deferred |
 | [8 · Deployment and portability](08-deployment-and-portability.md) | Hosted-site operating instructions | Independent operator support and data migration deferred until after billing |
 | [9 · Optional extensions](09-optional-extensions.md) | No scheduled release | Revisit committee planning and integrations when user feedback warrants them |
 
@@ -30,10 +30,10 @@ These workstreams can proceed alongside real events. Record findings, existing s
 
 ### Personal hosting
 
-The [accepted design](../docs/decisions/011-personal-hosting.md) reuses the existing organization infrastructure. [Enable personal hosting](../docs/running.md#personal-hosting) for free or evaluation deployments. Personal checkout and transfers remain planned.
+The [accepted design](../docs/decisions/011-personal-hosting.md) reuses the existing organization infrastructure. [Enable personal hosting](../docs/running.md#personal-hosting) independently of billing. The hosted deployment still defers payment processing. One-way transfers are next.
 
 1. [x] [Personal workspaces](03-broader-participation.md#personal-workspaces) — let a registered host create a private event, invite participants and collect supplies without organization setup or shifts.
-2. [ ] [Personal billing](07-prepaid-billing.md#personal-balances-and-transfers) — show the purchase destination and support separate credits and passes at the same prices. Use disposable billing fixtures while live payment collection is deferred.
+2. [x] [Personal billing](07-prepaid-billing.md#personal-balances-and-transfers) — show the purchase destination and support separate credits and passes at the same prices. Use disposable billing fixtures while live payment collection is deferred.
 3. [ ] [One-way transfers](05-templates-and-series.md#personal-event-transfers) — move complete events or series, available credits and remaining pass time to eligible organizations. Deliver paid-mode checks and atomic pass moves together.
 4. [ ] Consider optional RSVPs for both host types separately. Invitation acceptance, shift registrations and supply commitments remain distinct from attendance responses.
 
